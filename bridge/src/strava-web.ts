@@ -20,6 +20,7 @@ async function ensureSessionTable(db: Db): Promise<void> {
   // Tolerates the refused CREATE a least-privilege role gets; see ensureTable.
   await ensureTable(
     db,
+    "strava_web_session",
     "CREATE TABLE IF NOT EXISTS strava_web_session (id INT PRIMARY KEY DEFAULT 1, cookies JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
     "Strava session",
   );

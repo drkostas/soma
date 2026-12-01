@@ -68,8 +68,20 @@ export function jsonValue<T>(raw: unknown, fallback: T): T {
  * This lives here, once, because the lesson was learned for the ledger in
  * main.ts and missed for the Strava session in strava-web.ts, and every live
  * run died there for it (soma#972).
+ *
+ * The existence check comes first because a refused statement is still an
+ * ERROR in the server's log, and in the log of any proxy in front of it, even
+ * when this function swallows it. With the bootstrap on every run, that was an
+ * expected error every hour, which hides the real ones beside it (soma#1260).
+ * `to_regclass` needs only USAGE on the schema, so a table that exists costs one
+ * read and no DDL, and the CREATE is sent only to a database that lacks it.
+ * It asks for the name as text, not for a boolean, because over the gateway
+ * every value arrives as raw text and a false would be the truthy string "f".
+ * A failed check throws, because guessing either way would be wrong.
  */
-export async function ensureTable(db: Db, ddl: string, what: string): Promise<void> {
+export async function ensureTable(db: Db, table: string, ddl: string, what: string): Promise<void> {
+  const found = await db.query("SELECT to_regclass($1)::text AS t", [table]);
+  if (found.rows[0]?.t) return;
   try {
     await db.query(ddl);
   } catch (err) {

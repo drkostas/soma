@@ -44,6 +44,7 @@ async function missed(db: Db, activities: GarminActivitySummary[]): Promise<Garm
   // reasoning, and the reason it cannot be fatal, lives on ensureTable.
   await ensureTable(
     db,
+    "strava_bridge_uploads",
     "CREATE TABLE IF NOT EXISTS strava_bridge_uploads (garmin_activity_id BIGINT PRIMARY KEY, strava_activity_id BIGINT, uploaded_at TIMESTAMPTZ DEFAULT NOW())",
     "ledger",
   );
