@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import type { QueryFn } from "./db";
-import { PIPELINE_MAX_HOLD_MS, runPipelineGarminSteps, withGarminSyncLock } from "./sync-lock";
+import { PIPELINE_MAX_HOLD_MS, runPipelineGarminSteps, syncLockHeld, withGarminSyncLock } from "./sync-lock";
 
 /** `app_cache` in memory, answering the lock's three statements the way Postgres does. */
 function fakeAppCache() {
@@ -23,6 +23,11 @@ function fakeAppCache() {
       const [key, token] = v as [string, string];
       if (rows.get(key)?.token === token) rows.delete(key);
       return [];
+    }
+    if (text.startsWith("SELECT value->>'takenAt'")) {
+      const [key] = v as [string];
+      const current = rows.get(key);
+      return current?.token != null ? [{ taken_at: String(current.takenAt) }] : [];
     }
     if (text.startsWith("UPDATE app_cache")) {
       const [now, key, token] = v as [number, string, string];
@@ -107,5 +112,27 @@ describe("runPipelineGarminSteps", () => {
     expect(steps).not.toHaveBeenCalled();
     expect(failures).toEqual(["sync-lock: relation app_cache does not exist"]);
     err.mockRestore();
+  });
+});
+
+describe("syncLockHeld", () => {
+  const NOW = 1_800_000_000_000;
+  it("reads a fresh row as held, and a row past the stale period or a missing one as free", async () => {
+    const db = fakeAppCache();
+    expect(await syncLockHeld(db.sql, NOW)).toBe(false);
+    db.rows.set("sync_lock:sync", { token: "t", takenAt: NOW - 299_000 });
+    expect(await syncLockHeld(db.sql, NOW)).toBe(true);
+    db.rows.set("sync_lock:sync", { token: "t", takenAt: NOW - 300_000 });
+    expect(await syncLockHeld(db.sql, NOW)).toBe(false);
+  });
+
+  it("agrees with the lock itself while a run holds it", async () => {
+    const db = fakeAppCache();
+    let inside = false;
+    await withGarminSyncLock(db.sql, async () => {
+      inside = await syncLockHeld(db.sql);
+    });
+    expect(inside).toBe(true);
+    expect(await syncLockHeld(db.sql)).toBe(false);
   });
 });

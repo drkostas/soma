@@ -11,7 +11,15 @@
  * two runs starting together exactly one wins. A long run renews it while it works, up to its
  * `maxHoldMs`, so the 5 minute stale period only ends a run that stopped or hangs.
  */
-import { appCacheLockBackend, withSyncLock, SYNC_LOCK_KEY, type LockBackend, type SyncLockRun } from "hevy2garmin";
+import {
+  appCacheLockBackend,
+  withSyncLock,
+  LOCK_ROW_PREFIX,
+  SYNC_LOCK_KEY,
+  SYNC_LOCK_TIMEOUT_MS,
+  type LockBackend,
+  type SyncLockRun,
+} from "hevy2garmin";
 import type { QueryFn } from "./db";
 
 /** What a request answers while another run holds the lock, as hevy2garmin's web app says it. */
@@ -68,4 +76,21 @@ export async function runPipelineGarminSteps(
     console.error("[sync] sync lock could not be taken, Garmin steps skipped:", (e as Error).message);
     return "lock_error";
   }
+}
+
+/**
+ * Whether a run holds the sync lock now, read without taking it: the row exists, carries a token,
+ * and was taken or renewed within the engine's stale period. The same test the engine applies
+ * before it lets another run take the row, so the two never disagree.
+ *
+ * The pipeline holds the lock for its Garmin steps and its staged passes, not for the Garmin and
+ * Hevy pulls before them, so this answers "is something writing to Garmin", not "is any part of a
+ * run going on".
+ */
+export async function syncLockHeld(sql: QueryFn, now: number = Date.now()): Promise<boolean> {
+  const rows = await sql`
+    SELECT value->>'takenAt' AS taken_at FROM app_cache
+    WHERE key = ${LOCK_ROW_PREFIX + SYNC_LOCK_KEY} AND value->>'token' IS NOT NULL`;
+  const takenAt = Number(rows[0]?.taken_at);
+  return Number.isFinite(takenAt) && now - takenAt < SYNC_LOCK_TIMEOUT_MS;
 }

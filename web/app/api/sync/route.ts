@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { SYNC_BUSY_MESSAGE, syncLockHeld } from "@/lib/sync-lock";
 
 export const runtime = "nodejs";
 
@@ -10,21 +11,13 @@ export async function POST() {
   const sql = getDb();
 
   try {
-    // Prevent double-triggering if a sync is already running
-    const running = await sql`
-      SELECT id, started_at
-      FROM sync_log
-      WHERE status = 'running'
-        AND started_at >= NOW() - INTERVAL '30 minutes'
-      ORDER BY started_at DESC
-      LIMIT 1
-    `;
-
-    if (running.length > 0) {
-      return NextResponse.json(
-        { started: false, reason: "Sync already running" },
-        { status: 409 }
-      );
+    // Prevent double-triggering while a sync is writing to Garmin (#1281). This used to look for a
+    // sync_log row with status 'running', which only the old Python pipeline wrote: the TypeScript
+    // pipeline records a run once it ends, so that check matched nothing from July 2026 on. The
+    // sync lock is held while a run writes to Garmin, which is the part a second run must not
+    // overlap.
+    if (await syncLockHeld(sql)) {
+      return NextResponse.json({ started: false, reason: SYNC_BUSY_MESSAGE }, { status: 409 });
     }
 
     const pat = process.env.GITHUB_PAT;
