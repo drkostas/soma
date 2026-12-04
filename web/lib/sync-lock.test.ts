@@ -101,6 +101,27 @@ describe("runPipelineGarminSteps", () => {
     log.mockRestore();
   });
 
+  it("reports the steps as run when the lock could not be released after them (hevy2garmin#836)", async () => {
+    const db = fakeAppCache();
+    const sql = (async (strings: TemplateStringsArray, ...v: unknown[]) => {
+      if (strings.join("?").includes("DELETE FROM app_cache")) throw new Error("connection reset");
+      return (db.sql as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<unknown>)(strings, ...v);
+    }) as unknown as QueryFn;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const failures: string[] = [];
+      let ran = 0;
+      const out = await runPipelineGarminSteps(sql, async () => void ran++, failures);
+
+      expect(out).toBe("ran");
+      expect(ran).toBe(1);
+      expect(failures).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("connection reset"));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("⛔ never runs the steps unlocked when the lock cannot be taken, and records the failure", async () => {
     const steps = vi.fn(async () => {});
     const failures: string[] = [];

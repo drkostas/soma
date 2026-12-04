@@ -97,6 +97,8 @@ export async function stageWatchMerges(
   deps: StagedMergeDeps,
 ): Promise<StagedSyncEnd | null> {
   if (!first || waitingForWatch(first).length === 0) return null;
+  // Every workout that waited at some point, so a pass that ends one in an error says so.
+  const staged = new Set(waitingForWatch(first));
   return runStagedSync(deps.config ?? webhookRetryConfig(), {
     sleep: deps.sleep ?? heldSleep,
     log: deps.log ?? stagedLog,
@@ -104,11 +106,14 @@ export async function stageWatchMerges(
       const run = await deps.pass();
       if (!run) return { busy: true };
       const waiting = waitingForWatch(run);
+      for (const id of waiting) staged.add(id);
+      if (waiting.length) return { busy: false, result: { status: "merge_pending", workout: { hevy_id: waiting[0] } } };
+      // Nothing waits any more, but a workout that waited may have ended in an error rather than
+      // on Garmin. The run ends either way (the hourly run tries it again), and the log names it.
+      const failed = run.outcomes.find((o) => staged.has(o.hevyId) && (o.status === "error" || o.status === "rejected"));
       return {
         busy: false,
-        result: waiting.length
-          ? { status: "merge_pending", workout: { hevy_id: waiting[0] } }
-          : { status: "synced", workout: null },
+        result: failed ? { status: failed.status, workout: { hevy_id: failed.hevyId } } : { status: "synced", workout: null },
       };
     },
   });

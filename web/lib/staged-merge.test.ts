@@ -70,6 +70,20 @@ describe("stageWatchMerges", () => {
     expect(end).toEqual({ outcome: "gave_up", attempts: 3, last: "busy" });
   });
 
+  it("ends with the error, not as synced, when a waiting workout's upload failed", async () => {
+    const pass = vi.fn().mockResolvedValueOnce(run({ hevyId: "a", status: "error", error: "HTTP 500" }, { hevyId: "old", status: "uploaded" }));
+    const end = await stageWatchMerges(run(waiting("a")), { pass, config: CONFIG, sleep: async () => {}, log: quiet });
+
+    expect(end).toEqual({ outcome: "done", attempt: 1, status: "error" });
+  });
+
+  it("does not blame the staged passes for an error on a workout that never waited", async () => {
+    const pass = vi.fn().mockResolvedValueOnce(run({ hevyId: "a", status: "merged" }, { hevyId: "old", status: "error" }));
+    const end = await stageWatchMerges(run(waiting("a")), { pass, config: CONFIG, sleep: async () => {}, log: quiet });
+
+    expect(end).toEqual({ outcome: "done", attempt: 1, status: "synced" });
+  });
+
   it("keeps going for a workout a later pass found waiting", async () => {
     const pass = vi
       .fn()
@@ -82,6 +96,26 @@ describe("stageWatchMerges", () => {
 });
 
 describe("the pipeline's own wait and log", () => {
+  it("⛔ stageWatchMerges waits with heldSleep unless told otherwise, so the pipeline stays alive", async () => {
+    const real = globalThis.setTimeout;
+    const timers: Array<{ ms: number | undefined; t: { hasRef(): boolean } }> = [];
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
+      const t = real(fn, ms);
+      timers.push({ ms, t: t as unknown as { hasRef(): boolean } });
+      return t;
+    }) as typeof setTimeout);
+    const pass = vi.fn().mockResolvedValue(run({ hevyId: "a", status: "merged" }));
+    await stageWatchMerges(run(waiting("a")), {
+      pass,
+      config: { delaySeconds: 0.007, retryIntervalSeconds: 0.007, maxAttempts: 1, maxInFlight: 1 },
+      log: quiet,
+    });
+
+    const waits = timers.filter((x) => x.ms === 7);
+    expect(waits).toHaveLength(1);
+    expect(waits[0].t.hasRef()).toBe(true);
+  });
+
   it("⛔ heldSleep keeps the process alive while it waits, unlike the engine's unref'd timer", async () => {
     const real = globalThis.setTimeout;
     let timer: { hasRef(): boolean } | undefined;

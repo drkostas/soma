@@ -135,8 +135,9 @@ const uploads: { first: UploadRunResult | null } = { first: null };
 if (garminClient) {
   // Every step here writes to Garmin, so they run under the sync lock (#1281). Another run that
   // holds it (a manual upload, a per-workout action, duplicate removal) means these are skipped
-  // this time, which is not a failure: the next run does them.
-  await runPipelineGarminSteps(sql, async () => {
+  // this time, which is not a failure: the next run does them. A lock that could not be taken at
+  // all is a failure, and counts as a step, so a run where nothing worked is recorded as failed.
+  const garminSteps = await runPipelineGarminSteps(sql, async () => {
     await step("plan-push", async () => {
       // Only a LIVE plan reaches the watch (soma#926).
       const live = await getLivePlan(sql);
@@ -164,6 +165,7 @@ if (garminClient) {
     // re-sends only what never arrived.
     await step("weight-push", () => pushWeightsToGarmin(sql, garminClient!));
   }, failures);
+  if (garminSteps === "lock_error") stepsRun++;
 }
 
 // 5. Telegram + push notifications for workouts now on Garmin.
