@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { getGarminSyncSettings } from "@/lib/gym-watch";
 import { applyQueueAction, parseActivityId, type LedgerAction, type QueueAction } from "@/lib/hevy-garmin-queue";
 import { reconcileWorkout, resendWorkout } from "@/lib/hevy-garmin-remote";
+import { SYNC_BUSY_MESSAGE, withGarminSyncLock } from "@/lib/sync-lock";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,9 +40,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ hev
       const databaseUrl = process.env.DATABASE_URL;
       if (!databaseUrl) return NextResponse.json({ error: "DATABASE_URL not set" }, { status: 500 });
       const deps = { client: () => new GarminAuth({ store: new DBTokenStore(databaseUrl) }).client(), settings };
-      result = action === "resend"
-        ? await resendWorkout(sql, hevyId, ctx, deps)
-        : await reconcileWorkout(sql, hevyId, ctx, deps);
+      // These reach Garmin, so they take the sync lock (#1281); the others only write the ledger.
+      const run = await withGarminSyncLock(sql, () =>
+        action === "resend" ? resendWorkout(sql, hevyId, ctx, deps) : reconcileWorkout(sql, hevyId, ctx, deps),
+      );
+      if (!run.ran) return NextResponse.json({ error: SYNC_BUSY_MESSAGE }, { status: 409 });
+      result = run.value;
     } else {
       result = await applyQueueAction(sql, hevyId, action as LedgerAction, parsed.id, ctx);
     }

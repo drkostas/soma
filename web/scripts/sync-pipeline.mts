@@ -18,10 +18,12 @@ import { fitFromDb } from "../lib/banister";
 import { pushPlanToGarmin } from "../lib/garmin-workout-builder";
 import { getLivePlan } from "../lib/live-plan";
 import { enrichGarminRunActivities } from "../lib/garmin-run-enrich";
-import { uploadEnrichedToGarmin } from "../lib/hevy-upload";
+import { uploadEnrichedToGarmin, type UploadRunResult } from "../lib/hevy-upload";
 import { enrichGarminGymActivities } from "../lib/garmin-gym-enrich";
 import { pushWeightsToGarmin } from "../lib/weight-push";
 import { notifyPendingWorkouts } from "../lib/notify";
+import { runPipelineGarminSteps } from "../lib/sync-lock";
+import { lockedStagedPass, stageWatchMerges, stagedMergeEnabled } from "../lib/staged-merge";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) { console.error("[sync] DATABASE_URL not set"); process.exit(1); }
@@ -77,13 +79,18 @@ async function recordRun(): Promise<void> {
 // 1. Garmin daily + activities + parse + training-engine streams + kite.
 await step("garmin-ingest", () => runGarminIngest(databaseUrl!, sql));
 
-// 2. Hevy pull + enrich + training loads + PMC.
-await step("hevy", async () => {
+/** Pull new Hevy workouts and enrich them, so the upload step can offer them. */
+async function pullHevy() {
   const apiKey = await getHevyApiKey(sql);
   if (!apiKey) throw new Error("Hevy API key not configured");
-  const client = new HevyClient(apiKey);
-  const pull = await syncAllWorkouts(client, sql);
+  const pull = await syncAllWorkouts(new HevyClient(apiKey), sql);
   const enrich = await enrichNewWorkouts(sql);
+  return { pull, enrich };
+}
+
+// 2. Hevy pull + enrich + training loads + PMC.
+await step("hevy", async () => {
+  const { pull, enrich } = await pullHevy();
   const loadsComputed = await computeHevyLoads(sql);
   const garminLoads = await backfillLoadFromHistory(sql);
   const pmc = await computeAndStorePmc(sql);
@@ -122,37 +129,63 @@ try {
   console.error("[sync] Garmin auth for push/enrich failed:", (e as Error).message);
 }
 
+// The upload step's result, for the staged passes after the run.
+const uploads: { first: UploadRunResult | null } = { first: null };
+
 if (garminClient) {
-  await step("plan-push", async () => {
-    // Only a LIVE plan reaches the watch (soma#926).
-    const live = await getLivePlan(sql);
-    if (!live.plan) return { activePlan: null, pushed: 0, engagement: live.engagement.state };
-    return { activePlan: live.plan.id, ...(await pushPlanToGarmin(sql, garminClient!, live.plan.id)) };
-  });
-  await step("garmin-enrich", () => enrichGarminRunActivities(sql, garminClient!, webBaseUrl));
-  // Upload newly-enriched Hevy workouts to Garmin as strength activities, so they then
-  // forward to Strava via the bridge (strava-bridge-ts.yml). dryRun:false is safe here:
-  // uploadEnrichedToGarmin's three dedup layers (match→demote, append-only garmin ledger,
-  // Garmin 409) plus the bridge's own ledger guarantee no activity is uploaded or
-  // forwarded twice. Runs before notify so "Synced" reflects an actual upload.
-  await step("hevy-upload", () => uploadEnrichedToGarmin(sql, garminClient!, { dryRun: false }));
-  // After the upload, so a workout uploaded in this pass is described in this pass too
-  // (soma#982). Idempotent through the garmin_enrichment ledger, so a re-run is a no-op.
-  await step("gym-enrich", () => enrichGarminGymActivities(sql, garminClient!, webBaseUrl));
-  // Weigh-ins the phone read out of Health Connect, sent onward to Garmin.
-  //
-  // ⛔ ONLY rows soma itself originated go out, which is why weightsOwedToGarmin filters on
-  // source_type = HEALTH_CONNECT and nothing else. Every other value in that column was minted by
-  // Garmin (MANUAL means "typed into Garmin", not "typed into soma"), and sending those back
-  // duplicates his own history beside itself. It already happened once, on 2026-09-24, to 29 rows.
-  //
-  // Each row is marked as it lands rather than after the batch, so a failure halfway through
-  // re-sends only what never arrived.
-  await step("weight-push", () => pushWeightsToGarmin(sql, garminClient!));
+  // Every step here writes to Garmin, so they run under the sync lock (#1281). Another run that
+  // holds it (a manual upload, a per-workout action, duplicate removal) means these are skipped
+  // this time, which is not a failure: the next run does them.
+  await runPipelineGarminSteps(sql, async () => {
+    await step("plan-push", async () => {
+      // Only a LIVE plan reaches the watch (soma#926).
+      const live = await getLivePlan(sql);
+      if (!live.plan) return { activePlan: null, pushed: 0, engagement: live.engagement.state };
+      return { activePlan: live.plan.id, ...(await pushPlanToGarmin(sql, garminClient!, live.plan.id)) };
+    });
+    await step("garmin-enrich", () => enrichGarminRunActivities(sql, garminClient!, webBaseUrl));
+    // Upload newly-enriched Hevy workouts to Garmin as strength activities, so they then
+    // forward to Strava via the bridge (strava-bridge-ts.yml). dryRun:false is safe here:
+    // uploadEnrichedToGarmin's three dedup layers (match→demote, append-only garmin ledger,
+    // Garmin 409) plus the bridge's own ledger guarantee no activity is uploaded or
+    // forwarded twice. Runs before notify so "Synced" reflects an actual upload.
+    await step("hevy-upload", async () => (uploads.first = await uploadEnrichedToGarmin(sql, garminClient!, { dryRun: false })));
+    // After the upload, so a workout uploaded in this pass is described in this pass too
+    // (soma#982). Idempotent through the garmin_enrichment ledger, so a re-run is a no-op.
+    await step("gym-enrich", () => enrichGarminGymActivities(sql, garminClient!, webBaseUrl));
+    // Weigh-ins the phone read out of Health Connect, sent onward to Garmin.
+    //
+    // ⛔ ONLY rows soma itself originated go out, which is why weightsOwedToGarmin filters on
+    // source_type = HEALTH_CONNECT and nothing else. Every other value in that column was minted by
+    // Garmin (MANUAL means "typed into Garmin", not "typed into soma"), and sending those back
+    // duplicates the user's own history beside itself. It already happened once, on 2026-09-24, to 29 rows.
+    //
+    // Each row is marked as it lands rather than after the batch, so a failure halfway through
+    // re-sends only what never arrived.
+    await step("weight-push", () => pushWeightsToGarmin(sql, garminClient!));
+  }, failures);
 }
 
 // 5. Telegram + push notifications for workouts now on Garmin.
 await step("notify", () => notifyPendingWorkouts(sql));
 
 await recordRun();
+
+// 6. Staged watch merges (#1281). A workout left waiting for its watch recording is checked again
+// 5, 15 and 25 minutes later, so it merges as soon as the recording reaches Garmin rather than at
+// the next hourly run. After the run is recorded, so the run's own time and status are not held.
+// SOMA_STAGED_MERGE=off turns it off.
+if (garminClient && stagedMergeEnabled()) {
+  const end = await stageWatchMerges(uploads.first, {
+    pass: lockedStagedPass(sql, {
+      pullHevy,
+      upload: () => uploadEnrichedToGarmin(sql, garminClient!, { dryRun: false }),
+      afterLanding: async () => {
+        await enrichGarminGymActivities(sql, garminClient!, webBaseUrl);
+        await notifyPendingWorkouts(sql);
+      },
+    }),
+  });
+  if (end) console.log("[sync] staged watch merges ended:", JSON.stringify(end));
+}
 console.log("[sync] pipeline complete");

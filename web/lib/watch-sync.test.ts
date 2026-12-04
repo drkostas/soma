@@ -116,7 +116,14 @@ function setup(opts: { strategy?: WatchStrategy; activities?: CandidateActivity[
     upload,
     deleteActivity,
   };
-  return { ...db, gateway, upload, deleteActivity, run: (paired?: number) => syncWorkoutWithWatch(ctx, CANDIDATE, { pairedActivityId: paired }) };
+  return {
+    ...db,
+    gateway,
+    upload,
+    deleteActivity,
+    run: (paired?: number) => syncWorkoutWithWatch(ctx, CANDIDATE, { pairedActivityId: paired }),
+    mergeOnly: () => syncWorkoutWithWatch(ctx, CANDIDATE, { mergeOnly: true }),
+  };
 }
 
 describe("merge (the default): the sets go into the watch's activity", () => {
@@ -258,5 +265,62 @@ describe("⛔ a workout already paired with a watch recording is never uploaded 
     expect(out.status).toBe("described");
     expect(t.upload).not.toHaveBeenCalled();
     expect(t.deleteActivity).not.toHaveBeenCalled();
+  });
+});
+
+describe("merge-only, inside the grace period (#1281)", () => {
+  it("merges at once when the watch activity is already on Garmin", async () => {
+    const t = setup({ fit: watchFit() });
+    const out = await t.mergeOnly();
+
+    expect(out).toEqual({ hevyId: "w1", status: "merged", activityId: 777 });
+    expect(t.gateway.putExerciseSets).toHaveBeenCalledWith(777, expect.anything());
+    expect(t.upload).not.toHaveBeenCalled();
+  });
+
+  it("⛔ waits, and writes and uploads nothing, when Garmin has no watch activity yet", async () => {
+    const t = setup({ activities: [] });
+    const out = await t.mergeOnly();
+
+    expect(out).toEqual({ hevyId: "w1", status: "deferred", waitingForWatch: true, reason: NO_MATCH_REASON });
+    expect(t.upload).not.toHaveBeenCalled();
+    expect(t.gateway.putExerciseSets).not.toHaveBeenCalled();
+    expect(t.gateway.rename).not.toHaveBeenCalled();
+    expect(t.enrichmentUpdate()).toBeUndefined();
+  });
+
+  it("waits, with Garmin's error as the reason, when Garmin could not be asked", async () => {
+    const t = setup({ activities: new Error("HTTP 503") });
+    const out = await t.mergeOnly();
+
+    expect(out.status).toBe("deferred");
+    expect(out.waitingForWatch).toBe(true);
+    expect(out.reason).toContain("HTTP 503");
+    expect(t.upload).not.toHaveBeenCalled();
+  });
+
+  it("goes ahead with replace now, as the engine does, since the recording is there", async () => {
+    const t = setup({ strategy: "replace", fit: watchFit() });
+    const out = await t.mergeOnly();
+
+    expect(out.status).toBe("replaced");
+    expect(t.upload).toHaveBeenCalledTimes(1);
+    expect(t.deleteActivity).toHaveBeenCalledWith(777);
+  });
+
+  it("describes the recording at once under describe", async () => {
+    const t = setup({ strategy: "describe" });
+    const out = await t.mergeOnly();
+
+    expect(out.status).toBe("described");
+    expect(t.upload).not.toHaveBeenCalled();
+  });
+
+  it("an ordinary pass with no recording still uploads, as before", async () => {
+    const t = setup({ activities: [] });
+    const out = await t.run();
+
+    expect(out.status).toBe("uploaded");
+    expect(t.upload).toHaveBeenCalledTimes(1);
   });
 });

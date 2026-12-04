@@ -349,6 +349,8 @@ export function DuplicateResolver() {
   const [selections, setSelections] = useState<Partial<Record<FieldKey, "a" | "b">>>({});
   const [loading, setLoading] = useState(true);
   const [resolving, setResolving] = useState(false);
+  // Why the last resolve did not go through, such as a sync holding the lock (#1281).
+  const [resolveError, setResolveError] = useState<string | null>(null);
   const [resolved, setResolved] = useState(0);
   const [sheetActivityId, setSheetActivityId] = useState<number | null>(null);
 
@@ -382,6 +384,7 @@ export function DuplicateResolver() {
   };
 
   const goNext = () => {
+    setResolveError(null);
     const next = currentIndex + 1;
     setCurrentIndex(next);
     if (next < pairs.length) {
@@ -399,6 +402,7 @@ export function DuplicateResolver() {
   const handleResolve = async () => {
     if (!pair) return;
     setResolving(true);
+    setResolveError(null);
 
     // Determine survivor: the one with more detail endpoints, or "a" by default
     const survivorSide = pair.a.detailEndpoints >= pair.b.detailEndpoints ? "a" : "b";
@@ -443,13 +447,15 @@ export function DuplicateResolver() {
           mergedFields,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (data.success) {
         setResolved((r) => r + 1);
         goNext();
+      } else {
+        setResolveError(data.error ?? "Not resolved, try again");
       }
     } catch {
-      // silently fail
+      setResolveError("Not resolved, the server did not answer");
     }
     setResolving(false);
   };
@@ -556,6 +562,11 @@ export function DuplicateResolver() {
             Skip <ChevronRight className="h-4 w-4 ml-1" />
           </Button>
         </div>
+        {resolveError && (
+          <p role="alert" className="text-sm text-destructive">
+            {resolveError}
+          </p>
+        )}
 
         <ActivityDetailSheet
           activityId={sheetActivityId}

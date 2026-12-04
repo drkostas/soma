@@ -1,14 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 
-// Only the network call is replaced; generateFit runs for real, so the FIT is the one soma would send.
-const uploadFit = vi.fn();
-vi.mock("hevy2garmin", async (importOriginal) => {
-  const real = await importOriginal<typeof import("hevy2garmin")>();
-  return { ...real, uploadFit: (...a: unknown[]) => uploadFit(...a), renameActivity: vi.fn() };
-});
-
 import { GarminUploadRejected } from "hevy2garmin";
 import { MAX_REJECTED_TRIES, processWorkout, rejectionLogStatus, type UploadCandidate } from "./hevy-upload";
+
+// Only the network call is replaced; generateFit runs for real, so the FIT is the one soma would send.
+const uploadFit = vi.fn();
+const garmin = { upload: (...a: unknown[]) => uploadFit(...a), rename: vi.fn(async () => {}) };
 
 const candidate: UploadCandidate = {
   hevyId: "h-1",
@@ -33,7 +30,7 @@ describe("a workout Garmin refuses (hevy2garmin 0.9)", () => {
     uploadFit.mockImplementation(async () => {
       throw new GarminUploadRejected("Garmin rejected upload: duplicate");
     });
-    const out = await processWorkout(client, candidate);
+    const out = await processWorkout(client, candidate, undefined, null, {}, garmin);
     expect(out.status).toBe("rejected");
     expect(out.error).toContain("duplicate");
   });
@@ -42,12 +39,12 @@ describe("a workout Garmin refuses (hevy2garmin 0.9)", () => {
     uploadFit.mockImplementation(async () => {
       throw new Error("Garmin upload failed (503)");
     });
-    expect((await processWorkout(client, candidate)).status).toBe("error");
+    expect((await processWorkout(client, candidate, undefined, null, {}, garmin)).status).toBe("error");
   });
 
   it("still reports a real upload as uploaded", async () => {
     uploadFit.mockResolvedValue({ activityId: 123 });
-    expect(await processWorkout(client, candidate)).toEqual({ hevyId: "h-1", status: "uploaded", activityId: 123 });
+    expect(await processWorkout(client, candidate, undefined, null, {}, garmin)).toEqual({ hevyId: "h-1", status: "uploaded", activityId: 123 });
   });
 });
 

@@ -1,0 +1,111 @@
+/**
+ * The sync lock as soma takes it (#1281): one `app_cache` row under hevy2garmin's key, a second
+ * run refused without running, and the row gone once the work ends, however it ends.
+ */
+import { describe, expect, it, vi } from "vitest";
+import type { QueryFn } from "./db";
+import { PIPELINE_MAX_HOLD_MS, runPipelineGarminSteps, withGarminSyncLock } from "./sync-lock";
+
+/** `app_cache` in memory, answering the lock's three statements the way Postgres does. */
+function fakeAppCache() {
+  const rows = new Map<string, { token?: string; takenAt?: number }>();
+  const sql = (async (strings: TemplateStringsArray, ...v: unknown[]) => {
+    const text = strings.join("?").replace(/\s+/g, " ").trim();
+    if (text.startsWith("INSERT INTO app_cache")) {
+      const [key, value, cutoff] = v as [string, string, number];
+      const current = rows.get(key);
+      if (current?.token != null && (current.takenAt ?? 0) > cutoff) return [];
+      const next = JSON.parse(value);
+      rows.set(key, next);
+      return [{ token: next.token }];
+    }
+    if (text.startsWith("DELETE FROM app_cache")) {
+      const [key, token] = v as [string, string];
+      if (rows.get(key)?.token === token) rows.delete(key);
+      return [];
+    }
+    if (text.startsWith("UPDATE app_cache")) {
+      const [now, key, token] = v as [number, string, string];
+      const current = rows.get(key);
+      if (current?.token !== token) return [];
+      current.takenAt = now;
+      return [{ key }];
+    }
+    throw new Error(`unexpected statement: ${text}`);
+  }) as unknown as QueryFn;
+  return { sql, rows };
+}
+
+describe("withGarminSyncLock", () => {
+  it("runs the work under the sync_lock:sync row and removes the row afterwards", async () => {
+    const db = fakeAppCache();
+    let seen: string[] = [];
+    const run = await withGarminSyncLock(db.sql, async () => {
+      seen = [...db.rows.keys()];
+      return 42;
+    });
+
+    expect(run).toEqual({ ran: true, value: 42 });
+    expect(seen).toEqual(["sync_lock:sync"]);
+    expect(db.rows.size).toBe(0);
+  });
+
+  it("refuses a second run without running it while the first holds the lock", async () => {
+    const db = fakeAppCache();
+    const second = vi.fn(async () => "never");
+    let inner: unknown = null;
+    await withGarminSyncLock(db.sql, async () => {
+      inner = await withGarminSyncLock(db.sql, second);
+    });
+
+    expect(inner).toEqual({ ran: false, value: null });
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it("releases the lock when the work throws, and the error still reaches the caller", async () => {
+    const db = fakeAppCache();
+    await expect(
+      withGarminSyncLock(db.sql, async () => {
+        throw new Error("Garmin said no");
+      }),
+    ).rejects.toThrow("Garmin said no");
+    expect(db.rows.size).toBe(0);
+  });
+});
+
+describe("runPipelineGarminSteps", () => {
+  it("runs the steps under the lock for up to an hour", async () => {
+    const lock = vi.fn(async (_sql: unknown, fn: () => Promise<unknown>, opts?: { maxHoldMs?: number }) => ({ ran: true as const, value: await fn(), opts }));
+    const steps = vi.fn(async () => {});
+    const failures: string[] = [];
+    expect(await runPipelineGarminSteps({} as QueryFn, steps, failures, lock as never)).toBe("ran");
+    expect(steps).toHaveBeenCalledTimes(1);
+    expect(lock.mock.calls[0][2]).toEqual({ maxHoldMs: PIPELINE_MAX_HOLD_MS });
+    expect(failures).toEqual([]);
+  });
+
+  it("skips the steps while another run holds the lock, and that is not a failure", async () => {
+    const steps = vi.fn(async () => {});
+    const failures: string[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const busy = async () => ({ ran: false as const, value: null });
+    expect(await runPipelineGarminSteps({} as QueryFn, steps, failures, busy as never)).toBe("busy");
+    expect(steps).not.toHaveBeenCalled();
+    expect(failures).toEqual([]);
+    expect(log).toHaveBeenCalledWith("[sync] Garmin steps skipped: another sync holds the lock");
+    log.mockRestore();
+  });
+
+  it("⛔ never runs the steps unlocked when the lock cannot be taken, and records the failure", async () => {
+    const steps = vi.fn(async () => {});
+    const failures: string[] = [];
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = async () => {
+      throw new Error("relation app_cache does not exist");
+    };
+    expect(await runPipelineGarminSteps({} as QueryFn, steps, failures, broken as never)).toBe("lock_error");
+    expect(steps).not.toHaveBeenCalled();
+    expect(failures).toEqual(["sync-lock: relation app_cache does not exist"]);
+    err.mockRestore();
+  });
+});

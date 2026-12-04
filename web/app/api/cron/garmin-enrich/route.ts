@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { GarminAuth, DBTokenStore } from "garmin-auth";
 import { getDb } from "@/lib/db";
 import { enrichGarminRunActivities } from "@/lib/garmin-run-enrich";
+import { SYNC_BUSY_MESSAGE, withGarminSyncLock } from "@/lib/sync-lock";
 
 // garmin-auth needs Node APIs (fetch/pg).
 export const runtime = "nodejs";
@@ -28,8 +29,9 @@ export async function GET(req: Request): Promise<Response> {
   try {
     const auth = new GarminAuth({ store: new DBTokenStore(databaseUrl) });
     const client = await auth.client();
-    const result = await enrichGarminRunActivities(sql, client, webBaseUrl);
-    return NextResponse.json({ ok: true, ...result });
+    const run = await withGarminSyncLock(sql, () => enrichGarminRunActivities(sql, client, webBaseUrl));
+    if (!run.ran) return NextResponse.json({ ok: false, error: SYNC_BUSY_MESSAGE }, { status: 409 });
+    return NextResponse.json({ ok: true, ...run.value });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });
   }

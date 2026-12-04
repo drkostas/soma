@@ -20,8 +20,6 @@ import {
   generateFit,
   isWithinSyncWindow,
   parseStartDate,
-  uploadFit,
-  renameActivity,
   GarminUploadRejected,
   garminGateway,
   type GarminGateway,
@@ -40,7 +38,7 @@ import { loadCustomMappings } from "./garmin-upload-settings";
 import { putWorkoutPhotos } from "./hevy-photos";
 import { hevyVersion, sourceVersionColumn } from "./sync-log-version";
 import { athleteTz } from "./athlete-tz";
-import { syncWorkoutWithWatch, type WatchSyncContext } from "./watch-sync";
+import { NO_MATCH_REASON, syncWorkoutWithWatch, type WatchSyncContext } from "./watch-sync";
 import { deleteDuplicateActivity } from "./duplicate-delete";
 
 export interface UploadCandidate {
@@ -265,6 +263,8 @@ export interface UploadOutcome {
   error?: string;
   /** Why a watch merge did not happen, when one was tried. */
   reason?: string;
+  /** Deferred inside the grace period because Garmin has no watch activity for it yet (#1281). */
+  waitingForWatch?: boolean;
   /** The workout's Hevy photos put on the activity, and those left for a later run (#1278). */
   photos?: { uploaded: number; skipped: number };
 }
@@ -293,13 +293,20 @@ export interface FitSettings {
   timing?: Partial<SetTiming>;
 }
 
-/** Generate a FIT for one workout and upload it to Garmin, then rename. Side-effectful. */
+/**
+ * Generate a FIT for one workout and upload it to Garmin, then rename. Side-effectful.
+ *
+ * Both calls go through `garmin`, a gateway whose limiter spaces them and backs off when Garmin
+ * says to slow down. A run passes its own gateway, so its uploads share one limiter with every
+ * other call it makes (#1281). Alone, a call gets a gateway of its own.
+ */
 export async function processWorkout(
   client: GarminClient,
   c: UploadCandidate,
   athlete?: AthleteProfile,
   excludeActivityIds?: Array<number | string> | null,
   settings: FitSettings = {},
+  garmin: Pick<GarminGateway, "upload" | "rename"> = garminGateway(client),
 ): Promise<UploadOutcome> {
   try {
     // The athlete's time zone stamps local_timestamp into the FIT, so Garmin forwards the
@@ -333,9 +340,9 @@ export async function processWorkout(
     const start = c.workout?.start_time;
     // Activities other workouts hold (and a watch copy being replaced) are never what this upload
     // resolves to, or the rename and the ledger would land on the wrong activity (#1272).
-    const { activityId } = await uploadFit(client, fit, start, excludeActivityIds?.length ? excludeActivityIds : null);
+    const { activityId } = await garmin.upload(fit, start, excludeActivityIds?.length ? excludeActivityIds : null);
     if (c.hevyTitle && activityId) {
-      try { await renameActivity(client, activityId, c.hevyTitle); } catch { /* rename is best-effort */ }
+      try { await garmin.rename(activityId, c.hevyTitle); } catch { /* rename is best-effort */ }
     }
     return { hevyId: c.hevyId, status: "uploaded", activityId: activityId ?? null };
   } catch (e) {
@@ -405,9 +412,14 @@ async function recordOutcome(sql: QueryFn, c: UploadCandidate, outcome: UploadOu
 }
 
 /** One workout through the watch path, with any failure reported as that workout's error. */
-async function settle(ctx: WatchSyncContext, c: UploadCandidate, pairedActivityId?: number): Promise<UploadOutcome> {
+async function settle(
+  ctx: WatchSyncContext,
+  c: UploadCandidate,
+  pairedActivityId?: number,
+  mergeOnly = false,
+): Promise<UploadOutcome> {
   try {
-    return await syncWorkoutWithWatch(ctx, c, { pairedActivityId });
+    return await syncWorkoutWithWatch(ctx, c, { pairedActivityId, mergeOnly });
   } catch (e) {
     return { hevyId: c.hevyId, status: "error", error: (e as Error).message };
   }
@@ -460,7 +472,7 @@ export async function uploadEnrichedToGarmin(
       store: somaMergeStore(sql),
       strategy: settings.strategy,
       athlete,
-      upload: (c, exclude) => processWorkout(client, c, athlete, exclude, fitSettings),
+      upload: (c, exclude) => processWorkout(client, c, athlete, exclude, fitSettings, gateway),
       deleteActivity: (id) => deleteDuplicateActivity(sql, client, id, (_c, aid) => gateway.deleteActivity(aid)),
       customMappings: custom,
       timing: settings.timing,
@@ -479,12 +491,18 @@ export async function uploadEnrichedToGarmin(
     }
     for (const c of candidates) {
       // A watch recording reaches Garmin when the watch next syncs, often well after Hevy has the
-      // workout. Uploading before then is what creates the second activity (#1268).
-      if (waitForWatch && waitsForWatch(c.workout, settings.graceMinutes, now)) {
-        outcomes.push({ hevyId: c.hevyId, status: "deferred", reason: `waiting up to ${settings.graceMinutes} min for a watch recording` });
+      // workout. Uploading before then is what creates the second activity (#1268). So inside the
+      // grace period the workout is only merged, the moment Garmin has the watch activity, and
+      // waits when it does not (#1281).
+      const mergeOnly = waitForWatch && waitsForWatch(c.workout, settings.graceMinutes, now);
+      const outcome = await settle(ctx, c, undefined, mergeOnly);
+      if (outcome.status === "deferred" && outcome.waitingForWatch) {
+        // "No match" is the expected answer here and says nothing new. Anything else (Garmin could
+        // not be asked, merging is paused) is kept, so the log shows why no merge was possible.
+        const why = outcome.reason && outcome.reason !== NO_MATCH_REASON ? ` (${outcome.reason})` : "";
+        outcomes.push({ ...outcome, reason: `waiting up to ${settings.graceMinutes} min for a watch recording${why}` });
         continue;
       }
-      const outcome = await settle(ctx, c);
       outcomes.push(outcome);
       await recordOutcome(sql, c, outcome);
       await photos(c, outcome);

@@ -15,7 +15,9 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A webhook run can add up to 25 minutes of staged watch merges after the pipeline (#1281), and
+    # a run the timeout ends counts as a failure in the backoff below.
+    timeout-minutes: 45
 
     # This repository runs the pipeline on its own machine instead, as a launchd job, because that
     # is where its database lives. Two schedulers running the same sync would duplicate every step
@@ -125,4 +127,8 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
           MERGE_MODE: ${{ secrets.MERGE_MODE }}
+          # Staged watch merges (#1281) wait up to 25 minutes, which costs Actions minutes, so here
+          # they follow the Hevy webhook only, as in hevy2garmin. A scheduled run leaves a waiting
+          # workout to the next run.
+          SOMA_STAGED_MERGE: ${{ github.event_name == 'repository_dispatch' && 'on' || 'off' }}
         run: npx tsx scripts/sync-pipeline.mts

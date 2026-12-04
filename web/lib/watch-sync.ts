@@ -118,7 +118,7 @@ async function finishOnWatch(
 export async function syncWorkoutWithWatch(
   ctx: WatchSyncContext,
   c: UploadCandidate,
-  opts: { pairedActivityId?: number | null } = {},
+  opts: { pairedActivityId?: number | null; mergeOnly?: boolean } = {},
 ): Promise<UploadOutcome> {
   const workout = engineWorkout(c);
   const paired = opts.pairedActivityId ?? null;
@@ -132,6 +132,14 @@ export async function syncWorkoutWithWatch(
 
   const outcome = await mergeIntoWatchActivity(ctx.gateway, workout, mergeOpts, { store: ctx.store });
   if (outcome.merged && outcome.activityId != null) return finishOnWatch(ctx, c, outcome);
+
+  // Merge-only (#1281), the engine's rule: inside the grace period the merge is tried at once, and
+  // when Garmin has no watch activity for the workout yet, nothing is written and it waits. Keyed
+  // on the activity id, not on `merged`: a replace match comes back unmerged with its id set, and
+  // goes ahead now, as it would after the grace period.
+  if (opts.mergeOnly && outcome.activityId == null) {
+    return { hevyId: c.hevyId, status: "deferred", waitingForWatch: true, ...(outcome.reason ? { reason: outcome.reason } : {}) };
+  }
 
   let reason = outcome.reason;
   let replaceId = outcome.replaceWatchActivity && outcome.activityId != null ? outcome.activityId : null;
