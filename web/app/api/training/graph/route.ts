@@ -11,7 +11,7 @@ import {
   colorForNode,
   getTooltip } from "@/lib/training-engine";
 import { getBasePace, DEFAULT_CALIBRATION_WEIGHT_KG } from "banister";
-import { hmSecondsFromVdot } from "banister";
+import { computeAdjustedPace, hmGoalPaces } from "banister";
 import { todayForRequest } from "@/lib/request-tz";
 
 
@@ -153,17 +153,17 @@ export async function GET(request: Request) {
   const currentVdot = vdotAdj ?? 0;
   const _basePace = getBasePace(currentVdot, runType);
 
-  // Base HM pace from VDOT (Daniels equation)
-  const baseHmPace = Math.round(hmSecondsFromVdot(currentVdot) / 21.0975);
+  // Base HM pace from VDOT (Daniels equation): banister's B goal pace
+  const baseHmPace = hmGoalPaces(currentVdot).B;
 
   // Compute factors
   const rf = readinessFactorCalc(compositeScore);
   const ff = fatigueFactorCalc(tsb);
   const wf = weightKg != null ? weightKg / DEFAULT_CALIBRATION_WEIGHT_KG : 1.0;
   const sliderFactor = 1.0; // default
-  // Predicted HM pace = base HM pace × merge factors (readiness, fatigue, weight)
-  const combinedFactor = rf < 0 ? 1.0 : rf * ff * wf;
-  const adjustedPace = rf < 0 ? null : Math.round(baseHmPace * combinedFactor);
+  // Predicted HM pace = base HM pace × merge factors (readiness, fatigue, weight); null on a rest day
+  const merged = computeAdjustedPace(baseHmPace, compositeScore, tsb, wf);
+  const adjustedPace = merged == null ? null : Math.round(merged);
 
   // ─── Build nodes ───────────────────────────────────────────
 

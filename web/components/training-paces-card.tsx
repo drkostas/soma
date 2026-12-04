@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Timer } from "lucide-react";
-import { paceForZone, timeFromVdot } from "banister";
+import { paceForZone, timeFromVdot, hmGoalPaces, HM_M } from "banister";
 
 // Daniels/Gilbert VDOT equations from banister (vdot), the training engine's single source.
 
@@ -58,15 +58,12 @@ function computeZonePaces(vdot: number): ZonePace[] {
 }
 
 function computeGoalPaces(vdot: number): GoalPace[] {
-  // A goal = threshold pace
-  const [tPace] = zonePace(vdot, "threshold");
-
-  // B goal = predicted HM pace
-  const hmTime = timeFromVdot(vdot, 21097.5);
-  const hmPace = Math.round(hmTime / 21.0975);
-
-  // C goal = B * 1.03 (conservative)
-  const cPace = Math.round(hmPace * 1.03);
+  // A = threshold pace, B = predicted HM pace, C = B * 1.03 (conservative): banister's goal paces
+  const goals = hmGoalPaces(vdot);
+  const tPace = Math.round(goals.A);
+  const hmPace = goals.B;
+  const cPace = goals.C;
+  const hmTime = timeFromVdot(vdot, HM_M);
 
   return [
     { tier: "A", time: fmtTime(hmTime * (tPace / hmPace)), pace: `${fmtPace(tPace)}/km` },

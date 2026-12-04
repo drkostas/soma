@@ -21,7 +21,7 @@ import {
   recomputeGraphForSlider,
   adjustStepTargets,
   colorForNode } from "@/lib/training-engine";
-import { hmSecondsFromVdot } from "banister";
+import { hmSecondsFromVdot, applyPaceFactors } from "banister";
 import { normalizeSteps, type NormalizedStep } from "@/lib/normalize-steps";
 import type { PlanDayWithPlan } from "@/lib/live-plan";
 import { runForwardSimulation, type ProjectedDay, type SimulationSeeds } from "banister";
@@ -460,13 +460,12 @@ export function TrainingDashboard({
     const ff = ffNode?.value ?? 1.0;
     const wf = wfNode?.value ?? 1.0;
     const combined = rf * ff * wf;
-    const delta = combined - 1.0;
 
     const todayIdx = planDays.findIndex((d) => d.day_date >= today);
     const futureDays = todayIdx >= 0 ? planDays.slice(todayIdx) : [];
 
-    const origPace = DEFAULT_BASE_PACE * combined;
-    const newPace = DEFAULT_BASE_PACE * (1.0 + delta * sliderValue);
+    const origPace = applyPaceFactors(DEFAULT_BASE_PACE, combined);
+    const newPace = applyPaceFactors(DEFAULT_BASE_PACE, combined, sliderValue);
 
     return futureDays
       .filter((d) => d.run_type !== "rest")

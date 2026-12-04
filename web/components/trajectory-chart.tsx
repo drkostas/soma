@@ -15,7 +15,7 @@ import {
   Customized,
 } from "recharts";
 import type { ProjectedDay } from "banister";
-import { hmSecondsFromVdot } from "banister";
+import { hmSecondsFromVdot, hmGoalPaces, HM_KM } from "banister";
 import type { ChartTooltipProps } from "@/lib/chart-types";
 
 interface TrajectoryEntry {
@@ -81,14 +81,6 @@ function formatSeconds(sec: number): string {
   return h > 0
     ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
     : `${m}:${String(s).padStart(2, "0")}`;
-}
-
-function _vdotToHmPace(vdot: number): string {
-  const hmSeconds = hmSecondsFromVdot(vdot);
-  const secPerKm = Math.round(hmSeconds / 21.0975); // round total sec/km first
-  const min = Math.floor(secPerKm / 60);
-  const sec = secPerKm % 60;
-  return `${min}:${sec.toString().padStart(2, "0")}`;
 }
 
 function formatPace(secPerKm: number): string {
@@ -218,7 +210,7 @@ function makeCustomTooltip(projectedDays?: ProjectedDay[] | null, goalVdot?: num
     // Use the actual plotted hmPace value (merge-adjusted, from forward simulation)
     const hmPaceSecKm: number | null = data.hmPace;
     // Total HM time from the plotted pace
-    const hmTimeSec = hmPaceSecKm != null ? hmPaceSecKm * 21.0975 : null;
+    const hmTimeSec = hmPaceSecKm != null ? hmPaceSecKm * HM_KM : null;
     const goalHmSec = goalVdot ? hmSecondsFromVdot(goalVdot) : null;
     const hmGapSec = hmTimeSec != null && goalHmSec != null ? hmTimeSec - goalHmSec : null;
 
@@ -525,7 +517,7 @@ export function TrajectoryChart({
   const chartData = data.map((d) => {
     let hmPace: number | null = null;
     if (d.optimal > 0) {
-      hmPace = Math.round(hmSecondsFromVdot(d.optimal) / 21.0975);
+      hmPace = hmGoalPaces(d.optimal).B;
     }
     return {
       date: d.date,

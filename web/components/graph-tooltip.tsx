@@ -4,7 +4,19 @@ import type { GraphNode } from "@/lib/training-engine";
 import { DEFAULT_BASE_PACE } from "@/lib/training-engine";
 import { PaceWaterfall } from "@/components/pace-waterfall";
 import { ResponseCurve } from "@/components/response-curve";
-import { DEFAULT_CALIBRATION_WEIGHT_KG } from "banister";
+import { DEFAULT_CALIBRATION_WEIGHT_KG, basePaceFromAdjusted, readinessFactorCalc, fatigueFactorCalc } from "banister";
+
+/** Just above z = -2, where readiness turns into a rest day and the factor stops being a pace. */
+const REST_EDGE_Z = -1.999;
+
+/**
+ * A factor curve at its anchors, carried out to the athlete's own value when that lies beyond them,
+ * so the marker sits on the line. Nothing is added below `lowest`, where the curve stops being a pace.
+ */
+function curveThrough(f: (x: number) => number, anchors: number[], x: number, lowest = -Infinity): { x: number; y: number }[] {
+  const outside = x >= lowest && (x < anchors[0] || x > anchors[anchors.length - 1]);
+  return (outside ? [...anchors, x] : anchors).sort((a, b) => a - b).map((v) => ({ x: v, y: f(v) }));
+}
 
 export interface GraphTooltipProps {
   node: GraphNode;
@@ -40,8 +52,7 @@ export function GraphTooltip({ node, depth, x, y, allNodes }: GraphTooltipProps)
     const ff = allNodes.get("fatigue_factor")?.value ?? 1.0;
     const wf = allNodes.get("weight_factor")?.value ?? 1.0;
     const sf = allNodes.get("slider_factor")?.value ?? 1.0;
-    const combinedFactor = rf * ff * wf * sf;
-    const basePace = (ap != null && combinedFactor !== 0) ? ap / combinedFactor : DEFAULT_BASE_PACE;
+    const basePace = ap != null ? (basePaceFromAdjusted(ap, rf * ff * wf, sf) ?? DEFAULT_BASE_PACE) : DEFAULT_BASE_PACE;
 
     // Decompose contributions: each factor's individual effect on pace (in seconds)
     // The formula is: adjusted = basePace * (1 + (rf * ff * wf - 1) * slider)
@@ -96,15 +107,10 @@ export function GraphTooltip({ node, depth, x, y, allNodes }: GraphTooltipProps)
       const compositeZ = count > 0 ? (hrvZ + sleepZ + rhrZ + bbZ) / count : 0;
       const rf = node.value!;
 
-      // Curve matches readinessFactorCalc: z=-2 -> 1.05(clamp), z=-1 -> 1.05, z=0 -> 1.00, z=1 -> 0.97
+      // banister's readinessFactorCalc at its anchors. At z = -2 and below it signals a rest day.
       responseCurveEl = (
         <ResponseCurve
-          points={[
-            { x: -2, y: 1.05 },
-            { x: -1, y: 1.05 },
-            { x: 0, y: 1.0 },
-            { x: 1, y: 0.97 },
-          ]}
+          points={curveThrough(readinessFactorCalc, [REST_EDGE_Z, -1, 0, 1], compositeZ, REST_EDGE_Z)}
           currentX={compositeZ}
           currentY={rf}
           xLabel="Composite z-score"
@@ -115,16 +121,10 @@ export function GraphTooltip({ node, depth, x, y, allNodes }: GraphTooltipProps)
       const tsb = allNodes.get("tsb")?.value ?? 0;
       const ff = node.value!;
 
-      // Curve matches fatigueFactorCalc: tsb=-20 -> 1.03, tsb=0 -> 1.00, tsb=10 -> 0.98
+      // banister's fatigueFactorCalc at its anchors
       responseCurveEl = (
         <ResponseCurve
-          points={[
-            { x: -20, y: 1.03 },
-            { x: -10, y: 1.015 },
-            { x: 0, y: 1.0 },
-            { x: 5, y: 0.99 },
-            { x: 10, y: 0.98 },
-          ]}
+          points={curveThrough(fatigueFactorCalc, [-20, -10, 0, 5, 10], tsb)}
           currentX={tsb}
           currentY={ff}
           xLabel="TSB (form)"

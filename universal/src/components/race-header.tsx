@@ -1,12 +1,7 @@
 import { View } from "react-native";
 import { Badge } from "soma-style";
+import { daysBetween } from "banister";
 import type { PlanDay } from "../lib/api";
-
-function daysBetween(a: string, b: string): number {
-  const da = new Date(a + "T00:00:00Z").getTime();
-  const db = new Date(b + "T00:00:00Z").getTime();
-  return Math.round((db - da) / 86400000);
-}
 
 /**
  * Race context header (web parity, #424): current week X / Y and days-to-race,
