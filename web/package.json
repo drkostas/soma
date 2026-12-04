@@ -17,7 +17,7 @@
     "@neondatabase/serverless": "^1.0.2",
     "@serwist/next": "^9.6.0",
     "@vercel/og": "^1.0.3",
-    "banister": "^0.6.1",
+    "banister": "https://github.com/drkostas/banister/releases/download/v0.7.0/banister-0.7.0.tgz",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",

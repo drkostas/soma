@@ -97,7 +97,7 @@ export interface GraphApiResponse {
 // ============================================================
 
 import type { NormalizedStep } from "@/lib/normalize-steps";
-import { DEFAULT_BASE_PACE, readinessFactorCalc, fatigueFactorCalc, computeAdjustedPace, adjustStepTargets } from "banister";
+import { DEFAULT_BASE_PACE, readinessFactorCalc, fatigueFactorCalc, computeAdjustedPace, adjustStepTargets, applyPaceFactors, basePaceFromAdjusted } from "banister";
 export { DEFAULT_BASE_PACE, readinessFactorCalc, fatigueFactorCalc, computeAdjustedPace, adjustStepTargets };
 
 // ============================================================
@@ -490,10 +490,13 @@ export function recomputeGraphForSlider(
       // REST signal
       adjustedPaceNode.value = null;
     } else {
-      const combined = rf * ff * wf;
-      const delta = combined - 1.0;
-      const adjusted = 1.0 + delta * sliderValue;
-      adjustedPaceNode.value = Math.round(DEFAULT_BASE_PACE * adjusted * 10) / 10;
+      // The athlete's base pace is the one the page's adjusted pace came from, recovered from the
+      // unscaled graph. The fixed default would make the pace jump as soon as the slider moves.
+      const original = (id: string) => baseGraph.nodes.find((n) => n.id === id)?.value ?? null;
+      const originalPace = original("adjusted_pace");
+      const originalCombined = (original("readiness_factor") ?? 1.0) * (original("fatigue_factor") ?? 1.0) * (original("weight_factor") ?? 1.0);
+      const basePace = originalPace != null ? (basePaceFromAdjusted(originalPace, originalCombined) ?? DEFAULT_BASE_PACE) : DEFAULT_BASE_PACE;
+      adjustedPaceNode.value = Math.round(applyPaceFactors(basePace, rf * ff * wf, sliderValue) * 10) / 10;
     }
   }
 

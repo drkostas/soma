@@ -3,7 +3,19 @@ import { View, Pressable } from "react-native";
 import Svg, { Polyline, Circle } from "react-native-svg";
 import { Text, Card, Modal } from "soma-style";
 import type { GraphNode, GraphEdge } from "../lib/api";
-import { paceStr, DEFAULT_CALIBRATION_WEIGHT_KG } from "banister";
+import { paceStr, DEFAULT_CALIBRATION_WEIGHT_KG, applyPaceFactors, basePaceFromAdjusted, readinessFactorCalc, fatigueFactorCalc } from "banister";
+
+/** Just above z = -2, where readiness turns into a rest day and the factor stops being a pace. */
+const REST_EDGE_Z = -1.999;
+
+/**
+ * A factor curve at its anchors, carried out to the athlete's own value when that lies beyond them,
+ * so the marker sits on the line. Nothing is added below `lowest`, where the curve stops being a pace.
+ */
+function curveThrough(f: (x: number) => number, anchors: number[], x: number, lowest = -Infinity): { x: number; y: number }[] {
+  const outside = x >= lowest && (x < anchors[0] || x > anchors[anchors.length - 1]);
+  return (outside ? [...anchors, x] : anchors).sort((a, b) => a - b).map((v) => ({ x: v, y: f(v) }));
+}
 
 const READINESS_INPUTS = [
   { id: "hrv_z", label: "HRV" },
@@ -94,10 +106,10 @@ export function PaceComputation({ nodes, edges = [], sliderFactor = 1 }: { nodes
 
   if (adjusted == null && !factors.length) return null;
 
-  // Web's shadow graph while the What-if slider moves: adjusted = base × (1 + (rf·ff·wf − 1) × slider).
+  // Web's shadow graph while the What-if slider moves: banister's merge step from the factors.
   const rf = val("readiness_factor") ?? 1, ff = val("fatigue_factor") ?? 1, wf = val("weight_factor") ?? 1, sf = val("slider_factor") ?? 1;
-  const basePace = adjusted != null && rf * ff * wf * sf !== 0 ? adjusted / (1 + (rf * ff * wf - 1) * sf) : null;
-  const shadow = basePace != null && Math.abs(sliderFactor - 1) > 1e-6 ? basePace * (1 + (rf * ff * wf - 1) * sliderFactor) : null;
+  const basePace = adjusted != null ? basePaceFromAdjusted(adjusted, rf * ff * wf, sf) : null;
+  const shadow = basePace != null && Math.abs(sliderFactor - 1) > 1e-6 ? applyPaceFactors(basePace, rf * ff * wf, sliderFactor) : null;
   const byColumn = COLUMNS.map((c) => ({ ...c, items: Object.values(nodes).filter((n) => n.column === c.key) })).filter((c) => c.items.length);
   const inputsOf = (n: GraphNode) => edges.filter((e) => e.to === n.id).map((e) => ({ node: nodes[e.from], weight: e.weight })).filter((x) => x.node);
 
@@ -230,9 +242,9 @@ export function PaceComputation({ nodes, edges = [], sliderFactor = 1 }: { nodes
         const CW = DEFAULT_CALIBRATION_WEIGHT_KG;
         const curves: { key: string; label: string; color: string; cx: number; cy: number; points: { x: number; y: number }[] }[] = [];
         if (compositeZ != null && rf != null)
-          curves.push({ key: "r", label: "Readiness · composite z", color: "#6ad4a0", cx: compositeZ, cy: rf, points: [{ x: -2, y: 1.05 }, { x: -1, y: 1.05 }, { x: 0, y: 1.0 }, { x: 1, y: 0.97 }] });
+          curves.push({ key: "r", label: "Readiness · composite z", color: "#6ad4a0", cx: compositeZ, cy: rf, points: curveThrough(readinessFactorCalc, [REST_EDGE_Z, -1, 0, 1], compositeZ, REST_EDGE_Z) });
         if (tsb != null && ff != null)
-          curves.push({ key: "f", label: "Fatigue · TSB", color: "#e0a458", cx: tsb, cy: ff, points: [{ x: -20, y: 1.03 }, { x: -10, y: 1.015 }, { x: 0, y: 1.0 }, { x: 5, y: 0.99 }, { x: 10, y: 0.98 }] });
+          curves.push({ key: "f", label: "Fatigue · TSB", color: "#e0a458", cx: tsb, cy: ff, points: curveThrough(fatigueFactorCalc, [-20, -10, 0, 5, 10], tsb) });
         if (wema != null && wf != null)
           curves.push({ key: "w", label: "Weight · kg from calibration", color: "#b17850", cx: wema - CW, cy: wf, points: [-8, -4, 0, 4].map((d) => ({ x: d, y: (CW + d) / CW })) });
         if (!curves.length) return null;

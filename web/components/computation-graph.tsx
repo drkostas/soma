@@ -5,6 +5,7 @@ import { AlertTriangle, RotateCcw, ShieldAlert } from "lucide-react";
 import type { ComputationGraph, GraphNode, GraphEdge, NodeColumn } from "@/lib/training-engine";
 import { GraphNodeComponent, NODE_W, NODE_H } from "@/components/graph-node";
 import { GraphTooltip } from "@/components/graph-tooltip";
+import { HM_KM, timeStr } from "banister";
 
 
 // ── Layout constants ──────────────────────────────────────────
@@ -251,12 +252,7 @@ export function ComputationGraphView({
   // Add HM time annotation under adjusted_pace — computed from the pace value itself
   const adjustedPaceNode = graph.nodes.find(n => n.id === "adjusted_pace");
   if (adjustedPaceNode?.value != null && adjustedPaceNode.value > 0) {
-    const hmSec = Math.round(adjustedPaceNode.value * 21.0975); // round total seconds first
-    const h = Math.floor(hmSec / 3600);
-    const m = Math.floor((hmSec % 3600) / 60);
-    const s = hmSec % 60;
-    const hmStr = h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
-    banisterAnnotations.set("adjusted_pace", `HM ≈ ${hmStr}`);
+    banisterAnnotations.set("adjusted_pace", `HM ≈ ${timeStr(adjustedPaceNode.value * HM_KM)}`);
   }
 
   // Filter out banister param nodes and edges from display. These four derive from the graph

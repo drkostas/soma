@@ -1,5 +1,6 @@
 import { ScrollView, View, RefreshControl, Pressable } from "react-native";
 import { useEffect, useMemo, useState } from "react";
+import { daysBetween } from "banister";
 import { Text, Card, Badge, ProgressBar, SegmentedControl, Sparkline } from "soma-style";
 import { TimeRangeSelector } from "../../components/time-range-selector";
 import { useRangePref } from "../../lib/time-range";
@@ -73,9 +74,7 @@ export default function WorkoutsScreen() {
   const trainingSpan = (() => {
     const cal = insights?.calendar ?? [];
     if (cal.length < 2) return null;
-    const first = new Date(String(cal[0].day).slice(0, 10));
-    const last = new Date(String(cal[cal.length - 1].day).slice(0, 10));
-    const days = Math.round((last.getTime() - first.getTime()) / 86400000);
+    const days = daysBetween(String(cal[0].day), String(cal[cal.length - 1].day));
     const months = Math.max(1, Math.round(days / 30.4));
     return { count: cal.length, years: days / 365, months, first: cal[0].day, last: cal[cal.length - 1].day };
   })();

@@ -11,7 +11,7 @@
  * not bit-identical to the Python (scipy) fit — this is a model fit, not a
  * deterministic transform.
  */
-import { banisterPredict, fitBanister, DEFAULT_PARAMS, dailyLoadSeries, detectAnchorRuns, type BanisterParams, type DailyLoad, type Anchor, type RunInput, type AnchorRun } from "banister";
+import { banisterPredict, fitBanister, DEFAULT_PARAMS, dailyLoadSeries, detectAnchorRuns, daysBetween, type BanisterParams, type DailyLoad, type Anchor, type RunInput, type AnchorRun } from "banister";
 import type { QueryFn } from "./db";
 import { dateInAthleteTz } from "./athlete-tz";
 
@@ -21,10 +21,6 @@ export { banisterPredict, DEFAULT_PARAMS, detectAnchorRuns, type RunInput, type 
 /** Today (YYYY-MM-DD) in the athlete's timezone (soma#872). */
 function athleteToday(now: Date = new Date()): string {
   return dateInAthleteTz(now);
-}
-
-function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86_400_000);
 }
 
 // Anchor detection (a hard run of at least 2 km, with its VDOT) is banister's detectAnchorRuns.
