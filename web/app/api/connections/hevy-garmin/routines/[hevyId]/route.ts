@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DBTokenStore, GarminAuth } from "garmin-auth";
 import { getDb } from "@/lib/db";
+import { SYNC_BUSY_MESSAGE, withGarminSyncLock } from "@/lib/sync-lock";
 import { parseRoutineAction, routineAction } from "@/lib/hevy-routines-garmin";
 
 export const runtime = "nodejs";
@@ -21,9 +22,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ hev
   if (!databaseUrl) return NextResponse.json({ error: "DATABASE_URL not set" }, { status: 500 });
   const sql = getDb();
   try {
-    const out = await routineAction(sql, hevyId, parsed, {
-      client: () => new GarminAuth({ store: new DBTokenStore(databaseUrl) }).client(),
-    });
+    // Every action writes the routine's workout or its days on Garmin, so it takes the sync lock (#1281).
+    const run = await withGarminSyncLock(sql, () =>
+      routineAction(sql, hevyId, parsed, {
+        client: () => new GarminAuth({ store: new DBTokenStore(databaseUrl) }).client(),
+      }),
+    );
+    if (!run.ran) return NextResponse.json({ error: SYNC_BUSY_MESSAGE }, { status: 409 });
+    const out = run.value;
     if (!out.ok) return NextResponse.json({ error: out.error }, { status: out.status });
     return NextResponse.json({ hevyId, message: out.message, ...(out.results ? { results: out.results } : {}) });
   } catch (err) {

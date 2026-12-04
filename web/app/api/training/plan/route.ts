@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { getPlanLifecycle } from "@/lib/live-plan";
 import { createPlan, dropPlan, type GarminDeleter } from "@/lib/plan-admin";
 import { todayForRequest } from "@/lib/request-tz";
+import { SYNC_BUSY_MESSAGE, withGarminSyncLock } from "@/lib/sync-lock";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,8 +51,11 @@ export async function POST(req: Request): Promise<Response> {
       if (!current) return NextResponse.json({ error: "no current plan" }, { status: 404 });
       if (current.state === "dropped") return NextResponse.json({ ok: true, planId: current.id, removed: 0, failed: 0, already: true });
       const client = current.pushedAhead > 0 ? await garminClient() : null;
-      const result = await dropPlan(sql, client, current.id, today);
-      return NextResponse.json({ ok: true, ...result, garminReached: client != null });
+      const drop = () => dropPlan(sql, client, current.id, today);
+      // Deleting the plan's workouts on Garmin must not overlap a push of them (#1281).
+      const run = client ? await withGarminSyncLock(sql, drop) : { ran: true as const, value: await drop() };
+      if (!run.ran) return NextResponse.json({ ok: false, error: SYNC_BUSY_MESSAGE }, { status: 409 });
+      return NextResponse.json({ ok: true, ...run.value, garminReached: client != null });
     }
     if (body.action === "create") {
       if (!body.raceDate || !/^\d{4}-\d{2}-\d{2}$/.test(body.raceDate)) {

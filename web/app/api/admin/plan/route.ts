@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { GarminAuth, DBTokenStore } from "garmin-auth";
 import { getDb } from "@/lib/db";
+import { SYNC_BUSY_MESSAGE, withGarminSyncLock } from "@/lib/sync-lock";
 import { createPlan, regenerateWorkoutSteps } from "@/lib/plan-admin";
 
 export const runtime = "nodejs";
@@ -43,11 +44,15 @@ export async function POST(req: Request): Promise<Response> {
         if (!databaseUrl) return NextResponse.json({ error: "DATABASE_URL not set" }, { status: 500 });
         client = await new GarminAuth({ store: new DBTokenStore(databaseUrl) }).client();
       }
-      const result = await createPlan(sql, client, {
-        raceDate: body.raceDate, raceDistanceKm: body.raceDistanceKm,
+      const create = () => createPlan(sql, client, {
+        raceDate: body.raceDate!, raceDistanceKm: body.raceDistanceKm,
         goalTimeSeconds: body.goalTimeSeconds, vdot: body.vdot, push: body.push,
       });
-      return NextResponse.json({ ok: true, ...result });
+      // A push writes the plan's workouts to Garmin, as the plan-push cron does, so it takes the
+      // same lock (#1281). Creating the plan alone writes only to the database.
+      const run = client ? await withGarminSyncLock(sql, create) : { ran: true as const, value: await create() };
+      if (!run.ran) return NextResponse.json({ ok: false, error: SYNC_BUSY_MESSAGE }, { status: 409 });
+      return NextResponse.json({ ok: true, ...run.value });
     }
     return NextResponse.json({ error: "action must be 'create' or 'regenerate'" }, { status: 400 });
   } catch (e) {
