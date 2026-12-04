@@ -7,6 +7,7 @@ import { LineChart, type ChartSeries } from "./line-chart";
 import { RouteMap } from "./route-map";
 import { TabStrip } from "./tab-strip";
 import { fetchJson, activityImageSource, uploadActivityPhotoToStrava, type ActivityRow } from "../lib/api";
+import { paceStr, timeStr } from "banister";
 
 interface TSPoint { elapsed_sec: number; hr?: number | null; speed?: number | null; elevation?: number | null; cadence?: number | null; power?: number | null; respiration?: number | null; stride?: number | null }
 interface GpsPoint { lat?: number | null; lng?: number | null; dist_m?: number | null; hr?: number | null; speed?: number | null; elev?: number | null; cadence?: number | null }
@@ -43,20 +44,18 @@ function hm(sec: number | null | undefined): string {
   const t = Math.round(sec); const h = Math.floor(t / 3600); const m = Math.floor((t % 3600) / 60); const s = t % 60;
   return h > 0 ? `${h}h ${m}m` : `${m}:${String(s).padStart(2, "0")}`;
 }
-function secMMSS(sec: number): string { const t = Math.round(sec); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; }
-function paceFromMs(ms: number | null | undefined): string { if (ms == null || ms <= 0) return "—"; const secKm = 1000 / ms; return `${secMMSS(secKm)}/km`; }
+function paceFromMs(ms: number | null | undefined): string { if (ms == null || ms <= 0) return "—"; return `${paceStr(1000 / ms)}/km`; }
 function kmh(ms: number | null | undefined): string { return ms == null ? "—" : `${(ms * 3.6).toFixed(1)} km/h`; }
 /** Web's header date: "Wednesday, September 2, 2026". */
 function longDate(iso: string | null | undefined): string { if (!iso) return ""; const d = new Date(iso); return isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }); }
 function prettyKey(k: string): string { return k.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()).trim(); }
 function fmtVal(v: number | string | boolean): string { return typeof v === "number" ? (Number.isInteger(v) ? String(v) : v.toFixed(2)) : String(v); }
-const mmss = (v: number) => `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, "0")}`;
 
 /* ---- Charts tab: web's activity-performance-chart (7 metrics, overlay, reversed pace axis) ---- */
 const PERF_METRICS = ["Pace", "HR", "Elevation", "Cadence", "Power", "Breathing", "Stride"] as const;
 type PerfMetric = typeof PERF_METRICS[number];
 const PERF_CFG: Record<PerfMetric, { color: string; unit: string; invert?: boolean; area?: boolean; get: (p: TSPoint) => number | null; fmt: (v: number) => string }> = {
-  Pace:      { color: "#77c8d1", unit: "/km", invert: true, get: (p) => (p.speed != null && p.speed > 0.3 ? 1000 / p.speed : null), fmt: mmss },
+  Pace:      { color: "#77c8d1", unit: "/km", invert: true, get: (p) => (p.speed != null && p.speed > 0.3 ? 1000 / p.speed : null), fmt: paceStr },
   HR:        { color: "#e06060", unit: "bpm", get: (p) => (p.hr != null && p.hr > 0 ? p.hr : null), fmt: (v) => `${Math.round(v)}` },
   Elevation: { color: "#8fc866", unit: "m", area: true, get: (p) => (p.elevation != null ? p.elevation : null), fmt: (v) => `${Math.round(v)}` },
   Cadence:   { color: "#e0a458", unit: "spm", get: (p) => (p.cadence != null && p.cadence >= 100 ? p.cadence : null), fmt: (v) => `${Math.round(v)}` },
@@ -144,7 +143,7 @@ function RouteProfile({ gps }: { gps: GpsPoint[] }) {
     <View className="gap-2 border-t border-border-subtle pt-2.5">
       <Text variant="eyebrow" className="text-text-muted">Route profile · {prof.km.toFixed(1)} km · by distance</Text>
       {row("Elevation", prof.elev, "#8fc866", "m", (v) => `${Math.round(v)}`)}
-      {row("Pace", prof.pace, "#77c8d1", "/km", mmss)}
+      {row("Pace", prof.pace, "#77c8d1", "/km", paceStr)}
       {row("Heart rate", prof.hr, hrColor, "bpm", (v) => `${Math.round(v)}`)}
       {row("Cadence", prof.cad, "#e0a458", "spm", (v) => `${Math.round(v)}`)}
     </View>
@@ -356,7 +355,7 @@ export function ActivityDetailModal({ activity, onClose }: { activity: ActivityR
                         <View className="flex-1 h-2.5 rounded-full bg-surface-subtle overflow-hidden">
                           <View className="h-full rounded-full" style={{ width: `${Math.max(2, pct)}%`, backgroundColor: ZONE_COLOR[z.zoneNumber - 1] ?? ZONE_COLOR[0] }} />
                         </View>
-                        <Text variant="micro" className="tabular-nums text-text-muted w-20 text-right">{secMMSS(n(z.secsInZone))} · {Math.round(pct)}%</Text>
+                        <Text variant="micro" className="tabular-nums text-text-muted w-20 text-right">{timeStr(n(z.secsInZone))} · {Math.round(pct)}%</Text>
                       </View>
                     );
                   })}
@@ -436,7 +435,7 @@ export function ActivityDetailModal({ activity, onClose }: { activity: ActivityR
                         <Text variant="micro" className="w-16 text-right tabular-nums" style={{ color }}>{paceFromMs(l.averageSpeed)}</Text>
                       </View>
                       <Text variant="micro" className="w-14 text-right tabular-nums text-text-muted">{l.averageHR != null ? `${Math.round(n(l.averageHR))}` : "—"}</Text>
-                      <Text variant="micro" className="w-14 text-right tabular-nums text-text">{l.duration != null ? secMMSS(n(l.duration)) : "—"}</Text>
+                      <Text variant="micro" className="w-14 text-right tabular-nums text-text">{l.duration != null ? timeStr(n(l.duration)) : "—"}</Text>
                     </View>
                     <Text variant="micro" className="pl-8 tabular-nums text-text-muted">
                       {l.distance != null ? `${(n(l.distance) / 1000).toFixed(2)} km` : ""}
@@ -452,15 +451,15 @@ export function ActivityDetailModal({ activity, onClose }: { activity: ActivityR
                   <View className="flex-row items-center justify-between">
                     <Text variant="micro" className="text-text-muted">{laps.length} splits</Text>
                     <View className="flex-row gap-3">
-                      {avgPace ? <Text variant="micro" className="tabular-nums text-text-secondary">{secMMSS(avgPace)}/km avg</Text> : null}
+                      {avgPace ? <Text variant="micro" className="tabular-nums text-text-secondary">{paceStr(avgPace)}/km avg</Text> : null}
                       {s?.averageHR ? <Text variant="micro" className="tabular-nums text-text-muted">{Math.round(n(s.averageHR))} bpm</Text> : null}
                       {s?.duration ? <Text variant="micro" className="tabular-nums text-text-muted">{hm(s.duration)}</Text> : null}
                     </View>
                   </View>
                   {paceVals.length ? (
                     <View className="flex-row justify-between">
-                      <Text variant="micro" className="tabular-nums" style={{ color: "#6ad4a0" }}>fastest {secMMSS(minP)}/km</Text>
-                      <Text variant="micro" className="tabular-nums" style={{ color: "#e06060" }}>slowest {secMMSS(maxP)}/km</Text>
+                      <Text variant="micro" className="tabular-nums" style={{ color: "#6ad4a0" }}>fastest {paceStr(minP)}/km</Text>
+                      <Text variant="micro" className="tabular-nums" style={{ color: "#e06060" }}>slowest {paceStr(maxP)}/km</Text>
                     </View>
                   ) : null}
                 </View>

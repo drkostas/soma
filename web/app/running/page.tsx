@@ -33,14 +33,13 @@ import {
 } from "lucide-react";
 import { cutoffIso } from "@/lib/date-range";
 import { todayForRequest } from "@/lib/request-tz";
+import { paceStr } from "banister";
 
 export const revalidate = 300;
 
+/** Minutes per km to "M:SS". */
 function formatPace(mins: number) {
-  const t = Math.round(mins * 60); // round total seconds so :60 can never render
-  const m = Math.floor(t / 60);
-  const s = t % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
+  return paceStr(mins * 60);
 }
 
 /** The shapes the queries below select. `Numeric` is a column the driver may return as a string. */

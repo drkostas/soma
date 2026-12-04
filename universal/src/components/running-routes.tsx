@@ -4,12 +4,12 @@ import { Text, Card } from "soma-style";
 import { RouteThumb } from "./route-thumb";
 import { ActivityDetailModal } from "./activity-detail-modal";
 import type { RouteItem, ActivityRow } from "../lib/api";
+import { paceStr } from "banister";
 
 /** Web's gallery caption pace (mm:ss /km from distance + duration). */
 function formatPace(distanceKm: number | null, durationS: number | null): string {
   if (!distanceKm || !durationS) return "";
-  const secPerKm = Math.round(durationS / distanceKm);
-  return `${Math.floor(secPerKm / 60)}:${String(secPerKm % 60).padStart(2, "0")}`;
+  return paceStr(durationS / distanceKm);
 }
 function shortDate(iso: string): string {
   const d = new Date(iso);

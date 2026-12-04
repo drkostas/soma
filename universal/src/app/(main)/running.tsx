@@ -14,6 +14,7 @@ import { RunningRoutes } from "../../components/running-routes";
 import { RunningPaceVo2Charts } from "../../components/running-pace-vo2-charts";
 import { RunHeatmap } from "../../components/run-heatmap";
 import { RunTable } from "../../components/run-table";
+import { paceStr, timeStr } from "banister";
 
 /* ------------------------------------------------------------------ */
 /* Types — mirror the fields the web /running page renders             */
@@ -136,18 +137,12 @@ function useRunning(range: string) {
 
 function formatPace(mins: number | null | undefined): string {
   if (mins == null || !isFinite(mins)) return "—";
-  const t = Math.round(mins * 60); // round total seconds so :60 can never render
-  const m = Math.floor(t / 60);
-  const s = t % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
+  return paceStr(mins * 60);
 }
 
 function formatSeconds(secs: number | null | undefined): string {
   if (secs == null || !isFinite(secs)) return "—";
-  const t = Math.round(secs);
-  const m = Math.floor(t / 60);
-  const s = t % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
+  return timeStr(secs);
 }
 
 function shortDate(iso: string | null | undefined): string {

@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import PlaylistSourcePicker from "./playlist-source-picker";
 import PlaylistGenrePicker from "./playlist-genre-picker";
 import DjHistoryChart, { type PlayHistoryEntry } from "./dj-history-chart";
+import { timeStr } from "banister";
 
 type OffsetMode = "pump_up" | "normal" | "wind_down";
 interface QueueHistoryEntry {
@@ -72,8 +73,7 @@ function formatReason(reason: string): string {
 }
 
 function msToMinSec(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return timeStr(Math.floor(ms / 1000));
 }
 
 function formatElapsed(ms: number): string {

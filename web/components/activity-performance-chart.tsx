@@ -11,6 +11,7 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from "recharts";
+import { paceStr } from "banister";
 
 export interface TimeSeriesPoint {
   elapsed_sec: number;
@@ -47,10 +48,9 @@ function formatElapsed(sec: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+/** Minutes per km to "M:SS". */
 function formatPaceValue(minPerKm: number): string {
-  const m = Math.floor(minPerKm);
-  const s = Math.round((minPerKm - m) * 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
+  return paceStr(minPerKm * 60);
 }
 
 function downsample<T>(data: T[], target: number): T[] {

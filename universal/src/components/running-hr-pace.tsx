@@ -3,12 +3,12 @@ import { View, Pressable } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { Text, Card } from "soma-style";
 import type { HrPacePoint } from "../lib/api";
+import { paceStr } from "banister";
 
 const YEAR_PALETTE = ["#77c8d1", "#e0a458", "#c084fc", "#6ad4a0", "#e06060", "#6aa0e0", "#cbe896"];
 
 function pace(mins: number): string {
-  const t = Math.round(mins * 60);
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  return paceStr(mins * 60);
 }
 function shortDate(iso: string): string {
   const d = new Date(iso);

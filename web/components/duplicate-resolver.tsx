@@ -15,6 +15,7 @@ import { AlertTriangle, Check, ChevronRight, Eye, Loader2, Trash2 } from "lucide
 import { cn } from "@/lib/utils";
 import type { GarminActivitySummary, GarminExerciseSet, GarminGear, GarminHrZone, GarminLap } from "@/lib/garmin-types";
 import { num, rec, str } from "@/lib/json";
+import { paceStr } from "banister";
 
 interface Activity {
   id: number;
@@ -62,10 +63,7 @@ function formatSpeed(mps: number): string {
 
 function formatPace(mps: number): string {
   if (!mps) return "—";
-  const minPerKm = 1000 / mps / 60;
-  const m = Math.floor(minPerKm);
-  const s = Math.round((minPerKm - m) * 60);
-  return `${m}:${s.toString().padStart(2, "0")} /km`;
+  return `${paceStr(1000 / mps)} /km`;
 }
 
 function DetailRow({ label, value }: { label: string; value: string | null | undefined }) {

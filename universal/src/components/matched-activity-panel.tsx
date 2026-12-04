@@ -2,12 +2,12 @@ import { View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { Text, Modal, Badge } from "soma-style";
 import type { ActivityMatch, PlanDay } from "../lib/api";
+import { paceStr } from "banister";
 
 const num = (v: number | string | null | undefined): number => (v == null || !isFinite(Number(v)) ? 0 : Number(v));
 function paceLabel(secKm: number | null): string {
   if (secKm == null || !isFinite(secKm) || secKm <= 0) return "—";
-  const t = Math.round(secKm);
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}/km`;
+  return `${paceStr(secKm)}/km`;
 }
 
 /** Circular completion-score ring (0-100). */

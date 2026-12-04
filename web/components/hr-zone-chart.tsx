@@ -6,6 +6,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { timeStr } from "banister";
 
 export interface HRZone {
   zone: number;
@@ -24,12 +25,10 @@ const ZONE_COLORS = [
 
 const ZONE_NAMES = ["Warm Up", "Easy", "Aerobic", "Threshold", "Maximum"];
 
+/** Seconds under a minute as "45s", longer as "M:SS" or "H:MM:SS". */
 function formatTime(seconds: number) {
-  const t = Math.round(seconds); // round total seconds first so :60 / 60s can't render
-  if (t < 60) return `${t}s`;
-  const m = Math.floor(t / 60);
-  const s = t % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
+  const t = Math.round(seconds);
+  return t < 60 ? `${t}s` : timeStr(t);
 }
 
 export function HRZoneChart({ zones }: { zones: HRZone[] }) {

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { ActivityDetailModal } from "./activity-detail-modal";
+import { paceStr } from "banister";
 
 interface Run {
   activity_id: string;
@@ -20,11 +21,9 @@ interface Run {
 type SortKey = "date" | "distance" | "pace" | "avg_hr" | "calories";
 type SortDir = "asc" | "desc";
 
+/** Minutes per km to "M:SS". */
 function formatPace(mins: number) {
-  const t = Math.round(mins * 60); // round total seconds first so :60 can't render
-  const m = Math.floor(t / 60);
-  const s = t % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
+  return paceStr(mins * 60);
 }
 
 // Module-level, not created inside the table's render: a component created during render is a

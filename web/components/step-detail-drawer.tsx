@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { paceStr } from "banister";
 
 interface WorkoutStep {
   name?: string;
@@ -15,11 +16,6 @@ interface WorkoutStep {
   notes?: string;
 }
 
-function formatPace(s: number): string {
-  const min = Math.floor(s / 60);
-  const sec = Math.round(s % 60);
-  return `${min}:${sec.toString().padStart(2, "0")}`;
-}
 
 function getHRZoneLabel(hrLow: number): { zone: string; color: string; desc: string } {
   if (hrLow < 135) return { zone: "Zone 1", color: "oklch(0.7 0.05 250)", desc: "Recovery (50-60% HRR)" };
@@ -87,8 +83,8 @@ export function StepDetailDrawer({
             <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Pace Target</div>
             <div className="text-lg font-mono">
               {step.target_pace_low && step.target_pace_high
-                ? `${formatPace(step.target_pace_low)} – ${formatPace(step.target_pace_high)}/km`
-                : `${formatPace(step.target_pace_low || step.target_pace_high || 0)}/km`
+                ? `${paceStr(step.target_pace_low)} – ${paceStr(step.target_pace_high)}/km`
+                : `${paceStr(step.target_pace_low || step.target_pace_high || 0)}/km`
               }
             </div>
           </div>

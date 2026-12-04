@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Card } from "@/components/ui/card";
 import { ActivityDetailModal } from "@/components/activity-detail-modal";
+import { paceStr } from "banister";
 
 const RunMap = dynamic(
   () => import("@/components/run-map").then((m) => m.RunMap),
@@ -29,10 +30,7 @@ interface RouteItem {
 
 function formatPace(distance_km: number, duration_s: number): string {
   if (!distance_km || !duration_s) return "—";
-  const secPerKm = Math.round(duration_s / distance_km); // round total sec/km first
-  const m = Math.floor(secPerKm / 60);
-  const s = secPerKm % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
+  return paceStr(duration_s / distance_km);
 }
 
 export function RecentRoutesGallery() {

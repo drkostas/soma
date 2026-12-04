@@ -7,6 +7,7 @@ import {
   type DjStatus, type DjStartBody, type GenreBucket, type SpotifyPlaylistMeta,
 } from "../../lib/playlist";
 import { DAEMON_HOST } from "../../lib/api";
+import { timeStr } from "banister";
 
 /* Offset modes — verbatim from web live-dj-tab.tsx. */
 type OffsetMode = "pump_up" | "normal" | "wind_down";
@@ -17,8 +18,7 @@ const OFFSET_RANGE: Record<OffsetMode, [number, number]> = { pump_up: [0, 30], n
 type SourceMode = "auto" | "manual";
 
 function msToMinSec(ms: number): string {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return timeStr(Math.max(0, ms / 1000));
 }
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);

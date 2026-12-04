@@ -16,6 +16,7 @@ import type { NormalizedStep } from "@/lib/normalize-steps";
 import type { DeltaWorkout } from "@/lib/training-engine";
 import type { ProjectedDay } from "banister";
 import type { PlanDayWithPlan } from "@/lib/live-plan";
+import { paceStr } from "banister";
 
 type TrainingDay = PlanDayWithPlan;
 
@@ -70,11 +71,6 @@ const runTypeColors: Record<string, { bg: string; text: string }> = {
 
 const _dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function formatPace(secPerKm: number): string {
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
 
 function formatDate(dateStr: string): string {
   const d = new Date(dateStr + "T00:00:00");
@@ -433,18 +429,18 @@ export function TrainingPlanView({
                                 {projected.paceChangePct !== 0 ? (
                                   <>
                                     <span className="line-through opacity-40">
-                                      {formatPace(projected.basePaceForType)}/km
+                                      {paceStr(projected.basePaceForType)}/km
                                     </span>
                                     <span className="opacity-40">&rarr;</span>
                                     <span style={{ color: projected.paceChangePct < 0 ? "oklch(0.7 0.15 142)" : "oklch(0.7 0.15 25)" }}>
-                                      {formatPace(projected.adjustedPace)}/km
+                                      {paceStr(projected.adjustedPace)}/km
                                     </span>
                                     <span className="text-muted-foreground">
                                       ({projected.paceChangePct > 0 ? "+" : ""}{projected.paceChangePct}%)
                                     </span>
                                   </>
                                 ) : (
-                                  <span>{formatPace(projected.basePaceForType)}/km</span>
+                                  <span>{paceStr(projected.basePaceForType)}/km</span>
                                 )}
                               </div>
                             )}

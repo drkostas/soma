@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
 import type { ChartName, ChartValue } from "@/lib/chart-types";
+import { paceStr } from "banister";
 
 interface PaceEntry {
   date: string;
@@ -19,10 +20,9 @@ interface PaceEntry {
   distance: number; // km
 }
 
+/** Minutes per km to "M:SS". */
 function formatPace(mins: number) {
-  const m = Math.floor(mins);
-  const s = Math.round((mins - m) * 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
+  return paceStr(mins * 60);
 }
 
 function computeRadius(distanceKm: number) {

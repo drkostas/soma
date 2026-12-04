@@ -2,6 +2,7 @@
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Zap, AlertTriangle, Moon } from "lucide-react";
+import { paceStr } from "banister";
 
 interface RecommendationProps {
   trafficLight: string;
@@ -20,11 +21,6 @@ interface RecommendationProps {
   } | null;
 }
 
-function formatPace(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
 
 export function TodaysRecommendation({
   trafficLight, runType, runTitle, targetKm, adjustedPace, compositeScore: _compositeScore, legDayConflict, adaptation,
@@ -57,7 +53,7 @@ export function TodaysRecommendation({
     detail = "Readiness is YELLOW. Swap hard session for easy run, or reduce pace by 10-15%.";
     bgClass = "bg-yellow-500/5 border-yellow-500/20";
   } else if (trafficLight === "yellow") {
-    detail = `Readiness YELLOW — keep it easy. ${adjustedPace ? `Target ${formatPace(adjustedPace)}/km` : ""}`;
+    detail = `Readiness YELLOW — keep it easy. ${adjustedPace ? `Target ${paceStr(adjustedPace)}/km` : ""}`;
     bgClass = "bg-yellow-500/5 border-yellow-500/20";
   } else if (trafficLight === "unknown") {
     icon = <AlertTriangle className="h-5 w-5 text-muted-foreground" />;
@@ -66,9 +62,9 @@ export function TodaysRecommendation({
   } else {
     // Green
     if (isHard) {
-      detail = `Full send. ${adjustedPace ? `Adjusted pace: ${formatPace(adjustedPace)}/km` : ""}`;
+      detail = `Full send. ${adjustedPace ? `Adjusted pace: ${paceStr(adjustedPace)}/km` : ""}`;
     } else {
-      detail = adjustedPace ? `Easy pace: ${formatPace(adjustedPace)}/km. Keep HR in Zone 2.` : "Keep it conversational.";
+      detail = adjustedPace ? `Easy pace: ${paceStr(adjustedPace)}/km. Keep HR in Zone 2.` : "Keep it conversational.";
     }
   }
 

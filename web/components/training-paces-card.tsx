@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Timer } from "lucide-react";
-import { paceForZone, timeFromVdot, hmGoalPaces, HM_M } from "banister";
+import { paceForZone, timeFromVdot, hmGoalPaces, HM_M, paceStr } from "banister";
 
 // Daniels/Gilbert VDOT equations from banister (vdot), the training engine's single source.
 
@@ -14,11 +14,6 @@ function zonePace(vdot: number, zone: string): [number, number] {
 }
 
 /** Format seconds to M:SS pace string. */
-function fmtPace(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
 
 /** Format total seconds to H:MM or M:SS time string. */
 function fmtTime(totalSeconds: number): string {
@@ -52,7 +47,7 @@ function computeZonePaces(vdot: number): ZonePace[] {
 
   return zones.map(({ key, zone, label }) => {
     const [fast, slow] = zonePace(vdot, key);
-    const pace = fast === slow ? fmtPace(fast) : `${fmtPace(fast)}\u2013${fmtPace(slow)}`;
+    const pace = fast === slow ? paceStr(fast) : `${paceStr(fast)}\u2013${paceStr(slow)}`;
     return { zone, label, pace };
   });
 }
@@ -66,9 +61,9 @@ function computeGoalPaces(vdot: number): GoalPace[] {
   const hmTime = timeFromVdot(vdot, HM_M);
 
   return [
-    { tier: "A", time: fmtTime(hmTime * (tPace / hmPace)), pace: `${fmtPace(tPace)}/km` },
-    { tier: "B", time: fmtTime(hmTime), pace: `${fmtPace(hmPace)}/km` },
-    { tier: "C", time: fmtTime(hmTime * 1.03), pace: `${fmtPace(cPace)}/km` },
+    { tier: "A", time: fmtTime(hmTime * (tPace / hmPace)), pace: `${paceStr(tPace)}/km` },
+    { tier: "B", time: fmtTime(hmTime), pace: `${paceStr(hmPace)}/km` },
+    { tier: "C", time: fmtTime(hmTime * 1.03), pace: `${paceStr(cPace)}/km` },
   ];
 }
 
