@@ -16,12 +16,24 @@
  * workouts upload automatically; the three dedup layers above make that safe. It is
  * also exposed as a manual, dry-run-default route (api/cron/hevy-upload) for inspection.
  */
-import { generateFit, uploadFit, renameActivity, GarminUploadRejected } from "hevy2garmin";
+import {
+  generateFit,
+  uploadFit,
+  renameActivity,
+  GarminUploadRejected,
+  garminGateway,
+  type GarminGateway,
+  type HrPoint,
+  type HrSample,
+} from "hevy2garmin";
 import type { GarminClient } from "garmin-auth";
 import type { QueryFn } from "./db";
 import { populateGarminIds } from "./hevy-match";
 import { getAthleteProfile, type AthleteProfile } from "./athlete-profile";
 import type { HevyWorkout } from "./hevy-types";
+import { getWatchSettings, somaMergeStore, waitsForWatch } from "./gym-watch";
+import { syncWorkoutWithWatch, type WatchSyncContext } from "./watch-sync";
+import { deleteDuplicateActivity } from "./duplicate-delete";
 
 export interface UploadCandidate {
   hevyId: string;
@@ -29,6 +41,8 @@ export interface UploadCandidate {
   /** The raw Hevy workout this candidate was built from. */
   workout: HevyWorkout;
   hrSamples: number[];
+  /** The watch's own per-second heart rate, embedded instead of hrSamples when present (#1271). */
+  hrPoints?: HrPoint[] | null;
   hrSource: string;
   workoutDate: string | null;
   /** training_load.details.raw_load for this workout, when computed (hevy2garmin#523). */
@@ -99,6 +113,54 @@ export async function getWorkoutsToUpload(sql: QueryFn): Promise<UploadCandidate
   }));
 }
 
+/** A workout soma paired with a watch recording by time, with the recording's activity id. */
+export interface WatchPairedCandidate extends UploadCandidate {
+  pairedActivityId: number;
+}
+
+/** How far back a workout paired with a watch recording is still offered to the merge. */
+export const WATCH_PAIRED_DAYS = 7;
+
+/**
+ * Workouts already on Garmin as a watch recording that soma has not settled yet (#1269).
+ *
+ * `populateGarminIds` pairs a workout with the nearest strength activity, and a watch recording is
+ * one, so a session recorded on both never reaches `getWorkoutsToUpload`. That pairing is what
+ * keeps it from being uploaded twice, and until now it was also all that happened: the recording
+ * kept "Strength" and no sets. These are the pairs whose activity is a watch recording
+ * (`manufacturer` other than soma's own DEVELOPMENT uploads) with no Hevy-to-Garmin ledger row,
+ * from the last WATCH_PAIRED_DAYS days, so the years of pairs made before the ledger existed
+ * stay as they are.
+ */
+export async function getWatchPairedWorkouts(sql: QueryFn, now: Date = new Date()): Promise<WatchPairedCandidate[]> {
+  const since = new Date(now.getTime() - WATCH_PAIRED_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const rows = await sql`
+    SELECT we.hevy_id, we.hevy_title, h.raw_json, we.hr_samples, we.hr_source, we.workout_date, we.garmin_activity_id,
+           (SELECT (tl.details->>'raw_load')::float FROM training_load tl
+             WHERE tl.hevy_id = we.hevy_id AND tl.source = 'hevy' ORDER BY tl.computed_at DESC LIMIT 1) AS raw_load
+    FROM workout_enrichment we
+    JOIN hevy_raw_data h ON h.hevy_id = we.hevy_id AND h.endpoint_name = 'workout'
+    JOIN garmin_activity_raw g ON g.activity_id = we.garmin_activity_id AND g.endpoint_name = 'summary'
+    WHERE we.status = 'uploaded'
+      AND we.workout_date >= ${since}
+      AND COALESCE(g.raw_json->>'manufacturer', '') NOT IN ('', 'DEVELOPMENT')
+      AND we.hevy_id NOT IN (
+        SELECT source_id FROM activity_sync_log
+        WHERE source_platform = 'hevy' AND destination = 'garmin' AND status IN ('sent', 'external', 'rejected')
+      )
+    ORDER BY we.workout_date DESC`;
+  return rows.map((r) => ({
+    hevyId: r.hevy_id,
+    hevyTitle: r.hevy_title,
+    workout: typeof r.raw_json === "string" ? JSON.parse(r.raw_json) : r.raw_json,
+    hrSamples: typeof r.hr_samples === "string" ? JSON.parse(r.hr_samples) : (r.hr_samples ?? []),
+    hrSource: r.hr_source ?? "unknown",
+    workoutDate: r.workout_date ? String(r.workout_date) : null,
+    strengthLoad: r.raw_load != null ? { load_value: Number(r.raw_load) } : null,
+    pairedActivityId: Number(r.garmin_activity_id),
+  }));
+}
+
 /**
  * The factor that puts soma's gym load on Garmin's scale (soma#991).
  *
@@ -156,7 +218,19 @@ export function trainingLoadForUpload(
   return scaled > 0 ? scaled : undefined;
 }
 
-export interface UploadOutcome { hevyId: string; status: "uploaded" | "rejected" | "error"; activityId?: number | null; error?: string; }
+/**
+ * What happened to one workout. `merged`, `described` and `replaced` are the watch outcomes
+ * (#1267): the workout went into the activity the watch recorded, only described it, or replaced
+ * it with soma's own upload. `deferred` is a workout that waits for its watch, or for Garmin.
+ */
+export interface UploadOutcome {
+  hevyId: string;
+  status: "uploaded" | "rejected" | "error" | "deferred" | "merged" | "described" | "replaced";
+  activityId?: number | null;
+  error?: string;
+  /** Why a watch merge did not happen, when one was tried. */
+  reason?: string;
+}
 
 /**
  * How many runs a workout Garmin has refused is offered again before soma gives up on it.
@@ -179,6 +253,7 @@ export async function processWorkout(
   client: GarminClient,
   c: UploadCandidate,
   athlete?: AthleteProfile,
+  excludeActivityIds?: Array<number | string> | null,
 ): Promise<UploadOutcome> {
   try {
     // HEVY2GARMIN_TIMEZONE (IANA, e.g. Europe/Athens) stamps local_timestamp into
@@ -194,7 +269,8 @@ export async function processWorkout(
         sets: ex.sets ?? [],
       })),
     };
-    const { fit } = generateFit(workout, c.hrSamples.length ? c.hrSamples : null, {
+    const hr: HrSample[] = c.hrPoints?.length ? c.hrPoints : c.hrSamples;
+    const { fit } = generateFit(workout, hr.length ? hr : null, {
       profile: {
         timezone: process.env.HEVY2GARMIN_TIMEZONE ?? "",
         // Only the three calorie fields, and only as a set. Omitted when the caller has no
@@ -206,7 +282,9 @@ export async function processWorkout(
       trainingLoad: trainingLoadForUpload(c.strengthLoad),
     });
     const start = c.workout?.start_time;
-    const { activityId } = await uploadFit(client, fit, start);
+    // Activities other workouts hold (and a watch copy being replaced) are never what this upload
+    // resolves to, or the rename and the ledger would land on the wrong activity (#1272).
+    const { activityId } = await uploadFit(client, fit, start, excludeActivityIds?.length ? excludeActivityIds : null);
     if (c.hevyTitle && activityId) {
       try { await renameActivity(client, activityId, c.hevyTitle); } catch { /* rename is best-effort */ }
     }
@@ -217,57 +295,132 @@ export async function processWorkout(
   }
 }
 
-export interface UploadRunResult { candidates: number; uploaded: number; matchedAfter: number; claimsCleared: number; outcomes: UploadOutcome[]; }
+export interface UploadRunResult {
+  candidates: number;
+  /** Workouts already paired with a watch recording, offered to the merge this run. */
+  onWatch: number;
+  uploaded: number;
+  matchedAfter: number;
+  claimsCleared: number;
+  outcomes: UploadOutcome[];
+}
+
+/** The ledger status an outcome is recorded with, or null when it records nothing. */
+export function ledgerStatusFor(status: UploadOutcome["status"]): "sent" | "external" | null {
+  if (status === "uploaded" || status === "merged" || status === "replaced") return "sent";
+  // The recording is the user's and soma only named it: on Garmin, but not soma's upload.
+  if (status === "described") return "external";
+  return null;
+}
+
+/** Record what happened to one workout: the ledger, and the workout's pairing. */
+async function recordOutcome(sql: QueryFn, c: UploadCandidate, outcome: UploadOutcome): Promise<void> {
+  if (outcome.status === "rejected") {
+    const earlier = await sql`
+      SELECT count(*)::int AS n FROM activity_sync_log
+      WHERE source_platform = 'hevy' AND source_id = ${c.hevyId} AND destination = 'garmin' AND status = 'retry'`;
+    const status = rejectionLogStatus(Number(earlier[0]?.n ?? 0));
+    await logActivitySync(sql, { sourceId: c.hevyId, destination: "garmin", status, error: outcome.error ?? null });
+    return;
+  }
+  const status = ledgerStatusFor(outcome.status);
+  if (!status) return;
+  await logActivitySync(sql, {
+    sourceId: c.hevyId,
+    destination: "garmin",
+    destinationId: outcome.activityId ? String(outcome.activityId) : null,
+    status,
+  });
+  // The activity id is known now, so record it now.
+  //
+  // Until soma#982 it was only written into the ledger, and the enrichment row waited for
+  // `populateGarminIds` to find the activity in `garmin_activity_raw` — which the NEXT pipeline
+  // run ingests, so the pairing arrived an hour late and nothing in this pass could act on the
+  // new activity. `populateGarminIds` still runs afterwards and still repairs a missing pairing;
+  // this just stops it being the only way one is ever made.
+  if (outcome.activityId) {
+    await sql`
+      UPDATE workout_enrichment
+      SET garmin_activity_id = ${outcome.activityId}, status = 'uploaded', updated_at = NOW()
+      WHERE hevy_id = ${c.hevyId}`;
+  }
+}
+
+/** One workout through the watch path, with any failure reported as that workout's error. */
+async function settle(ctx: WatchSyncContext, c: UploadCandidate, pairedActivityId?: number): Promise<UploadOutcome> {
+  try {
+    return await syncWorkoutWithWatch(ctx, c, { pairedActivityId });
+  } catch (e) {
+    return { hevyId: c.hevyId, status: "error", error: (e as Error).message };
+  }
+}
 
 /**
- * Orchestrate the dedup'd upload: match existing activities first, select the
- * still-unsent enriched workouts, upload each, and log every success to the
- * ledger so it is never re-uploaded. A final match pass adopts any 409s.
+ * Orchestrate the dedup'd upload: match existing activities first, settle the workouts already
+ * paired with a watch recording, then upload the still-unsent enriched workouts once their grace
+ * period has passed, merging into a watch recording when there is one. Every result is logged to
+ * the ledger so it is never repeated. A final match pass adopts any 409s.
  *
- * `dryRun` (default true) generates FITs and reports candidates WITHOUT uploading,
- * so the selection can be inspected against production before firing live.
+ * `dryRun` (default true) reports the candidates WITHOUT touching Garmin, so the selection can be
+ * inspected against production before firing live.
  */
 export async function uploadEnrichedToGarmin(
   sql: QueryFn,
   client: GarminClient,
-  opts: { dryRun?: boolean } = {},
+  opts: {
+    dryRun?: boolean;
+    now?: Date;
+    gateway?: GarminGateway;
+    /** Hold new workouts for the grace period. A manual run turns it off (#1268). */
+    waitForWatch?: boolean;
+  } = {},
 ): Promise<UploadRunResult> {
   const dryRun = opts.dryRun ?? true;
+  const waitForWatch = opts.waitForWatch ?? true;
+  const now = opts.now ?? new Date();
   const athlete = await getAthleteProfile(sql);
   await populateGarminIds(sql); // layer 1: adopt already-present activities
+  const onWatch = await getWatchPairedWorkouts(sql, now);
   const candidates = await getWorkoutsToUpload(sql);
 
   const outcomes: UploadOutcome[] = [];
   if (!dryRun) {
-    for (const c of candidates) {
-      const outcome = await processWorkout(client, c, athlete);
+    const settings = await getWatchSettings(sql);
+    const gateway = opts.gateway ?? garminGateway(client);
+    const ctx: WatchSyncContext = {
+      sql,
+      gateway,
+      store: somaMergeStore(sql),
+      strategy: settings.strategy,
+      athlete,
+      upload: (c, exclude) => processWorkout(client, c, athlete, exclude),
+      deleteActivity: (id) => deleteDuplicateActivity(sql, client, id, (_c, aid) => gateway.deleteActivity(aid)),
+    };
+    for (const c of onWatch) {
+      const outcome = await settle(ctx, c, c.pairedActivityId);
       outcomes.push(outcome);
-      if (outcome.status === "rejected") {
-        const earlier = await sql`
-          SELECT count(*)::int AS n FROM activity_sync_log
-          WHERE source_platform = 'hevy' AND source_id = ${c.hevyId} AND destination = 'garmin' AND status = 'retry'`;
-        const status = rejectionLogStatus(Number(earlier[0]?.n ?? 0));
-        await logActivitySync(sql, { sourceId: c.hevyId, destination: "garmin", status, error: outcome.error ?? null });
+      await recordOutcome(sql, c, outcome);
+    }
+    for (const c of candidates) {
+      // A watch recording reaches Garmin when the watch next syncs, often well after Hevy has the
+      // workout. Uploading before then is what creates the second activity (#1268).
+      if (waitForWatch && waitsForWatch(c.workout, settings.graceMinutes, now)) {
+        outcomes.push({ hevyId: c.hevyId, status: "deferred", reason: `waiting up to ${settings.graceMinutes} min for a watch recording` });
+        continue;
       }
-      if (outcome.status === "uploaded") {
-        await logActivitySync(sql, { sourceId: c.hevyId, destination: "garmin", destinationId: outcome.activityId ? String(outcome.activityId) : null, status: "sent" });
-        // The upload told us the activity id, so record it now.
-        //
-        // Until soma#982 it was only written into the ledger, and the enrichment row waited for
-        // `populateGarminIds` to find the activity in `garmin_activity_raw` — which the NEXT
-        // pipeline run ingests, so the pairing arrived an hour late and nothing in this pass
-        // could act on the new activity. `populateGarminIds` still runs below and still repairs
-        // a missing pairing; this just stops it being the only way one is ever made.
-        if (outcome.activityId) {
-          await sql`
-            UPDATE workout_enrichment
-            SET garmin_activity_id = ${outcome.activityId}, status = 'uploaded', updated_at = NOW()
-            WHERE hevy_id = ${c.hevyId}`;
-        }
-      }
+      const outcome = await settle(ctx, c);
+      outcomes.push(outcome);
+      await recordOutcome(sql, c, outcome);
     }
   }
 
   const after = await populateGarminIds(sql); // layer 3: adopt 409/async uploads
-  return { candidates: candidates.length, uploaded: outcomes.filter((o) => o.status === "uploaded").length, matchedAfter: after.matched, claimsCleared: after.cleared, outcomes };
+  return {
+    candidates: candidates.length,
+    onWatch: onWatch.length,
+    uploaded: outcomes.filter((o) => o.status === "uploaded" || o.status === "replaced").length,
+    matchedAfter: after.matched,
+    claimsCleared: after.cleared,
+    outcomes,
+  };
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isWatchStrategy } from "hevy2garmin";
 import { getDb } from "@/lib/db";
 
 
@@ -13,6 +14,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         RETURNING id, source_platform, activity_type, destinations, enabled, priority
       `;
       if (rows.length === 0) return NextResponse.json({ error: "Rule not found" }, { status: 404 });
+      return NextResponse.json({ rule: rows[0] });
+    }
+    if ("watch_strategy" in body) {
+      // What happens to a gym workout the watch recorded too (#1270). Only a rule that sends to
+      // Garmin has a watch to meet, so any other rule is left alone and answered 404.
+      if (!isWatchStrategy(body.watch_strategy)) {
+        return NextResponse.json({ error: "watch_strategy must be merge, replace or describe" }, { status: 400 });
+      }
+      const rows = await sql`
+        UPDATE sync_rules
+        SET destinations = jsonb_set(destinations, '{garmin,watch_strategy}', to_jsonb(${body.watch_strategy}::text))
+        WHERE id = ${Number(id)} AND destinations->'garmin' IS NOT NULL
+        RETURNING id, source_platform, activity_type, destinations, enabled, priority
+      `;
+      if (rows.length === 0) return NextResponse.json({ error: "No Garmin rule with that id" }, { status: 404 });
       return NextResponse.json({ rule: rows[0] });
     }
     return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });

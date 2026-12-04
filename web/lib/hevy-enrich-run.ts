@@ -9,6 +9,7 @@ import type { QueryFn } from "./db";
 import { getDailyHrForWindow, resolveHrDecision, MIN_EXERCISE_HR, FALLBACK_HR_WINDOW } from "./hevy-enrich";
 import { populateGarminIds, toUtcDate } from "./hevy-match";
 import type { HevyWorkout } from "./hevy-types";
+import { WATCH_HR_SOURCE } from "./gym-watch";
 
 export interface HevyWorkoutRow {
   hevyId: string;
@@ -35,6 +36,9 @@ export async function getAllHevyWorkouts(sql: QueryFn): Promise<HevyWorkoutRow[]
  * Split workouts into those needing (re)enrichment. Pure port of the new+stale
  * selection: new = no enrichment row; stale = has a non-"daily" HR source and is
  * within the last 7 days (worth retrying now that daily HR may have arrived).
+ *
+ * A "watch" source is never stale. It is the watch's own recording of the session, written by
+ * the upload step (#1271), and the all-day readings a retry would find are coarser than it.
  */
 export function selectToEnrich(
   workouts: HevyWorkoutRow[],
@@ -44,7 +48,7 @@ export function selectToEnrich(
   const newWorkouts = workouts.filter((w) => !existing.has(w.hevyId));
   const staleWorkouts = workouts.filter((w) => {
     const e = existing.get(w.hevyId);
-    return e !== undefined && e.hrSource !== "daily" && (w.date >= staleCutoff);
+    return e !== undefined && e.hrSource !== "daily" && e.hrSource !== WATCH_HR_SOURCE && (w.date >= staleCutoff);
   });
   return { newWorkouts, staleWorkouts };
 }

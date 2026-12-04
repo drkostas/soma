@@ -23,6 +23,13 @@ describe("selectToEnrich — new + stale selection (enrich_new_workouts parity)"
     expect(staleWorkouts.map((w) => w.hevyId)).toEqual(["fallback1"]);
   });
 
+  it("⛔ never retries a workout whose heart rate came from the watch's own recording (#1271)", () => {
+    const watched = new Map<string, ExistingEnrichment>([["w", { hrSource: "watch", garminActivityId: 777 }]]);
+    const r = selectToEnrich([wk("w", "2026-07-13")], watched, staleCutoff);
+    expect(r.newWorkouts).toEqual([]);
+    expect(r.staleWorkouts).toEqual([]);
+  });
+
   it("empty when nothing needs enrichment", () => {
     const allDaily = new Map<string, ExistingEnrichment>([["a", { hrSource: "daily", garminActivityId: 1 }]]);
     const r = selectToEnrich([wk("a", "2026-07-13")], allDaily, staleCutoff);
