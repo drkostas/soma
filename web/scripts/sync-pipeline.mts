@@ -178,7 +178,12 @@ await recordRun();
 if (garminClient && stagedMergeEnabled()) {
   const end = await stageWatchMerges(uploads.first, {
     pass: lockedStagedPass(sql, {
-      pullHevy,
+      // The loads too, so a workout first pulled by a staged pass carries its training load if
+      // its grace period ends and it is uploaded rather than merged. Database only.
+      pullHevy: async () => {
+        await pullHevy();
+        await computeHevyLoads(sql);
+      },
       upload: () => uploadEnrichedToGarmin(sql, garminClient!, { dryRun: false }),
       afterLanding: async () => {
         await enrichGarminGymActivities(sql, garminClient!, webBaseUrl);
