@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { KCAL_PER_KG_FAT } from "macro-engine-core";
+import { KCAL_PER_KG_FAT, daysBetween } from "macro-engine-core";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ChartTooltipProps } from "@/lib/chart-types";
 import {
@@ -131,15 +131,13 @@ export function BodyCompChart() {
   const goalEnd = goalLine?.[1];
   const interpolateGoal = (dateStr: string): number | null => {
     if (!goalStart || !goalEnd) return null;
-    const t = (new Date(dateStr + "T12:00").getTime() - new Date(goalStart.date + "T12:00").getTime())
-      / (new Date(goalEnd.date + "T12:00").getTime() - new Date(goalStart.date + "T12:00").getTime());
+    const t = daysBetween(goalStart.date, dateStr) / daysBetween(goalStart.date, goalEnd.date);
     if (t < 0 || t > 1) return null;
     return Math.round((goalStart.weight + (goalEnd.weight - goalStart.weight) * t) * 10) / 10;
   };
   const interpolateGoalBf = (dateStr: string): number | null => {
     if (!goalStart || !goalEnd) return null;
-    const t = (new Date(dateStr + "T12:00").getTime() - new Date(goalStart.date + "T12:00").getTime())
-      / (new Date(goalEnd.date + "T12:00").getTime() - new Date(goalStart.date + "T12:00").getTime());
+    const t = daysBetween(goalStart.date, dateStr) / daysBetween(goalStart.date, goalEnd.date);
     if (t < 0 || t > 1) return null;
     return Math.round((goalStart.bf + (goalEnd.bf - goalStart.bf) * t) * 10) / 10;
   };
@@ -148,7 +146,7 @@ export function BodyCompChart() {
   const effC2 = (tC2 || 0) * cScale;
   const interpolatePrediction = (dateStr: string): number | null => {
     if (!tAnchor || !tLinB || !tLastDate) return null;
-    const days = (new Date(dateStr + "T12:00").getTime() - new Date(tLastDate + "T12:00").getTime()) / 86400000;
+    const days = daysBetween(tLastDate, dateStr);
     if (days < 0) return null;
     const val = tAnchor + tLinB * days + effC2 * days * days;
     return val <= profile.targetWeight ? null : Math.round(val * 10) / 10;

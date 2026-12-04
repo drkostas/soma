@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { KCAL_PER_KG_FAT } from "macro-engine-core";
+import { computeDeficitFromGoal } from "macro-engine-core";
 import { keepPlausible } from "@/lib/weigh-ins";
 import { getDb } from "@/lib/db";
 
@@ -153,30 +153,31 @@ export async function POST(req: NextRequest) {
       SELECT estimated_bf_pct, target_bf_pct, target_date
       FROM nutrition_profile WHERE id = 1
     `;
+    // Without a body-fat reading there is no fat-free mass to hold, so nothing is derived from
+    // one: a stand-in percentage would be written back below as if it had been measured.
     if (
       profile.length > 0 &&
+      profile[0].estimated_bf_pct != null &&
       profile[0].target_bf_pct != null &&
       profile[0].target_date != null
     ) {
-      const currentBf = Number(profile[0].estimated_bf_pct) || 17;
-      const targetBf = Number(profile[0].target_bf_pct);
+      const currentBf = Number(profile[0].estimated_bf_pct);
+      const targetDate =
+        profile[0].target_date instanceof Date
+          ? profile[0].target_date.toISOString().slice(0, 10)
+          : String(profile[0].target_date).slice(0, 10);
 
       // Constant-FFM model: fat-free mass stays the same
       const ffm = newWeightKg * (1 - currentBf / 100);
-      const targetWeight = ffm / (1 - targetBf / 100);
-      const fatToLose = Math.max(0, newWeightKg - targetWeight);
-
-      const daysLeft = Math.max(
-        1,
-        Math.ceil(
-          (new Date(profile[0].target_date).getTime() -
-            new Date(date).getTime()) /
-            86400000
-        )
-      );
-      const rawDeficit = (fatToLose * KCAL_PER_KG_FAT) / daysLeft;
+      const goal = computeDeficitFromGoal({
+        weightKg: newWeightKg,
+        currentBfPct: currentBf,
+        targetBfPct: Number(profile[0].target_bf_pct),
+        targetDate,
+        today: date,
+      });
       const currentDeficit = Number(profile[0].daily_deficit) || 800;
-      const cappedDeficit = Math.min(rawDeficit, currentDeficit);
+      const cappedDeficit = Math.min(goal.daily_deficit, currentDeficit);
 
       // Derive updated BF% from new weight (FFM unchanged)
       const newBfPct = Math.round(((newWeightKg - ffm) / newWeightKg) * 1000) / 10;

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { KCAL_PER_KG_FAT } from "macro-engine-core";
+import { KCAL_PER_KG_FAT, computeDeficitFromGoal, daysBetween } from "macro-engine-core";
 import { computeWeightEma } from "banister";
 import { keepPlausible } from "@/lib/weigh-ins";
 import { getDb } from "@/lib/db";
@@ -110,12 +110,20 @@ async function trajectory() {
   const fatToLose = Math.max(0, currentFat - (targetWeight * targetBf / 100));
   const totalDeficitNeeded = fatToLose * KCAL_PER_KG_FAT;
   const today = await todayForRequest();
-  // Use T12:00 to avoid timezone-related off-by-one when parsing date strings
-  const daysRemaining = Math.max(1, Math.round((new Date(targetDate + "T12:00").getTime() - new Date(today + "T12:00").getTime()) / 86400000));
+  const daysRemaining = Math.max(1, daysBetween(today, targetDate));
   const weeksRemaining = Math.max(1, daysRemaining / 7);
   const weeklyRate = Math.round((fatToLose / weeksRemaining) * 10) / 10;
   const targetDatePassed = targetDate < today;
-  const requiredDeficit = targetDatePassed ? 0 : Math.round(totalDeficitNeeded / daysRemaining);
+  // The fat-free mass here is the profile's, so the body fat handed over is the one it implies.
+  // required_deficit is uncapped: "Need X kcal/day" has to say what the date really takes.
+  const goal = computeDeficitFromGoal({
+    weightKg: currentWeight,
+    currentBfPct: (1 - ffm / currentWeight) * 100,
+    targetBfPct: targetBf,
+    targetDate,
+    today,
+  });
+  const requiredDeficit = targetDatePassed ? 0 : goal.required_deficit;
 
   // Goal line: starts from first nutrition tracking day, loses at deficit/7700 kg/day
   const goalLine: { date: string; weight: number; bf: number }[] = [];

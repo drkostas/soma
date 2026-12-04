@@ -12,7 +12,7 @@ import { reconcile, type DayIn } from "@/lib/energy-reconcile";
 import { nutritionEngagement, WEEK_ENGAGEMENT_FLOOR_DAYS } from "@/lib/engagement";
 import { getWeightTrend } from "@/lib/weight-trend";
 import { trendAte } from "@/lib/trend-ate";
-import { computeAlcoholDisplacement, computeRunCalories, KCAL_PER_STEP_PER_KG, redistributeRemaining } from "macro-engine-core";
+import { computeAlcoholDisplacement, computeMacroTargetsGPerKg, computeRunCalories, computeStepCalories, redistributeRemaining } from "macro-engine-core";
 import { isMissingRelation, warnMissingRelationOnce } from "@/lib/missing-relation";
 import { num, rec } from "@/lib/json";
 import { todayForRequest } from "@/lib/request-tz";
@@ -255,11 +255,10 @@ async function planForDay(req: NextRequest) {
     } catch {}
 
     // Recompute step calories from scratch using weight-based formula
-    const calPerStep = KCAL_PER_STEP_PER_KG * weightKg; // conservative: ~-50 kcal/day vs Garmin
     const isClosed = plan?.status === "closed";
     const isPast = date < (await todayForRequest());
     const stepsForCalc = (isClosed || isPast) && actualSteps !== null ? actualSteps : expectedSteps;
-    const rawStepCalories = Math.round(stepsForCalc * calPerStep);
+    const rawStepCalories = Math.round(computeStepCalories(stepsForCalc, weightKg));
 
     let adjustedStepCalories = rawStepCalories;
     let runStepEstimate = 0;
@@ -283,15 +282,15 @@ async function planForDay(req: NextRequest) {
 
     if (runEnabled && runDistanceKm > 0) {
       runStepEstimate = Math.round(runDistanceKm * 1300);
-      const MIN_NEAT_STEPS = 3000;
-      const netSteps = Math.max(MIN_NEAT_STEPS, expectedSteps - runStepEstimate);
-      adjustedStepCalories = Math.round(netSteps * calPerStep);
+      // The same steps as rawStepCalories (the day's real count once it is closed or past), less
+      // the run's. computeStepCalories keeps at least 3000 when a run is taken out.
+      adjustedStepCalories = Math.round(computeStepCalories(stepsForCalc, weightKg, runStepEstimate));
     }
 
     // Predicted step calories (always from expectedSteps, with run dedup)
     const predictedStepCalories = runEnabled && runDistanceKm > 0
-      ? Math.round(Math.max(3000, expectedSteps - runStepEstimate) * calPerStep)
-      : Math.round(expectedSteps * calPerStep);
+      ? Math.round(computeStepCalories(expectedSteps, weightKg, runStepEstimate))
+      : Math.round(computeStepCalories(expectedSteps, weightKg));
 
     // Compute run calories — use plan value, or estimate from distance × weight
     let baseRunCal = Number(plan.exercise_calories) || 0;
@@ -368,10 +367,11 @@ async function planForDay(req: NextRequest) {
       dayTargets.carbs = matrix.carbs;
       dayTargets.fiber = matrix.fiber;
     } else {
-      // Legacy flat fallback (preserved for users without BF%).
-      dayTargets.protein = Math.round(weightKg * 2.2);
-      dayTargets.fat = Math.round(weightKg * 0.8);
-      dayTargets.carbs = Math.round(Math.max(0, (dayTargets.calories - dayTargets.protein * 4 - dayTargets.fat * 9) / 4));
+      // Without BF%, the flat per-kg targets (2.2 g/kg protein, 0.8 g/kg fat, carbs the rest).
+      const flat = computeMacroTargetsGPerKg({ targetCalories: dayTargets.calories, weightKg });
+      dayTargets.protein = flat.protein;
+      dayTargets.fat = flat.fat;
+      dayTargets.carbs = flat.carbs;
     }
 
     // Scale protein+fat down if they exceed calorie budget (extreme deficit days)
