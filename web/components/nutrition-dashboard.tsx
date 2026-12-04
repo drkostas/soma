@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { MACRO_COLORS } from "soma-style/colors";
+import { deficitColor as macroDeficitColor } from "macro-engine-core";
 import { Lock, Moon, Footprints, Dumbbell, ChevronLeft, ChevronRight } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { MealCaptureInput } from "@/components/meal-capture-input";
@@ -15,6 +16,13 @@ import { ActivitySelector } from "@/components/activity-selector";
 import { PrepSummary } from "@/components/prep-summary";
 import type { SlotBudgets } from "@/lib/nutrition-types";
 import type { MealItem } from "@/lib/meal-types";
+
+/** The 7-day trend's shades for the package's deficit verdicts. */
+const TREND_SHADE: Record<string, string> = {
+  "text-success": "text-green-500",
+  "text-warning": "text-amber-500",
+  "text-danger": "text-rose-500",
+};
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -899,9 +907,9 @@ export function NutritionDashboard({
                           <span className="text-muted-foreground text-[10px] text-right">Deficit / Goal</span>
                           {trend7d.days.map((d: any) => {
                             const dayLabel = new Date(d.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric" });
-                            const deficitColor = d.deficit <= -trend7d.goalDeficit ? "text-green-500"
-                              : d.deficit < 0 ? "text-amber-500"
-                              : d.deficit > 0 ? "text-rose-500" : "text-muted-foreground";
+                            // The rule is the package's (a deficit short of goal is a warning,
+                            // only a surplus is danger); the trend keeps its own three shades.
+                            const deficitColor = TREND_SHADE[macroDeficitColor(-d.deficit, trend7d.goalDeficit)] ?? "text-muted-foreground";
                             // Any open day is in progress, today or a past day never
                             // closed: its ate is the running log (#717), so it reads
                             // parenthesised and muted, never as a settled deficit.
