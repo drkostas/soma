@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { getDb } from "@/lib/db";
 import type { GarminActivitySummary, GarminHrZone, KiteJump } from "@/lib/garmin-types";
 import { num, rec } from "@/lib/json";
-import { paceStr } from "banister";
+import { durationStr, paceStr } from "banister";
 
 export const runtime = "nodejs";
 
@@ -25,10 +25,6 @@ function hexToRgba(h: string, a: number): string {
 function formatPace(speedMs: number): string {
   if (!speedMs || speedMs <= 0) return "—";
   return paceStr(1000 / speedMs);
-}
-function formatDuration(s: number): string {
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 function formatDate(dateStr: string): string {
   try {
@@ -539,8 +535,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const avgSpeed = summary.averageSpeed ?? 0;
   const maxSpeed = summary.maxSpeed ?? 0;
   const distKm    = distanceM > 0 ? (distanceM / 1000).toFixed(2) : null;
-  const duration  = durationS > 0 ? formatDuration(durationS) : null;
-  const movingDur = movingS > 0 ? formatDuration(movingS) : null;
+  const duration  = durationS > 0 ? durationStr(durationS, { round: "down" }) : null;
+  const movingDur = movingS > 0 ? durationStr(movingS, { round: "down" }) : null;
   const pace      = avgSpeed > 0 ? formatPace(avgSpeed) : null;
   // Kiteboarding speeds are shown in knots (project preference).
   const maxSpeedKn = maxSpeed > 0 ? (maxSpeed * 1.94384).toFixed(1) : null;

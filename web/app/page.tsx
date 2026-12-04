@@ -849,12 +849,6 @@ const MERGE_TYPES: Record<string, string> = {
   open_water_swimming: "lap_swimming",
 };
 
-function _formatDuration(mins: number) {
-  const h = Math.floor(mins / 60);
-  const m = Math.round(mins % 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
-
 export default async function HomePage({
   searchParams,
 }: {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { durationStr } from "banister";
 import { ActivityDetailModal } from "./activity-detail-modal";
 import {
   Wind,
@@ -56,12 +57,6 @@ interface Activity {
   elev_gain: number;
 }
 
-function formatDuration(mins: number) {
-  const t = Math.round(mins); // round total minutes first so 60m can't render
-  const h = Math.floor(t / 60);
-  const m = t % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
 
 export function ClickableActivityTable({ activities }: { activities: Activity[] }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -109,7 +104,7 @@ export function ClickableActivityTable({ activities }: { activities: Activity[] 
                   {a.distance_km.toFixed(1)} km
                 </td>
                 <td className="py-2 text-right whitespace-nowrap">
-                  {formatDuration(a.duration_min)}
+                  {durationStr(a.duration_min * 60)}
                 </td>
                 <td className="py-2 text-right">
                   {a.avg_hr ? Math.round(a.avg_hr) : "—"}

@@ -15,6 +15,7 @@ import { RunSparklines, buildSparkPoints } from "@/components/run-sparklines";
 import type { GarminActivitySummary, GarminGear, GarminHrZone, GarminLap } from "@/lib/garmin-types";
 import { num, rec, str } from "@/lib/json";
 import { paceStr } from "banister";
+import { clockOrDurationStr } from "@/lib/duration";
 
 const RunMap = dynamic(
   () => import("@/components/run-map").then((m) => m.RunMap),
@@ -32,13 +33,6 @@ function formatPace(speedMs: number) {
   return paceStr(1000 / speedMs);
 }
 
-function formatDur(seconds: number) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.round(seconds % 60);
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
 
 export function ActivityDetailModal({ activityId, onClose }: ActivityDetailModalProps) {
   const [fetched, setData] = useState<Record<string, unknown> | null>(null);
@@ -155,7 +149,7 @@ export function ActivityDetailModal({ activityId, onClose }: ActivityDetailModal
                   {(summary.distance ?? 0) > 0 && (
                     <MetricBox label="Distance" value={`${((summary.distance ?? 0) / 1000).toFixed(2)} km`} />
                   )}
-                  <MetricBox label="Duration" value={formatDur(summary.duration ?? 0)} />
+                  <MetricBox label="Duration" value={clockOrDurationStr(summary.duration ?? 0)} />
                   {isRunning && (summary.distance ?? 0) > 0 && (
                     <MetricBox
                       label="Avg Pace"
@@ -218,7 +212,7 @@ export function ActivityDetailModal({ activityId, onClose }: ActivityDetailModal
                               style={{ width: `${pct}%` }}
                             />
                           </div>
-                          <span className="w-12 text-right">{formatDur(z.secsInZone || 0)}</span>
+                          <span className="w-12 text-right">{clockOrDurationStr(z.secsInZone || 0)}</span>
                           <span className="w-8 text-right text-muted-foreground">{pct.toFixed(0)}%</span>
                         </div>
                       );
@@ -416,7 +410,7 @@ export function ActivityDetailModal({ activityId, onClose }: ActivityDetailModal
                                     </div>
                                     <div>
                                       <div className="text-sm text-muted-foreground">
-                                        {(lap.duration ?? 0) > 0 ? formatDur((lap.duration ?? 0)) : "—"}
+                                        {(lap.duration ?? 0) > 0 ? clockOrDurationStr((lap.duration ?? 0)) : "—"}
                                       </div>
                                     </div>
                                   </div>
@@ -441,7 +435,7 @@ export function ActivityDetailModal({ activityId, onClose }: ActivityDetailModal
                             <div className="flex gap-4 text-xs">
                               <span className="font-medium">{(summary.averageSpeed ?? 0) > 0 ? `${formatPace(summary.averageSpeed ?? 0)}/km avg` : ""}</span>
                               <span className="text-muted-foreground">{(summary.averageHR ?? 0) > 0 ? `${Math.round(summary.averageHR ?? 0)} bpm avg` : ""}</span>
-                              <span className="text-muted-foreground">{(summary.duration ?? 0) > 0 ? formatDur(summary.duration ?? 0) : ""}</span>
+                              <span className="text-muted-foreground">{(summary.duration ?? 0) > 0 ? clockOrDurationStr(summary.duration ?? 0) : ""}</span>
                             </div>
                           </div>
                         </>

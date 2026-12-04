@@ -7,7 +7,7 @@ import { LineChart, type ChartSeries } from "./line-chart";
 import { RouteMap } from "./route-map";
 import { TabStrip } from "./tab-strip";
 import { fetchJson, activityImageSource, uploadActivityPhotoToStrava, type ActivityRow } from "../lib/api";
-import { paceStr, timeStr } from "banister";
+import { durationStr, paceStr, timeStr } from "banister";
 
 interface TSPoint { elapsed_sec: number; hr?: number | null; speed?: number | null; elevation?: number | null; cadence?: number | null; power?: number | null; respiration?: number | null; stride?: number | null }
 interface GpsPoint { lat?: number | null; lng?: number | null; dist_m?: number | null; hr?: number | null; speed?: number | null; elev?: number | null; cadence?: number | null }
@@ -41,8 +41,8 @@ const n = (v: number | null | undefined): number => (v == null || !isFinite(Numb
 const ZONE_COLOR = ["#77c8d1", "#6ad4a0", "#e0c458", "#e0a458", "#e06060"];
 function hm(sec: number | null | undefined): string {
   if (sec == null || !isFinite(sec)) return "—";
-  const t = Math.round(sec); const h = Math.floor(t / 3600); const m = Math.floor((t % 3600) / 60); const s = t % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}:${String(s).padStart(2, "0")}`;
+  const t = Math.round(sec);
+  return t >= 3600 ? durationStr(t, { round: "down" }) : timeStr(t);
 }
 function paceFromMs(ms: number | null | undefined): string { if (ms == null || ms <= 0) return "—"; return `${paceStr(1000 / ms)}/km`; }
 function kmh(ms: number | null | undefined): string { return ms == null ? "—" : `${(ms * 3.6).toFixed(1)} km/h`; }

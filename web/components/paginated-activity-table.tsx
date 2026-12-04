@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { durationStr } from "banister";
 import { ActivityDetailModal } from "./activity-detail-modal";
 import {
   Wind,
@@ -71,11 +72,6 @@ type SortDir = "asc" | "desc";
 
 const PAGE_SIZE = 20;
 
-function formatDuration(mins: number) {
-  const h = Math.floor(mins / 60);
-  const m = Math.round(mins % 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
 
 // Module-level, not created inside the table's render: a component created during render is a
 // new type every render and loses its state (soma#958).
@@ -270,7 +266,7 @@ export function PaginatedActivityTable({ activities }: { activities: Activity[] 
                   {a.distance_km.toFixed(1)} km
                 </td>
                 <td className="py-2.5 text-right whitespace-nowrap">
-                  {formatDuration(a.duration_min)}
+                  {durationStr(a.duration_min * 60)}
                 </td>
                 <td className="py-2.5 text-right hidden sm:table-cell">
                   {a.avg_hr ? Math.round(a.avg_hr) : "—"}

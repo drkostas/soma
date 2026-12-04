@@ -18,7 +18,7 @@ import { TimeRangeSelector } from "@/components/time-range-selector";
 import { rangeToDays } from "@/lib/time-ranges";
 import { getDb } from "@/lib/db";
 import type { Numeric } from "@/lib/json";
-import { freshness, staleHeadline, todayKey, RECOVERY_MAX_AGE_DAYS } from "banister";
+import { durationStr, freshness, staleHeadline, todayKey, RECOVERY_MAX_AGE_DAYS } from "banister";
 import {
   Moon,
   Sunrise,
@@ -439,12 +439,6 @@ async function getSleepRegularity(cutoff: string) {
   };
 }
 
-function formatDuration(seconds: number) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
-  return `${h}h ${m}m`;
-}
-
 function qualityBadge(quality: string | null) {
   if (!quality) return null;
   const colors: Record<string, string> = {
@@ -557,7 +551,7 @@ export default async function SleepPage({ searchParams }: { searchParams: Promis
             <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
               <div>
                 <div className="text-xs text-muted-foreground mb-1">Total</div>
-                <div className="text-lg font-bold">{formatDuration(lastNight.total)}</div>
+                <div className="text-lg font-bold">{durationStr(lastNight.total, { alwaysHours: true })}</div>
               </div>
               <div>
                 <div className="text-xs text-muted-foreground mb-1">Score</div>
@@ -565,11 +559,11 @@ export default async function SleepPage({ searchParams }: { searchParams: Promis
               </div>
               <div>
                 <div className="text-xs text-muted-foreground mb-1">Deep</div>
-                <div className="text-lg font-bold text-indigo-400">{formatDuration(lastNight.deep)}</div>
+                <div className="text-lg font-bold text-indigo-400">{durationStr(lastNight.deep, { alwaysHours: true })}</div>
               </div>
               <div>
                 <div className="text-xs text-muted-foreground mb-1">REM</div>
-                <div className="text-lg font-bold text-purple-400">{formatDuration(lastNight.rem)}</div>
+                <div className="text-lg font-bold text-purple-400">{durationStr(lastNight.rem, { alwaysHours: true })}</div>
               </div>
               <div>
                 <div className="text-xs text-muted-foreground mb-1">Heart Rate</div>

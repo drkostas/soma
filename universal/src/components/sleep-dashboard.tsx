@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { Text, Card, Badge } from "soma-style";
 import { LineChart, ExpandableChart, chartDateLabel } from "./line-chart";
 import type { SleepSummary, SleepNight } from "../lib/api";
+import { durationStr } from "banister";
 
 const DEEP = "#4f46e5";
 const LIGHT = "#a5b4fc";
@@ -18,9 +19,7 @@ function scoreQualifier(score: number): { label: string; tone: "success" | "warm
 
 function hm(sec: number | null | undefined): string {
   if (sec == null) return "—";
-  const h = Math.floor(sec / 3600);
-  const m = Math.round((sec % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  return durationStr(sec);
 }
 function shortDate(iso: string): string {
   const d = new Date(iso);

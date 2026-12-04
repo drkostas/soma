@@ -12,6 +12,7 @@
  * INDEPENDENTLY, so two sets of 60kg by 8 and 40kg by 15 render as `60.0kg × 15`, a set that
  * never happened. Printing every set cannot misrepresent one (soma#981).
  */
+import { durationStr } from "banister";
 import type { QueryFn } from "./db";
 import type { HevyExercise, HevySet, HevyWorkout } from "./hevy-types";
 
@@ -24,12 +25,8 @@ export function formatWeight(kg: number): string {
 
 /** Format duration as "Xh Ym", or "Ym" under an hour. */
 export function formatDuration(seconds: number): string {
-  const minutes = Math.trunc(seconds / 60);
-  if (minutes >= 60) {
-    const h = Math.trunc(minutes / 60);
-    return `${h}h ${minutes % 60}m`;
-  }
-  return `${minutes}m`;
+  // Truncated rather than rounded, as the Python generator wrote it (the parity tests hold this).
+  return durationStr(seconds, { round: "down" });
 }
 
 /** What `computePrs` found for one exercise, against everything logged before this workout. */
