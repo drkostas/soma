@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { QueryFn } from "./db";
@@ -11,6 +11,7 @@ import {
   SETTLED_STATUSES,
   type QueueRow,
 } from "./hevy-garmin-queue";
+import { resetSourceVersionColumn } from "./sync-log-version";
 
 const now = new Date("2026-12-04T12:00:00Z");
 const ctx = { startDate: null, graceMinutes: 120, now };
@@ -28,6 +29,8 @@ function row(over: Partial<QueueRow> = {}): QueueRow {
     latest_activity_id: null,
     latest_error: null,
     latest_at: null,
+    latest_version: null,
+    updated_at: null,
     refusals: 0,
     ...over,
   };
@@ -69,6 +72,19 @@ describe("the state of one workout", () => {
     expect(queueState(old, { ...ctx, startDate: "2026-10-15" })).toBe("retrying");
   });
 
+  it("calls a workout edited in Hevy after it was sent edited, compared in whole seconds", () => {
+    const sent = { latest: "sent", enrichment: "uploaded", latest_version: "2026-12-01T17:05:00.100Z" };
+    expect(queueState(row({ ...sent, updated_at: "2026-12-02T08:00:00Z" }), ctx)).toBe("edited");
+    expect(queueState(row({ ...sent, latest: "external", updated_at: "2026-12-02T08:00:00Z" }), ctx)).toBe("edited");
+    expect(queueState(row({ ...sent, updated_at: "2026-12-01T17:05:00.900Z" }), ctx)).toBe("on_garmin");
+    expect(queueState(row({ ...sent, latest: "external", updated_at: "2026-12-01T17:05:00Z" }), ctx)).toBe("named");
+  });
+
+  it("never calls a workout edited when its row recorded no version", () => {
+    const old = row({ latest: "sent", enrichment: "uploaded", latest_version: null, updated_at: "2026-12-02T08:00:00Z" });
+    expect(queueState(old, ctx)).toBe("on_garmin");
+  });
+
   it("never lets the start date hide a workout already on Garmin", () => {
     const sent = row({ start_time: "2026-01-01T10:00:00Z", latest: "sent", enrichment: "uploaded" });
     expect(queueState(sent, { ...ctx, startDate: "2026-11-15" })).toBe("on_garmin");
@@ -77,20 +93,26 @@ describe("the state of one workout", () => {
 
 describe("the actions each state offers", () => {
   it("lets a waiting workout be skipped or marked, never requeued", () => {
-    for (const s of ["queued", "waiting", "retrying", "before_start"] as const) {
+    for (const s of ["queued", "waiting", "before_start"] as const) {
       expect(allowedActions(s)).toEqual(["skip", "mark"]);
     }
   });
 
+  it("lets a refused workout be looked for on Garmin", () => {
+    expect(allowedActions("retrying")).toEqual(["reconcile", "skip", "mark"]);
+  });
+
   it("puts a stopped workout back, and a marked one only back", () => {
-    expect(allowedActions("stuck")).toEqual(["requeue", "skip", "mark"]);
+    expect(allowedActions("stuck")).toEqual(["requeue", "reconcile", "skip", "mark"]);
     expect(allowedActions("skipped")).toEqual(["requeue", "mark"]);
     expect(allowedActions("marked")).toEqual(["requeue"]);
   });
 
-  it("offers nothing on a workout that is on Garmin, so a match cannot be undone into a duplicate", () => {
-    expect(allowedActions("on_garmin")).toEqual([]);
-    expect(allowedActions("named")).toEqual([]);
+  it("offers only a resend into the same activity on a workout soma put on Garmin, so nothing can make a duplicate", () => {
+    for (const s of ["on_garmin", "named", "edited"] as const) {
+      expect(allowedActions(s)).toEqual(["resend"]);
+      expect(allowedActions(s, false)).toEqual([]);
+    }
     expect(allowedActions("matched")).toEqual([]);
   });
 });
@@ -129,18 +151,19 @@ describe("reading an activity id", () => {
 });
 
 /** A database that answers by statement, and records what was written. */
-function fakeDb(state: { enrichment?: string; pairing?: string | null; latest?: string | null; latestActivity?: string | null; raced?: boolean } | null) {
+function fakeDb(state: { enrichment?: string; pairing?: string | null; latest?: string | null; latestActivity?: string | null; raced?: boolean; versionColumn?: boolean } | null) {
   const writes: Array<{ text: string; values: unknown[] }> = [];
   const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join("?");
     if (text.includes("FROM workout_enrichment we") && text.includes("JOIN hevy_raw_data")) {
-      return state
-        ? [{ status: state.enrichment ?? "enriched", garmin_activity_id: state.pairing ?? null, start_time: "2026-12-01T16:00:00Z", end_time: "2026-12-01T17:00:00Z" }]
-        : [];
+      const raw = { start_time: "2026-12-01T16:00:00Z", end_time: "2026-12-01T17:00:00Z", updated_at: "2026-12-01T17:05:00Z" };
+      return state ? [{ status: state.enrichment ?? "enriched", garmin_activity_id: state.pairing ?? null, workout_date: "2026-12-01", raw }] : [];
     }
-    if (text.trim().startsWith("SELECT status, destination_id FROM activity_sync_log")) {
-      return state?.latest ? [{ status: state.latest, destination_id: state.latestActivity ?? null }] : [];
+    if (text.trim().startsWith("SELECT l.status, l.destination_id")) {
+      return state?.latest ? [{ status: state.latest, destination_id: state.latestActivity ?? null, source_version: null }] : [];
     }
+    if (text.includes("information_schema.columns")) return state?.versionColumn === false ? [] : [{ found: 1 }];
+    if (text.includes("ALTER TABLE")) throw new Error("permission denied for table activity_sync_log");
     writes.push({ text, values });
     if (text.includes("INSERT INTO activity_sync_log")) return state?.raced ? [] : [{ id: 1 }];
     return [];
@@ -149,6 +172,8 @@ function fakeDb(state: { enrichment?: string; pairing?: string | null; latest?: 
 }
 
 describe("applying an action", () => {
+  beforeEach(() => resetSourceVersionColumn());
+
   it("skips a queued workout with one conditional row", async () => {
     const db = fakeDb({ latest: null });
     expect(await applyQueueAction(db.sql, "h-1", "skip", null, ctx)).toEqual({ ok: true, state: "skipped" });
@@ -160,9 +185,18 @@ describe("applying an action", () => {
   it("marks a workout as a given activity and pairs it", async () => {
     const db = fakeDb({ latest: "rejected" });
     expect(await applyQueueAction(db.sql, "h-1", "mark", "555", ctx)).toEqual({ ok: true, state: "marked" });
-    expect(db.writes[0].values).toEqual(["h-1", "555", "manual", "h-1", "rejected"]);
+    // The Hevy version the user marked, kept with the row.
+    expect(db.writes[0].text).toContain("source_version");
+    expect(db.writes[0].values).toEqual(["h-1", "555", "manual", "2026-12-01T17:05:00Z", "h-1", "rejected"]);
     expect(db.writes[1].text).toContain("UPDATE workout_enrichment");
     expect(db.writes[1].values).toEqual(["555", "h-1"]);
+  });
+
+  it("marks without the version where the ledger has no column for it and the role may not add one", async () => {
+    const db = fakeDb({ latest: null, versionColumn: false });
+    expect(await applyQueueAction(db.sql, "h-1", "mark", null, ctx)).toEqual({ ok: true, state: "marked" });
+    expect(db.writes[0].text).not.toContain("source_version");
+    expect(db.writes[0].values).toEqual(["h-1", null, "manual", "h-1", ""]);
   });
 
   it("undoes the pairing its own mark made when the workout goes back to the queue", async () => {

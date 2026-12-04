@@ -61,18 +61,53 @@ export async function getGymWorkoutsToEnrich(sql: QueryFn, limit = 10): Promise<
       )
     ORDER BY we.workout_date DESC
     LIMIT ${limit}`;
-  return rows.map((r) => ({
-    hevy_id: r.hevy_id,
-    hevy_title: r.hevy_title,
+  return rows.map(pendingRow);
+}
+
+function pendingRow(r: Record<string, unknown>): PendingRow {
+  return {
+    hevy_id: String(r.hevy_id),
+    hevy_title: (r.hevy_title as string | null) ?? null,
     garmin_activity_id: Number(r.garmin_activity_id),
-    workout: typeof r.workout === "string" ? JSON.parse(r.workout) : r.workout,
-    hrSamples: typeof r.hr_samples === "string" ? JSON.parse(r.hr_samples) : (r.hr_samples ?? []),
-    hrSource: r.hr_source ?? "unknown",
-    avgHr: r.avg_hr,
-    maxHr: r.max_hr,
-    calories: r.calories,
-    durationS: r.duration_s,
-  }));
+    workout: (typeof r.workout === "string" ? JSON.parse(r.workout) : r.workout) as HevyWorkout,
+    hrSamples: (typeof r.hr_samples === "string" ? JSON.parse(r.hr_samples) : (r.hr_samples ?? [])) as number[],
+    hrSource: (r.hr_source as string | null) ?? "unknown",
+    avgHr: r.avg_hr as number | null,
+    maxHr: r.max_hr as number | null,
+    calories: r.calories as number | null,
+    durationS: r.duration_s as number | null,
+  };
+}
+
+/**
+ * Write the description again on one workout's activity, from the workout as soma has it now.
+ *
+ * For a workout sent again after an edit in Hevy (#1279), whose description still lists the sets
+ * it had before. The image is left as it is: Garmin keeps every image posted, so a second card
+ * would sit beside the first. Answers whether the description was written; never throws.
+ */
+export async function redescribeGymActivity(
+  sql: QueryFn,
+  client: GarminClient,
+  hevyId: string,
+  activityId: number,
+): Promise<boolean> {
+  try {
+    const rows = await sql`
+      SELECT we.hevy_id, we.hevy_title, we.garmin_activity_id, we.hr_samples, we.hr_source,
+             we.avg_hr, we.max_hr, we.calories, we.duration_s, h.raw_json AS workout
+      FROM workout_enrichment we
+      JOIN hevy_raw_data h ON h.hevy_id = we.hevy_id AND h.endpoint_name = 'workout'
+      WHERE we.hevy_id = ${hevyId}`;
+    if (!rows.length) return false;
+    const desc = await describeGymWorkout(sql, pendingRow(rows[0]));
+    if (!desc) return false;
+    await client.put(`/activity-service/activity/${activityId}`, { activityId, description: desc });
+    return true;
+  } catch (e) {
+    console.warn(`  gym ${activityId} description failed: ${(e as Error).message}`);
+    return false;
+  }
 }
 
 /**
