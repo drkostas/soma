@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dumbbell, ExternalLink, Loader2 } from "lucide-react";
 
-type QueueAction = "skip" | "mark" | "requeue";
+type QueueAction = "skip" | "mark" | "requeue" | "resend" | "reconcile";
 
 interface QueueWorkout {
   hevyId: string;
@@ -22,10 +22,11 @@ interface QueueWorkout {
 }
 
 /** The states that need the user, or are about to happen. The rest are on Garmin already. */
-const OPEN_STATES = new Set(["stuck", "retrying", "queued", "waiting", "before_start", "skipped", "marked"]);
+const OPEN_STATES = new Set(["edited", "stuck", "retrying", "queued", "waiting", "before_start", "skipped", "marked"]);
 
 const STATE_STYLE: Record<string, string> = {
   stuck: "border-red-500/50 text-red-400",
+  edited: "border-amber-500/50 text-amber-400",
   retrying: "border-amber-500/50 text-amber-400",
   queued: "border-sky-500/50 text-sky-400",
   waiting: "border-sky-500/50 text-sky-400",
@@ -41,6 +42,8 @@ const ACTION_WORDS: Record<QueueAction, string> = {
   skip: "Skip",
   mark: "Already on Garmin",
   requeue: "Put back in the queue",
+  resend: "Send to Garmin again",
+  reconcile: "Look for it on Garmin",
 };
 
 /** A `YYYY-MM-DD` day as the list shows it, built from its parts so the server and the browser agree. */
@@ -64,6 +67,7 @@ export function HevyGarminQueue() {
   const [busy, setBusy] = useState<string | null>(null);
   const [marking, setMarking] = useState<string | null>(null);
   const [activityInput, setActivityInput] = useState("");
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -97,8 +101,9 @@ export function HevyGarminQueue() {
         setMessage(data.error ?? "Not changed");
       } else {
         setMarking(null);
+        setConfirming(null);
         setActivityInput("");
-        setMessage(`${w.title ?? "Workout"}: ${ACTION_DONE[action]}`);
+        setMessage(`${w.title ?? "Workout"}: ${data.message ?? ACTION_DONE[action]}`);
         await load();
       }
     } catch {
@@ -111,24 +116,31 @@ export function HevyGarminQueue() {
   const open = (workouts ?? []).filter((w) => OPEN_STATES.has(w.state));
   const shown = showAll ? workouts ?? [] : open;
   const needsLook = open.filter((w) => w.state === "stuck" || w.state === "retrying").length;
+  const edited = open.filter((w) => w.state === "edited").length;
 
   return (
     <Card>
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent">
               <Dumbbell className="h-5 w-5 text-accent-foreground" />
             </div>
             <div>
               <CardTitle className="text-[1rem]">Hevy workouts on their way to Garmin</CardTitle>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {startDate ? `Workouts from ${dayLabel(startDate)} on are uploaded. ` : ""}
-                Skip a workout, record one that is on Garmin already, or send a refused one again.
+                Skip a workout, record one that is on Garmin already, send a refused one again, or send
+                one edited in Hevy into the same Garmin activity again.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {edited > 0 && (
+              <Badge variant="outline" className="text-xs border-amber-500/50 text-amber-400">
+                {edited} edited in Hevy
+              </Badge>
+            )}
             {needsLook > 0 && (
               <Badge variant="outline" className="text-xs border-red-500/50 text-red-400">
                 {needsLook} refused by Garmin
@@ -196,8 +208,22 @@ export function HevyGarminQueue() {
                       </Button>
                     </form>
                   )}
+                  {confirming === w.hevyId && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-muted-foreground">
+                        Send the workout as it is in Hevy now into the same Garmin activity? Its sets there are replaced.
+                      </span>
+                      <Button size="sm" className="h-7 text-xs" disabled={busy === w.hevyId} onClick={() => void act(w, "resend")}>
+                        {busy === w.hevyId && <Loader2 className="h-3 w-3 mr-1 animate-spin" />}
+                        Send
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy === w.hevyId} onClick={() => setConfirming(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                {w.actions.length > 0 && marking !== w.hevyId && (
+                {w.actions.length > 0 && marking !== w.hevyId && confirming !== w.hevyId && (
                   <div className="flex shrink-0 flex-wrap gap-1.5">
                     {w.actions.map((a) => (
                       <Button
@@ -206,7 +232,13 @@ export function HevyGarminQueue() {
                         variant="outline"
                         className="h-7 text-xs"
                         disabled={busy === w.hevyId}
-                        onClick={() => (a === "mark" ? (setMarking(w.hevyId), setActivityInput("")) : void act(w, a))}
+                        onClick={() =>
+                          a === "mark"
+                            ? (setMarking(w.hevyId), setActivityInput(""))
+                            : a === "resend"
+                              ? setConfirming(w.hevyId)
+                              : void act(w, a)
+                        }
                       >
                         {busy === w.hevyId && <Loader2 className="h-3 w-3 mr-1 animate-spin" />}
                         {ACTION_WORDS[a]}
@@ -232,4 +264,6 @@ const ACTION_DONE: Record<QueueAction, string> = {
   skip: "skipped, it will not be uploaded",
   mark: "recorded as on Garmin",
   requeue: "back in the queue for the next sync",
+  resend: "sent to Garmin again",
+  reconcile: "found on Garmin",
 };

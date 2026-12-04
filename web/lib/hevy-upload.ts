@@ -38,6 +38,7 @@ import type { HevyWorkout } from "./hevy-types";
 import { getGarminSyncSettings, somaMergeStore, waitsForWatch } from "./gym-watch";
 import { loadCustomMappings } from "./garmin-upload-settings";
 import { putWorkoutPhotos } from "./hevy-photos";
+import { hevyVersion, sourceVersionColumn } from "./sync-log-version";
 import { athleteTz } from "./athlete-tz";
 import { syncWorkoutWithWatch, type WatchSyncContext } from "./watch-sync";
 import { deleteDuplicateActivity } from "./duplicate-delete";
@@ -89,11 +90,28 @@ export async function loadSentToGarmin(sql: QueryFn): Promise<Set<string>> {
  */
 export const SETTLED_STATUSES = ["sent", "external", "rejected", "skipped", "manual"] as const;
 
-/** Append a row to the activity_sync_log ledger. Mirrors log_activity_sync. */
+/**
+ * Append a row to the activity_sync_log ledger. Mirrors log_activity_sync. `sourceVersion` is the
+ * workout's Hevy `updated_at`, kept on the rows that put it on Garmin so a later edit shows (#1279).
+ */
 export async function logActivitySync(
   sql: QueryFn,
-  o: { sourceId: string; destination: string; destinationId?: string | null; ruleId?: number | null; status?: string; error?: string | null },
+  o: {
+    sourceId: string;
+    destination: string;
+    destinationId?: string | null;
+    ruleId?: number | null;
+    status?: string;
+    error?: string | null;
+    sourceVersion?: string | null;
+  },
 ): Promise<void> {
+  if (o.sourceVersion && (await sourceVersionColumn(sql))) {
+    await sql`
+      INSERT INTO activity_sync_log (source_platform, source_id, destination, destination_id, rule_id, status, error_message, source_version)
+      VALUES ('hevy', ${o.sourceId}, ${o.destination}, ${o.destinationId ?? null}, ${o.ruleId ?? null}, ${o.status ?? "sent"}, ${o.error ?? null}, ${o.sourceVersion})`;
+    return;
+  }
   await sql`
     INSERT INTO activity_sync_log (source_platform, source_id, destination, destination_id, rule_id, status, error_message)
     VALUES ('hevy', ${o.sourceId}, ${o.destination}, ${o.destinationId ?? null}, ${o.ruleId ?? null}, ${o.status ?? "sent"}, ${o.error ?? null})`;
@@ -369,6 +387,7 @@ async function recordOutcome(sql: QueryFn, c: UploadCandidate, outcome: UploadOu
     destination: "garmin",
     destinationId: outcome.activityId ? String(outcome.activityId) : null,
     status,
+    sourceVersion: hevyVersion(c.workout),
   });
   // The activity id is known now, so record it now.
   //

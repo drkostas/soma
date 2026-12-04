@@ -29,7 +29,7 @@ export async function GET() {
         activityId: r.latest_activity_id ?? r.garmin_activity_id,
         error: state === "stuck" || state === "retrying" ? r.latest_error : null,
         refusals: r.refusals,
-        actions: allowedActions(state),
+        actions: allowedActions(state, Boolean(r.latest_activity_id)),
       };
     });
     return NextResponse.json({ workouts, startDate: settings.startDate, graceMinutes: settings.graceMinutes });

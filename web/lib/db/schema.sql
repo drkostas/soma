@@ -46,7 +46,8 @@ CREATE TABLE public.activity_sync_log (
     rule_id integer,
     status character varying(20) NOT NULL,
     error_message text,
-    processed_at timestamp with time zone DEFAULT now()
+    processed_at timestamp with time zone DEFAULT now(),
+    source_version text
 );
 
 --
