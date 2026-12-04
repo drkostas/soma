@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isWatchStrategy } from "hevy2garmin";
 import { getDb } from "@/lib/db";
 import { parseSetTimingInput } from "@/lib/garmin-upload-settings";
+import { parseStartDateInput } from "@/lib/garmin-start-date";
 
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -57,6 +58,27 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         WHERE id = ${Number(id)} AND destinations->'garmin' IS NOT NULL
         RETURNING id, source_platform, activity_type, destinations, enabled, priority
       `;
+      if (rows.length === 0) return NextResponse.json({ error: "No Garmin rule with that id" }, { status: 404 });
+      return NextResponse.json({ rule: rows[0] });
+    }
+    if ("start_date" in body) {
+      // The day before which no workout is uploaded (#1279). Blank removes it, and every older
+      // workout that is still waiting becomes a candidate again.
+      const parsed = parseStartDateInput(body.start_date);
+      if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+      const rows = parsed.startDate
+        ? await sql`
+            UPDATE sync_rules
+            SET destinations = jsonb_set(destinations, '{garmin,start_date}', to_jsonb(${parsed.startDate}::text))
+            WHERE id = ${Number(id)} AND destinations->'garmin' IS NOT NULL
+            RETURNING id, source_platform, activity_type, destinations, enabled, priority
+          `
+        : await sql`
+            UPDATE sync_rules
+            SET destinations = destinations #- '{garmin,start_date}'
+            WHERE id = ${Number(id)} AND destinations->'garmin' IS NOT NULL
+            RETURNING id, source_platform, activity_type, destinations, enabled, priority
+          `;
       if (rows.length === 0) return NextResponse.json({ error: "No Garmin rule with that id" }, { status: 404 });
       return NextResponse.json({ rule: rows[0] });
     }

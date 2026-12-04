@@ -18,6 +18,8 @@
  */
 import {
   generateFit,
+  isWithinSyncWindow,
+  parseStartDate,
   uploadFit,
   renameActivity,
   GarminUploadRejected,
@@ -79,6 +81,14 @@ export async function loadSentToGarmin(sql: QueryFn): Promise<Set<string>> {
   return new Set(rows.map((r) => r.source_id));
 }
 
+/**
+ * The ledger statuses that keep a workout out of the upload queue when they are its NEWEST row
+ * for Garmin (#1279). `sent` and `external` are on Garmin, `rejected` is where soma gave up, and
+ * `skipped` and `manual` are the user's. `retry` and `unsynced` (the user put it back) leave it in.
+ * The two queries below spell the list out, and a test holds them to it.
+ */
+export const SETTLED_STATUSES = ["sent", "external", "rejected", "skipped", "manual"] as const;
+
 /** Append a row to the activity_sync_log ledger. Mirrors log_activity_sync. */
 export async function logActivitySync(
   sql: QueryFn,
@@ -102,10 +112,11 @@ export async function getWorkoutsToUpload(sql: QueryFn): Promise<UploadCandidate
     FROM workout_enrichment we
     JOIN hevy_raw_data h ON h.hevy_id = we.hevy_id AND h.endpoint_name = 'workout'
     WHERE we.status = 'enriched'
-      AND we.hevy_id NOT IN (
-        SELECT source_id FROM activity_sync_log
-        WHERE source_platform = 'hevy' AND destination = 'garmin' AND status IN ('sent', 'external', 'rejected')
-      )
+      AND COALESCE((
+        SELECT l.status FROM activity_sync_log l
+        WHERE l.source_platform = 'hevy' AND l.source_id = we.hevy_id AND l.destination = 'garmin'
+        ORDER BY l.id DESC LIMIT 1
+      ), '') NOT IN ('sent', 'external', 'rejected', 'skipped', 'manual')
     ORDER BY we.workout_date DESC`;
   return rows.map((r) => ({
     hevyId: r.hevy_id,
@@ -149,10 +160,11 @@ export async function getWatchPairedWorkouts(sql: QueryFn, now: Date = new Date(
     WHERE we.status = 'uploaded'
       AND we.workout_date >= ${since}
       AND COALESCE(g.raw_json->>'manufacturer', '') NOT IN ('', 'DEVELOPMENT')
-      AND we.hevy_id NOT IN (
-        SELECT source_id FROM activity_sync_log
-        WHERE source_platform = 'hevy' AND destination = 'garmin' AND status IN ('sent', 'external', 'rejected')
-      )
+      AND COALESCE((
+        SELECT l.status FROM activity_sync_log l
+        WHERE l.source_platform = 'hevy' AND l.source_id = we.hevy_id AND l.destination = 'garmin'
+        ORDER BY l.id DESC LIMIT 1
+      ), '') NOT IN ('sent', 'external', 'rejected', 'skipped', 'manual')
     ORDER BY we.workout_date DESC`;
   return rows.map((r) => ({
     hevyId: r.hevy_id,
@@ -316,6 +328,8 @@ export async function processWorkout(
 
 export interface UploadRunResult {
   candidates: number;
+  /** Workouts left out because they started before the rule's start date (#1279). */
+  beforeStartDate: number;
   /** Workouts already paired with a watch recording, offered to the merge this run. */
   onWatch: number;
   uploaded: number;
@@ -335,9 +349,15 @@ export function ledgerStatusFor(status: UploadOutcome["status"]): "sent" | "exte
 /** Record what happened to one workout: the ledger, and the workout's pairing. */
 async function recordOutcome(sql: QueryFn, c: UploadCandidate, outcome: UploadOutcome): Promise<void> {
   if (outcome.status === "rejected") {
+    // Counted since the user last put the workout back in the queue (#1279), so a Retry gets the
+    // full number of tries again rather than one.
     const earlier = await sql`
-      SELECT count(*)::int AS n FROM activity_sync_log
-      WHERE source_platform = 'hevy' AND source_id = ${c.hevyId} AND destination = 'garmin' AND status = 'retry'`;
+      SELECT count(*)::int AS n FROM activity_sync_log r
+      WHERE r.source_platform = 'hevy' AND r.source_id = ${c.hevyId} AND r.destination = 'garmin'
+        AND r.status = 'retry'
+        AND r.id > COALESCE((SELECT max(u.id) FROM activity_sync_log u
+          WHERE u.source_platform = 'hevy' AND u.source_id = ${c.hevyId}
+            AND u.destination = 'garmin' AND u.status = 'unsynced'), 0)`;
     const status = rejectionLogStatus(Number(earlier[0]?.n ?? 0));
     await logActivitySync(sql, { sourceId: c.hevyId, destination: "garmin", status, error: outcome.error ?? null });
     return;
@@ -398,13 +418,20 @@ export async function uploadEnrichedToGarmin(
   const waitForWatch = opts.waitForWatch ?? true;
   const now = opts.now ?? new Date();
   const athlete = await getAthleteProfile(sql);
+  const settings = await getGarminSyncSettings(sql);
   await populateGarminIds(sql); // layer 1: adopt already-present activities
-  const onWatch = await getWatchPairedWorkouts(sql, now);
-  const candidates = await getWorkoutsToUpload(sql);
+  // A workout that started before the start date is never offered, as in hevy2garmin. Nothing is
+  // written for it, so clearing the date brings it back (#1279).
+  const startDate = parseStartDate(settings.startDate);
+  const inWindow = (c: UploadCandidate) => isWithinSyncWindow(c.workout?.start_time, startDate);
+  const allOnWatch = await getWatchPairedWorkouts(sql, now);
+  const allCandidates = await getWorkoutsToUpload(sql);
+  const onWatch = allOnWatch.filter(inWindow);
+  const candidates = allCandidates.filter(inWindow);
+  const beforeStartDate = allOnWatch.length + allCandidates.length - onWatch.length - candidates.length;
 
   const outcomes: UploadOutcome[] = [];
   if (!dryRun) {
-    const settings = await getGarminSyncSettings(sql);
     const custom = await loadCustomMappings(sql);
     const fitSettings: FitSettings = { custom, timing: settings.timing };
     const gateway = opts.gateway ?? garminGateway(client);
@@ -448,6 +475,7 @@ export async function uploadEnrichedToGarmin(
   const after = await populateGarminIds(sql); // layer 3: adopt 409/async uploads
   return {
     candidates: candidates.length,
+    beforeStartDate,
     onWatch: onWatch.length,
     uploaded: outcomes.filter((o) => o.status === "uploaded" || o.status === "replaced").length,
     matchedAfter: after.matched,

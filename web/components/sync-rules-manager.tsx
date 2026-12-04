@@ -77,9 +77,10 @@ function garminOf(rule: SyncRule): Record<string, unknown> {
 }
 
 /**
- * The rest of what the Hevy-to-Garmin rule says about the upload (#1278): whether the workout's
- * Hevy photos go up too, and how long its sets and rests are assumed to last. Blank timing fields
- * use hevy2garmin's defaults.
+ * The rest of what the Hevy-to-Garmin rule says about the upload (#1278, #1279): whether the
+ * workout's Hevy photos go up too, how long its sets and rests are assumed to last, and the day
+ * before which no workout is uploaded. Blank timing fields use hevy2garmin's defaults, and a blank
+ * start date means no limit.
  */
 function GarminUploadOptions({ rule, onRule }: { rule: SyncRule; onRule: (r: SyncRule) => void }) {
   const garmin = garminOf(rule);
@@ -87,8 +88,10 @@ function GarminUploadOptions({ rule, onRule }: { rule: SyncRule; onRule: (r: Syn
   const [timing, setTiming] = useState<Record<string, string>>(() =>
     Object.fromEntries(SET_TIMING_FIELDS.map((f) => [f.key, typeof saved[f.key] === "number" ? String(saved[f.key]) : ""])),
   );
+  const [startDate, setStartDate] = useState(typeof garmin.start_date === "string" ? garmin.start_date : "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const today = new Date().toISOString().slice(0, 10);
 
   async function patch(body: Record<string, unknown>, done: string) {
     setBusy(true);
@@ -152,6 +155,42 @@ function GarminUploadOptions({ rule, onRule }: { rule: SyncRule; onRule: (r: Syn
         <Button type="submit" size="sm" variant="outline" disabled={busy} className="h-7 text-xs">
           Save timing
         </Button>
+      </form>
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void patch({ start_date: startDate }, startDate ? `Workouts before ${startDate} stay off Garmin` : "Start date cleared");
+        }}
+      >
+        <label className="flex flex-col gap-1">
+          <span>Only upload workouts from this day on</span>
+          <input
+            type="date"
+            value={startDate}
+            max={today}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground tabular-nums"
+          />
+        </label>
+        <Button type="submit" size="sm" variant="outline" disabled={busy} className="h-7 text-xs">
+          Save start date
+        </Button>
+        {typeof garmin.start_date === "string" && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            className="h-7 text-xs"
+            onClick={() => {
+              setStartDate("");
+              void patch({ start_date: "" }, "Start date cleared");
+            }}
+          >
+            Clear
+          </Button>
+        )}
       </form>
       {message && <p role="status">{message}</p>}
     </div>
