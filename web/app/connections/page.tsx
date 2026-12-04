@@ -8,6 +8,7 @@ import { getDb, withDbRetry } from "@/lib/db";
 export const metadata: Metadata = { title: "Sync" };
 import { ConnectionActions } from "@/components/connection-actions";
 import { SyncRulesManager } from "@/components/sync-rules-manager";
+import { ExerciseMappingsCard } from "@/components/exercise-mappings-card";
 import { SyncFlowDiagram } from "@/components/sync-flow-diagram";
 import { PipelineOperations } from "@/components/pipeline-operations";
 import { ActivitySyncManager, type MergedActivity, type ActivitySource } from "@/components/activity-sync-manager";
@@ -815,6 +816,9 @@ export default async function ConnectionsPage() {
           </Card>
         </div>
       </div>
+
+      {/* Section 5b: which Garmin exercise each Hevy exercise is uploaded as (#1278) */}
+      <ExerciseMappingsCard />
 
       {/* Section 6: Pipeline Operations */}
       <Card>

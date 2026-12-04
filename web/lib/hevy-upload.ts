@@ -23,15 +23,20 @@ import {
   GarminUploadRejected,
   garminGateway,
   type GarminGateway,
+  type CustomMappings,
   type HrPoint,
   type HrSample,
+  type SetTiming,
 } from "hevy2garmin";
 import type { GarminClient } from "garmin-auth";
 import type { QueryFn } from "./db";
 import { populateGarminIds } from "./hevy-match";
 import { getAthleteProfile, type AthleteProfile } from "./athlete-profile";
 import type { HevyWorkout } from "./hevy-types";
-import { getWatchSettings, somaMergeStore, waitsForWatch } from "./gym-watch";
+import { getGarminSyncSettings, somaMergeStore, waitsForWatch } from "./gym-watch";
+import { loadCustomMappings } from "./garmin-upload-settings";
+import { putWorkoutPhotos } from "./hevy-photos";
+import { athleteTz } from "./athlete-tz";
 import { syncWorkoutWithWatch, type WatchSyncContext } from "./watch-sync";
 import { deleteDuplicateActivity } from "./duplicate-delete";
 
@@ -230,6 +235,8 @@ export interface UploadOutcome {
   error?: string;
   /** Why a watch merge did not happen, when one was tried. */
   reason?: string;
+  /** The workout's Hevy photos put on the activity, and those left for a later run (#1278). */
+  photos?: { uploaded: number; skipped: number };
 }
 
 /**
@@ -248,16 +255,26 @@ export function rejectionLogStatus(earlierRefusals: number): "retry" | "rejected
   return earlierRefusals + 1 >= MAX_REJECTED_TRIES ? "rejected" : "retry";
 }
 
+/** What the user's settings add to a FIT, beside the athlete's profile (#1278). */
+export interface FitSettings {
+  /** The user's exercise mappings, ahead of the built-in tables. */
+  custom?: CustomMappings;
+  /** The saved set timing; a field left out keeps the engine's default. */
+  timing?: Partial<SetTiming>;
+}
+
 /** Generate a FIT for one workout and upload it to Garmin, then rename. Side-effectful. */
 export async function processWorkout(
   client: GarminClient,
   c: UploadCandidate,
   athlete?: AthleteProfile,
   excludeActivityIds?: Array<number | string> | null,
+  settings: FitSettings = {},
 ): Promise<UploadOutcome> {
   try {
-    // HEVY2GARMIN_TIMEZONE (IANA, e.g. Europe/Athens) stamps local_timestamp into
-    // the FIT so Garmin forwards the correct local time to Strava. Empty = raw UTC.
+    // The athlete's time zone stamps local_timestamp into the FIT, so Garmin forwards the
+    // correct local time to Strava. It is soma's one time zone setting (SOMA_TZ, or the app's
+    // default), the same one every day boundary in soma uses (#1278).
     // hevy2garmin's generateFit requires an exercises array whose entries carry a title and a
     // sets array; a stored workout can be missing any of the three, and passing that through
     // used to reach the FIT writer untyped.
@@ -272,7 +289,8 @@ export async function processWorkout(
     const hr: HrSample[] = c.hrPoints?.length ? c.hrPoints : c.hrSamples;
     const { fit } = generateFit(workout, hr.length ? hr : null, {
       profile: {
-        timezone: process.env.HEVY2GARMIN_TIMEZONE ?? "",
+        timezone: athleteTz(),
+        ...settings.timing,
         // Only the three calorie fields, and only as a set. Omitted when the caller has no
         // profile, which leaves generateFit on its own defaults exactly as before (soma#986).
         ...(athlete
@@ -280,6 +298,7 @@ export async function processWorkout(
           : {}),
       },
       trainingLoad: trainingLoadForUpload(c.strengthLoad),
+      ...(settings.custom && Object.keys(settings.custom).length ? { custom: settings.custom } : {}),
     });
     const start = c.workout?.start_time;
     // Activities other workouts hold (and a watch copy being replaced) are never what this upload
@@ -385,7 +404,9 @@ export async function uploadEnrichedToGarmin(
 
   const outcomes: UploadOutcome[] = [];
   if (!dryRun) {
-    const settings = await getWatchSettings(sql);
+    const settings = await getGarminSyncSettings(sql);
+    const custom = await loadCustomMappings(sql);
+    const fitSettings: FitSettings = { custom, timing: settings.timing };
     const gateway = opts.gateway ?? garminGateway(client);
     const ctx: WatchSyncContext = {
       sql,
@@ -393,13 +414,22 @@ export async function uploadEnrichedToGarmin(
       store: somaMergeStore(sql),
       strategy: settings.strategy,
       athlete,
-      upload: (c, exclude) => processWorkout(client, c, athlete, exclude),
+      upload: (c, exclude) => processWorkout(client, c, athlete, exclude, fitSettings),
       deleteActivity: (id) => deleteDuplicateActivity(sql, client, id, (_c, aid) => gateway.deleteActivity(aid)),
+      customMappings: custom,
+      timing: settings.timing,
+    };
+    // The photos follow the workout once its outcome is recorded, and never change that outcome.
+    const photos = async (c: UploadCandidate, outcome: UploadOutcome) => {
+      if (!settings.photos) return;
+      const summary = await putWorkoutPhotos(sql, client, { hevyId: c.hevyId, raw: c.workout }, outcome).catch(() => null);
+      if (summary && summary.uploaded + summary.skipped > 0) outcome.photos = summary;
     };
     for (const c of onWatch) {
       const outcome = await settle(ctx, c, c.pairedActivityId);
       outcomes.push(outcome);
       await recordOutcome(sql, c, outcome);
+      await photos(c, outcome);
     }
     for (const c of candidates) {
       // A watch recording reaches Garmin when the watch next syncs, often well after Hevy has the
@@ -411,6 +441,7 @@ export async function uploadEnrichedToGarmin(
       const outcome = await settle(ctx, c);
       outcomes.push(outcome);
       await recordOutcome(sql, c, outcome);
+      await photos(c, outcome);
     }
   }
 

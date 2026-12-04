@@ -23,7 +23,7 @@
     "date-fns": "^4.1.0",
     "fflate": "^0.8.3",
     "garmin-auth": "^0.9.0",
-    "hevy2garmin": "^0.17.0",
+    "hevy2garmin": "^0.18.0",
     "lucide-react": "^0.575.0",
     "macro-engine-core": "https://github.com/drkostas/macro-engine/releases/download/core-v0.6.0/macro-engine-core-0.6.0.tgz",
     "maplibre-gl": "^6.14.0",

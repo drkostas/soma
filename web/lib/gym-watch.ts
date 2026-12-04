@@ -27,10 +27,12 @@ import {
   type GarminMeasured,
   type HrPoint,
   type MergeStore,
+  type SetTiming,
   type WatchStrategy,
 } from "hevy2garmin";
 import type { QueryFn } from "./db";
 import type { AthleteProfile } from "./athlete-profile";
+import { readPhotosSetting, readSetTiming } from "./garmin-upload-settings";
 
 export { DEFAULT_GRACE_MINUTES };
 
@@ -52,17 +54,38 @@ export interface WatchSettings {
  * (merge). A rule without a numeric `grace_minutes` gets the engine's default wait (120 minutes).
  */
 export async function getWatchSettings(sql: QueryFn): Promise<WatchSettings> {
+  const { strategy, graceMinutes } = await getGarminSyncSettings(sql);
+  return { strategy, graceMinutes };
+}
+
+/** The watch settings, and the rest of what the rule says about the upload (#1278). */
+export interface GarminSyncSettings extends WatchSettings {
+  /** How long sets and rests are assumed to last, in the engine's names; empty means its defaults. */
+  timing: Partial<SetTiming>;
+  /** Whether the workout's Hevy photos go up to the activity. */
+  photos: boolean;
+}
+
+/** Everything the Hevy-to-Garmin rule says about the upload, read once. */
+export async function getGarminSyncSettings(sql: QueryFn): Promise<GarminSyncSettings> {
   const rows = await sql`
     SELECT destinations->'garmin' AS garmin
     FROM sync_rules
     WHERE source_platform = 'hevy' AND destinations->'garmin' IS NOT NULL
     ORDER BY enabled DESC, priority DESC, id
     LIMIT 1`;
-  const g = (rows[0]?.garmin ?? {}) as { watch_strategy?: unknown; grace_minutes?: unknown };
+  const g = (rows[0]?.garmin ?? {}) as {
+    watch_strategy?: unknown;
+    grace_minutes?: unknown;
+    set_timing?: unknown;
+    photos?: unknown;
+  };
   const grace = g.grace_minutes;
   return {
     strategy: isWatchStrategy(g.watch_strategy) ? g.watch_strategy : DEFAULT_WATCH_STRATEGY,
     graceMinutes: typeof grace === "number" && Number.isFinite(grace) && grace >= 0 ? grace : DEFAULT_GRACE_MINUTES,
+    timing: readSetTiming(g.set_timing),
+    photos: readPhotosSetting(g.photos),
   };
 }
 

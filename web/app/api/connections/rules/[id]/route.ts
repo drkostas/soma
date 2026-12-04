@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isWatchStrategy } from "hevy2garmin";
 import { getDb } from "@/lib/db";
+import { parseSetTimingInput } from "@/lib/garmin-upload-settings";
 
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -25,6 +26,34 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       const rows = await sql`
         UPDATE sync_rules
         SET destinations = jsonb_set(destinations, '{garmin,watch_strategy}', to_jsonb(${body.watch_strategy}::text))
+        WHERE id = ${Number(id)} AND destinations->'garmin' IS NOT NULL
+        RETURNING id, source_platform, activity_type, destinations, enabled, priority
+      `;
+      if (rows.length === 0) return NextResponse.json({ error: "No Garmin rule with that id" }, { status: 404 });
+      return NextResponse.json({ rule: rows[0] });
+    }
+    if ("photos" in body) {
+      // Whether the workout's Hevy photos go up to its Garmin activity (#1278). On by default.
+      if (typeof body.photos !== "boolean") {
+        return NextResponse.json({ error: "photos must be true or false" }, { status: 400 });
+      }
+      const rows = await sql`
+        UPDATE sync_rules
+        SET destinations = jsonb_set(destinations, '{garmin,photos}', to_jsonb(${body.photos}::boolean))
+        WHERE id = ${Number(id)} AND destinations->'garmin' IS NOT NULL
+        RETURNING id, source_platform, activity_type, destinations, enabled, priority
+      `;
+      if (rows.length === 0) return NextResponse.json({ error: "No Garmin rule with that id" }, { status: 404 });
+      return NextResponse.json({ rule: rows[0] });
+    }
+    if ("set_timing" in body) {
+      // How long a set and a rest are assumed to last in the FIT and in a merge (#1278). Blank
+      // fields are dropped, so an empty form goes back to hevy2garmin's defaults.
+      const parsed = parseSetTimingInput(body.set_timing);
+      if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+      const rows = await sql`
+        UPDATE sync_rules
+        SET destinations = jsonb_set(destinations, '{garmin,set_timing}', ${JSON.stringify(parsed.timing)}::jsonb)
         WHERE id = ${Number(id)} AND destinations->'garmin' IS NOT NULL
         RETURNING id, source_platform, activity_type, destinations, enabled, priority
       `;

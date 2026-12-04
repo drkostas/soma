@@ -11,6 +11,7 @@ import {
   AlertDialogHeader, AlertDialogTitle
 } from "@/components/ui/alert-dialog";
 import { Route, Plus, Trash2, ToggleLeft, ToggleRight, ArrowRight } from "lucide-react";
+import { SET_TIMING_FIELDS } from "@/lib/garmin-upload-settings";
 
 interface SyncRule {
   id: number;
@@ -60,6 +61,101 @@ function watchStrategyOf(rule: SyncRule): string {
   const garmin = rule.destinations.garmin as { watch_strategy?: unknown } | undefined;
   const v = garmin?.watch_strategy;
   return typeof v === "string" && WATCH_STRATEGY_OPTIONS.some((o) => o.value === v) ? v : "merge";
+}
+
+/** hevy2garmin's defaults, shown as placeholders so an empty field says what it falls back to. */
+const DEFAULT_TIMING: Record<(typeof SET_TIMING_FIELDS)[number]["key"], number> = {
+  working_set_seconds: 40,
+  warmup_set_seconds: 25,
+  rest_between_sets_seconds: 75,
+  rest_between_exercises_seconds: 120,
+};
+
+function garminOf(rule: SyncRule): Record<string, unknown> {
+  const g = rule.destinations.garmin;
+  return g && typeof g === "object" ? (g as Record<string, unknown>) : {};
+}
+
+/**
+ * The rest of what the Hevy-to-Garmin rule says about the upload (#1278): whether the workout's
+ * Hevy photos go up too, and how long its sets and rests are assumed to last. Blank timing fields
+ * use hevy2garmin's defaults.
+ */
+function GarminUploadOptions({ rule, onRule }: { rule: SyncRule; onRule: (r: SyncRule) => void }) {
+  const garmin = garminOf(rule);
+  const saved = (garmin.set_timing && typeof garmin.set_timing === "object" ? garmin.set_timing : {}) as Record<string, unknown>;
+  const [timing, setTiming] = useState<Record<string, string>>(() =>
+    Object.fromEntries(SET_TIMING_FIELDS.map((f) => [f.key, typeof saved[f.key] === "number" ? String(saved[f.key]) : ""])),
+  );
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function patch(body: Record<string, unknown>, done: string) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/connections/rules/${rule.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.rule) {
+        onRule(data.rule);
+        setMessage(done);
+      } else {
+        setMessage(data.error ?? "Not saved");
+      }
+    } catch {
+      setMessage("Not saved, the server did not answer");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 space-y-2 pl-12 text-xs text-muted-foreground">
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={garmin.photos !== false}
+          disabled={busy}
+          onChange={(e) => void patch({ photos: e.target.checked }, e.target.checked ? "Photos on" : "Photos off")}
+          className="h-3.5 w-3.5 accent-primary"
+        />
+        <span>Put the workout&apos;s Hevy photos on the Garmin activity</span>
+      </label>
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void patch({ set_timing: timing }, "Set timing saved");
+        }}
+      >
+        <span className="w-full">Set timing in the uploaded workout, in seconds</span>
+        {SET_TIMING_FIELDS.map((f) => (
+          <label key={f.key} className="flex flex-col gap-1">
+            <span>{f.label}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={f.min}
+              max={3600}
+              step={1}
+              value={timing[f.key] ?? ""}
+              placeholder={String(DEFAULT_TIMING[f.key])}
+              onChange={(e) => setTiming((t) => ({ ...t, [f.key]: e.target.value }))}
+              className="w-24 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground tabular-nums"
+            />
+          </label>
+        ))}
+        <Button type="submit" size="sm" variant="outline" disabled={busy} className="h-7 text-xs">
+          Save timing
+        </Button>
+      </form>
+      {message && <p role="status">{message}</p>}
+    </div>
+  );
 }
 
 const DESTINATION_OPTIONS = [
@@ -332,6 +428,12 @@ export function SyncRulesManager({ initialRules }: SyncRulesManagerProps) {
                       ))}
                     </select>
                   </label>
+                )}
+                {meetsWatch(rule) && (
+                  <GarminUploadOptions
+                    rule={rule}
+                    onRule={(updated) => setRules((prev) => prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)))}
+                  />
                 )}
               </div>
             ))}
