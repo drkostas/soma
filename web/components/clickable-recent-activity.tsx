@@ -1,5 +1,6 @@
 "use client";
 
+import { durationStr } from "banister";
 import { useState, useSyncExternalStore } from "react";
 import { ActivityDetailModal } from "./activity-detail-modal";
 import { WorkoutDetailModal } from "./workout-detail-modal";
@@ -44,11 +45,6 @@ interface RecentActivity {
   workout_id?: string;
 }
 
-function formatDuration(mins: number) {
-  const h = Math.floor(mins / 60);
-  const m = Math.round(mins % 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
 
 function absoluteDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -140,10 +136,10 @@ export function ClickableRecentActivity({ activities }: { activities: RecentActi
               </div>
               <div className="text-right text-xs shrink-0">
                 <div className="text-muted-foreground">
-                  {a.distance_km > 0 ? `${a.distance_km.toFixed(1)} km` : formatDuration(a.duration_min)}
+                  {a.distance_km > 0 ? `${a.distance_km.toFixed(1)} km` : durationStr(a.duration_min * 60)}
                 </div>
                 <div className="text-muted-foreground/60">
-                  {a.distance_km > 0 ? formatDuration(a.duration_min) : a.calories ? `${Math.round(a.calories)} cal` : ""}
+                  {a.distance_km > 0 ? durationStr(a.duration_min * 60) : a.calories ? `${Math.round(a.calories)} cal` : ""}
                 </div>
               </div>
             </div>

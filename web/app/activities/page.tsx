@@ -27,6 +27,7 @@ import {
   Activity,
 } from "lucide-react";
 import { cutoffIso } from "@/lib/date-range";
+import { durationStr } from "banister";
 import type { Numeric } from "@/lib/json";
 
 export const revalidate = 300;
@@ -404,12 +405,6 @@ async function getAllActivities(cutoff: string) {
     ORDER BY (raw_json->>'startTimeLocal')::text DESC
   `;
   return rows as ActivityRow[];
-}
-
-function formatDuration(mins: number) {
-  const h = Math.floor(mins / 60);
-  const m = Math.round(mins % 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
 function extractSpot(name: string): string {
@@ -997,7 +992,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                           </div>
                           <div className="text-xs text-muted-foreground">
                             {d.maxSpeedKmh.toFixed(0)} km/h ·{" "}
-                            {formatDuration(d.durationMin)}
+                            {durationStr(d.durationMin * 60)}
                           </div>
                         </div>
                       </div>
@@ -1092,7 +1087,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                 <>
                   <StatCard title="Total Walks" value={walks.length} icon={<PersonStanding className="h-4 w-4 text-emerald-400" />} />
                   <StatCard title="Total Distance" value={totalDist > 0 ? `${totalDist.toFixed(0)} km` : "—"} icon={<MapPin className="h-4 w-4 text-blue-400" />} />
-                  <StatCard title="Avg Duration" value={avgDuration > 0 ? formatDuration(avgDuration) : "—"} icon={<Clock className="h-4 w-4 text-green-400" />} />
+                  <StatCard title="Avg Duration" value={avgDuration > 0 ? durationStr(avgDuration * 60) : "—"} icon={<Clock className="h-4 w-4 text-green-400" />} />
                   <StatCard title="Total Elevation" value={totalElev > 0 ? `${totalElev.toFixed(0)}m` : "—"} icon={<ArrowUp className="h-4 w-4 text-amber-400" />} />
                 </>
               );
@@ -1112,7 +1107,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                     </div>
                     <div className="flex items-center gap-3 text-xs text-muted-foreground">
                       <span>{Number(w.distance_km).toFixed(1)} km</span>
-                      <span>{formatDuration(Number(w.duration_min))}</span>
+                      <span>{durationStr(Number(w.duration_min) * 60)}</span>
                       {Number(w.elev_gain) > 0 && <span>{Number(w.elev_gain).toFixed(0)}m ↑</span>}
                       <span className="w-20 text-right">{new Date(w.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" })}</span>
                     </div>
@@ -1164,7 +1159,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                     </div>
                     <div className="flex items-center gap-3 text-xs text-muted-foreground">
                       <span>{Number(r.distance_km).toFixed(1)} km</span>
-                      <span>{formatDuration(Number(r.duration_min))}</span>
+                      <span>{durationStr(Number(r.duration_min) * 60)}</span>
                       {Number(r.avg_speed_kmh) > 0 && <span>{Number(r.avg_speed_kmh).toFixed(0)} km/h</span>}
                       <span className="w-20 text-right">{new Date(r.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" })}</span>
                     </div>

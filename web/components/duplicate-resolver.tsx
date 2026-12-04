@@ -15,7 +15,7 @@ import { AlertTriangle, Check, ChevronRight, Eye, Loader2, Trash2 } from "lucide
 import { cn } from "@/lib/utils";
 import type { GarminActivitySummary, GarminExerciseSet, GarminGear, GarminHrZone, GarminLap } from "@/lib/garmin-types";
 import { num, rec, str } from "@/lib/json";
-import { paceStr } from "banister";
+import { durationParts, paceStr } from "banister";
 
 interface Activity {
   id: number;
@@ -38,10 +38,8 @@ interface DupPair {
 type FieldKey = "name" | "type" | "startTime" | "duration" | "distance" | "calories" | "hr";
 
 function formatDuration(sec: number): string {
-  const m = Math.round(sec / 60);
-  if (m < 60) return `${m} min`;
-  const h = Math.floor(m / 60);
-  return `${h}h ${m % 60}m`;
+  const { h, m } = durationParts(sec);
+  return h > 0 ? `${h}h ${m}m` : `${m} min`;
 }
 
 function formatDistance(m: number): string {

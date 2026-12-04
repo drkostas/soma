@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { durationStr } from "banister";
 import { HeartPulse, Flame } from "lucide-react";
 import {
   Dialog,
@@ -29,13 +30,7 @@ interface Workout {
 
 function formatDuration(startTime: string, endTime: string): string {
   const ms = new Date(endTime).getTime() - new Date(startTime).getTime();
-  const min = Math.round(ms / 60000);
-  if (min >= 60) {
-    const h = Math.floor(min / 60);
-    const m = min % 60;
-    return `${h}h ${m}m`;
-  }
-  return `${min}m`;
+  return durationStr(ms / 1000);
 }
 
 function getWorkingSets(exercises: HevyExercise[]): { totalSets: number; totalVolume: number } {

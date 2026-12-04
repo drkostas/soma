@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { durationStr } from "banister";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -94,10 +95,7 @@ function getDefaultSource(activity: MergedActivity): "garmin" | "hevy" {
 
 function formatDuration(seconds: number | null): string {
   if (!seconds) return "\u2014";
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
+  return durationStr(seconds, { round: "down" });
 }
 
 function formatDistance(meters: number | null): string {

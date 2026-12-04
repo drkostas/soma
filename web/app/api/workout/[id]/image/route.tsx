@@ -3,6 +3,7 @@
    the server. next/image cannot appear here, and there is no accessibility tree in a PNG. */
 import { ImageResponse } from "@vercel/og";
 import { getDb } from "@/lib/db";
+import { durationStr } from "banister";
 import type { HevyExercise, HevySet } from "@/lib/hevy-types";
 import {
   aggregateMuscleVolumes,
@@ -77,15 +78,6 @@ const posteriorData: BodyPolygon[] = [
 
 // --- Helpers ---
 
-function formatDuration(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  if (minutes >= 60) {
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    return `${h}h ${m}m`;
-  }
-  return `${minutes}m`;
-}
 function formatDate(dateStr: string): string {
   try {
     return new Date(dateStr).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -320,7 +312,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
             {startTimeFormatted && <span style={{ display: "flex", fontSize: 18, color: "#71717a" }}>{startTimeFormatted}</span>}
             <span style={{ display: "flex", fontSize: 18, color: "#a1a1aa" }}>{formatDate(startTime)}</span>
-            {durationS > 0 && <span style={{ display: "flex", fontSize: 18, color: "#52525b" }}>{formatDuration(durationS)}</span>}
+            {durationS > 0 && <span style={{ display: "flex", fontSize: 18, color: "#52525b" }}>{durationStr(durationS, { round: "down" })}</span>}
           </div>
         </div>
 

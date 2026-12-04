@@ -4,6 +4,7 @@ import { ExpandableChart, LineChart, type LineChartProps } from "./line-chart";
 import { Text, Card } from "soma-style";
 import type { ActivitiesDeep, ActivityRow, KiteSession } from "../lib/api";
 import { ActivityDetailModal } from "./activity-detail-modal";
+import { durationStr } from "banister";
 
 /* Sport → colour, mirroring the web activities palette. */
 const SPORT_COLOR: Record<string, string> = {
@@ -30,9 +31,7 @@ function shortDate(iso: string): string {
 }
 function hm(mins: number | null | undefined): string {
   if (mins == null || !isFinite(mins)) return "—";
-  const h = Math.floor(mins / 60);
-  const m = Math.round(mins % 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  return durationStr(mins * 60);
 }
 
 /** Monthly activity distribution — stacked columns by sport. */

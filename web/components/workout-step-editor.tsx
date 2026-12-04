@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import type { NormalizedStep } from "@/lib/normalize-steps";
 import { StepDetailDrawer } from "@/components/step-detail-drawer";
 import { paceStr } from "banister";
+import { stepDurationStr } from "@/lib/duration";
 
 // Re-export NormalizedStep as WorkoutStep for backward compat
 type WorkoutStep = NormalizedStep;
@@ -86,18 +87,6 @@ function parsePace(str: string): number | null {
 function formatDistance(meters: number): string {
   if (meters >= 1000) return `${(meters / 1000).toFixed(1)}km`;
   return `${meters}m`;
-}
-
-function formatDuration(minutes: number): string {
-  if (minutes >= 60) {
-    const h = Math.floor(minutes / 60);
-    const m = Math.round(minutes % 60);
-    return m > 0 ? `${h}h${m}m` : `${h}h`;
-  }
-  if (minutes < 1) {
-    return `${Math.round(minutes * 60)}s`;
-  }
-  return `${Math.round(minutes)}min`;
 }
 
 // ── Repeat Group Detection ───────────────────────────────────
@@ -416,7 +405,7 @@ function StepBlock({
             <InlineEdit
               value={String(step.duration_minutes)}
               editable={editable}
-              format={(v) => formatDuration(Number(v))}
+              format={(v) => stepDurationStr(Number(v))}
               parse={(v) => {
                 const n = parseFloat(v);
                 return isNaN(n) ? null : String(n);
@@ -427,7 +416,7 @@ function StepBlock({
           )}
           {estimatedMinutes != null && estimatedMinutes > 0 && (
             <span className="text-[10px] font-mono text-muted-foreground/60 whitespace-nowrap">
-              {isEstimated ? "~" : ""}{formatDuration(estimatedMinutes)}
+              {isEstimated ? "~" : ""}{stepDurationStr(estimatedMinutes)}
             </span>
           )}
         </div>
