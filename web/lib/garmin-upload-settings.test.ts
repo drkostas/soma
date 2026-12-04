@@ -6,6 +6,7 @@ import {
   readPhotosSetting,
   readSetTiming,
 } from "./garmin-upload-settings";
+import { parseStartDateInput, readStartDate } from "./garmin-start-date";
 import { getGarminSyncSettings, getWatchSettings } from "./gym-watch";
 
 const ruleDb = (garmin: unknown): QueryFn =>
@@ -49,19 +50,32 @@ describe("the photo switch", () => {
 });
 
 describe("getGarminSyncSettings", () => {
-  it("reads the timing and the photo switch beside the watch settings", async () => {
+  it("reads the timing, the photo switch and the start date beside the watch settings", async () => {
     const s = await getGarminSyncSettings(
-      ruleDb({ watch_strategy: "describe", grace_minutes: 30, photos: false, set_timing: { working_set_seconds: 60 } }),
+      ruleDb({
+        watch_strategy: "describe",
+        grace_minutes: 30,
+        photos: false,
+        set_timing: { working_set_seconds: 60 },
+        start_date: "2026-09-01",
+      }),
     );
-    expect(s).toEqual({ strategy: "describe", graceMinutes: 30, photos: false, timing: { workingSetS: 60 } });
+    expect(s).toEqual({
+      strategy: "describe",
+      graceMinutes: 30,
+      photos: false,
+      timing: { workingSetS: 60 },
+      startDate: "2026-09-01",
+    });
   });
 
-  it("a rule without them: photos on and the engine's timing", async () => {
+  it("a rule without them: photos on, the engine's timing and no start date", async () => {
     expect(await getGarminSyncSettings(ruleDb({}))).toEqual({
       strategy: "merge",
       graceMinutes: 120,
       photos: true,
       timing: {},
+      startDate: null,
     });
   });
 
@@ -86,5 +100,40 @@ describe("loadCustomMappings", () => {
       throw new Error("relation custom_mappings does not exist");
     }) as unknown as QueryFn;
     expect(await loadCustomMappings(sql)).toEqual({});
+  });
+});
+
+describe("the start date (#1279)", () => {
+  const now = new Date("2026-12-04T12:00:00Z");
+
+  it("reads a saved date, and treats anything else as no start date", () => {
+    expect(readStartDate("2026-09-01")).toBe("2026-09-01");
+    expect(readStartDate(" 2026-09-01 ")).toBe("2026-09-01");
+    expect(readStartDate("01/09/2026")).toBeNull();
+    expect(readStartDate(undefined)).toBeNull();
+    expect(readStartDate(20260901)).toBeNull();
+  });
+
+  it("accepts a date up to today, and blank or null to clear it", () => {
+    expect(parseStartDateInput("2026-09-01", now)).toEqual({ startDate: "2026-09-01" });
+    expect(parseStartDateInput("2026-12-04", now)).toEqual({ startDate: "2026-12-04" });
+    expect(parseStartDateInput("", now)).toEqual({ startDate: null });
+    expect(parseStartDateInput(null, now)).toEqual({ startDate: null });
+  });
+
+  it("refuses a date it cannot read, or one in the future", () => {
+    expect(parseStartDateInput("next monday", now)).toHaveProperty("error");
+    expect(parseStartDateInput("2026-12-05", now)).toHaveProperty("error");
+  });
+});
+
+describe("what the browser bundle can load (#1279)", () => {
+  it("imports only types from hevy2garmin, since a client component reads SET_TIMING_FIELDS here", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("./garmin-upload-settings.ts", import.meta.url), "utf8");
+    const imports = src.match(/^import .* from "[^"]+";$/gm) ?? [];
+    for (const line of imports) {
+      if (line.includes('"hevy2garmin"') || line.includes('"pg"')) expect(line).toMatch(/^import type /);
+    }
   });
 });

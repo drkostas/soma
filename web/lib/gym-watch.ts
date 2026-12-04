@@ -33,6 +33,7 @@ import {
 import type { QueryFn } from "./db";
 import type { AthleteProfile } from "./athlete-profile";
 import { readPhotosSetting, readSetTiming } from "./garmin-upload-settings";
+import { readStartDate } from "./garmin-start-date";
 
 export { DEFAULT_GRACE_MINUTES };
 
@@ -64,6 +65,8 @@ export interface GarminSyncSettings extends WatchSettings {
   timing: Partial<SetTiming>;
   /** Whether the workout's Hevy photos go up to the activity. */
   photos: boolean;
+  /** The day before which no workout is uploaded, `YYYY-MM-DD`, or null for none (#1279). */
+  startDate: string | null;
 }
 
 /** Everything the Hevy-to-Garmin rule says about the upload, read once. */
@@ -79,6 +82,7 @@ export async function getGarminSyncSettings(sql: QueryFn): Promise<GarminSyncSet
     grace_minutes?: unknown;
     set_timing?: unknown;
     photos?: unknown;
+    start_date?: unknown;
   };
   const grace = g.grace_minutes;
   return {
@@ -86,6 +90,7 @@ export async function getGarminSyncSettings(sql: QueryFn): Promise<GarminSyncSet
     graceMinutes: typeof grace === "number" && Number.isFinite(grace) && grace >= 0 ? grace : DEFAULT_GRACE_MINUTES,
     timing: readSetTiming(g.set_timing),
     photos: readPhotosSetting(g.photos),
+    startDate: readStartDate(g.start_date),
   };
 }
 

@@ -8,6 +8,8 @@
  * them (`set_timing.working_set_seconds` and the rest, `photos`). The mappings are the
  * `custom_mappings` table both apps share.
  */
+// Types only from hevy2garmin: the Connections page's client component reads SET_TIMING_FIELDS from
+// this file, and a value import would put the whole engine (pg, fs) in the browser bundle (#1279).
 import type { CustomMappings, SetTiming } from "hevy2garmin";
 import type { QueryFn } from "./db";
 
