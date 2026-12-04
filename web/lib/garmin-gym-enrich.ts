@@ -21,6 +21,7 @@ import type { QueryFn } from "./db";
 import type { HevyWorkout } from "./hevy-types";
 import { computePrs, generateGymDescription } from "./gym-description";
 import { synthesizeExerciseSets, timelineFromSamples } from "./set-timing";
+import { WATCH_HR_SOURCE } from "./gym-watch";
 
 /** One workout waiting for its description, joined to everything the text needs. */
 interface PendingRow {
@@ -80,7 +81,8 @@ export async function getGymWorkoutsToEnrich(sql: QueryFn, limit = 10): Promise<
  * Shared with `GET /api/workout/[id]/description`, so the pipeline and the Strava re-finalize
  * cannot drift apart on the text they produce.
  *
- * ⚠️ Heart rate is only laid across the sets when `hr_source` is `daily`. The `avg_N` and
+ * ⚠️ Heart rate is only laid across the sets when `hr_source` is `daily` or `watch` (the watch's
+ * own recording, on an even grid, #1271). The `avg_N` and
  * `static` fallbacks are one value repeated thirty times, so slicing them per exercise prints the
  * same number against every exercise, which looks like a measurement and is not. The Python drew
  * the same line (`samples = hr_samples if hr_source == "daily" else None`).
@@ -90,7 +92,7 @@ export async function describeGymWorkout(
   row: Pick<PendingRow, "hevy_id" | "workout" | "hrSamples" | "hrSource" | "avgHr" | "maxHr" | "calories" | "durationS">,
 ): Promise<string> {
   const workout = row.workout;
-  if (row.hrSource === "daily") {
+  if (row.hrSource === "daily" || row.hrSource === WATCH_HR_SOURCE) {
     const timeline = timelineFromSamples(row.hrSamples, row.durationS);
     if (timeline.length) synthesizeExerciseSets(timeline, workout);
   }

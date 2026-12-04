@@ -5,7 +5,8 @@
  * Python sync pipeline in #187. Every resolve after that removed only the local rows and left the
  * activity on Garmin, where the next ingest found it again (#1265).
  *
- * The local rows go only once Garmin no longer has the activity: deleted now, or already gone
+ * The local rows (the raw activity and its training load) go only once Garmin no longer has the
+ * activity: deleted now, or already gone
  * (a 404). When the Garmin delete fails they stay, so the pair is still listed and can be resolved
  * again, instead of disappearing until the next ingest brings it back.
  */
@@ -44,5 +45,9 @@ export async function deleteDuplicateActivity(
     alreadyGone = true;
   }
   const rows = await sql`DELETE FROM garmin_activity_raw WHERE activity_id = ${activityId} RETURNING activity_id`;
+  // The load computed from it goes too. The fitness chart sums every training_load row per day,
+  // so a row left behind by a deleted activity keeps counting a session Garmin no longer has: a
+  // replaced watch recording would count its session twice, beside the upload that replaced it.
+  await sql`DELETE FROM training_load WHERE activity_id = ${activityId}`;
   return { garminDeleted: true, alreadyGone, dbRowsDeleted: rows.length, error: null };
 }

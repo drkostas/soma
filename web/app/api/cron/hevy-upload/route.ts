@@ -13,6 +13,9 @@ export const maxDuration = 300;
  * so this defaults to DRY RUN: it reports which workouts would upload (after the
  * dedup) WITHOUT uploading. Pass `?live=1` to actually fire.
  *
+ * Being a manual run, it does not hold a new workout back for the watch's grace period (#1268):
+ * whoever calls it wants the upload now. The hourly pipeline keeps the wait.
+ *
  * CRON_SECRET-gated.
  */
 export async function GET(req: Request): Promise<Response> {
@@ -27,7 +30,7 @@ export async function GET(req: Request): Promise<Response> {
   const sql = getDb();
   try {
     const client = await new GarminAuth({ store: new DBTokenStore(databaseUrl) }).client();
-    const result = await uploadEnrichedToGarmin(sql, client, { dryRun: !live });
+    const result = await uploadEnrichedToGarmin(sql, client, { dryRun: !live, waitForWatch: false });
     return NextResponse.json({ ok: true, mode: live ? "LIVE" : "dry-run", ...result });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });

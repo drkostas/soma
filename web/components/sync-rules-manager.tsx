@@ -41,6 +41,27 @@ const ACTIVITY_TYPE_OPTIONS = [
   { value: "kite", label: "Kite" },
 ];
 
+/**
+ * What happens to a gym workout the watch recorded too (#1270). The values are hevy2garmin's
+ * watch strategies, and merge is its default.
+ */
+const WATCH_STRATEGY_OPTIONS = [
+  { value: "merge", label: "Add the sets to the watch's activity" },
+  { value: "replace", label: "Replace it with a full upload" },
+  { value: "describe", label: "Only add notes to it" },
+];
+
+/** A Hevy rule that sends to Garmin meets the watch's own recording of the session. */
+function meetsWatch(rule: SyncRule): boolean {
+  return rule.source_platform === "hevy" && "garmin" in rule.destinations;
+}
+
+function watchStrategyOf(rule: SyncRule): string {
+  const garmin = rule.destinations.garmin as { watch_strategy?: unknown } | undefined;
+  const v = garmin?.watch_strategy;
+  return typeof v === "string" && WATCH_STRATEGY_OPTIONS.some((o) => o.value === v) ? v : "merge";
+}
+
 const DESTINATION_OPTIONS = [
   { value: "strava", label: "Strava" },
   { value: "garmin", label: "Garmin" },
@@ -75,6 +96,25 @@ export function SyncRulesManager({ initialRules }: SyncRulesManagerProps) {
       }
     } catch (err) {
       console.error("Error toggling rule:", err);
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  async function handleWatchStrategy(rule: SyncRule, value: string) {
+    setLoading(rule.id);
+    try {
+      const res = await fetch(`/api/connections/rules/${rule.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ watch_strategy: value }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRules((prev) => prev.map((r) => (r.id === rule.id ? { ...r, ...data.rule } : r)));
+      }
+    } catch (err) {
+      console.error("Error saving the watch setting:", err);
     } finally {
       setLoading(null);
     }
@@ -229,50 +269,70 @@ export function SyncRulesManager({ initialRules }: SyncRulesManagerProps) {
             {rules.map((rule) => (
               <div
                 key={rule.id}
-                className={`flex items-center justify-between rounded-lg border px-4 py-3 transition-opacity ${
+                className={`rounded-lg border px-4 py-3 transition-opacity ${
                   rule.enabled
                     ? "border-border"
                     : "border-border/50 opacity-50"
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => handleToggle(rule)}
-                    disabled={loading === rule.id}
-                    className="text-muted-foreground hover:text-foreground transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
-                    title={rule.enabled ? "Disable rule" : "Enable rule"}
-                  >
-                    {rule.enabled ? (
-                      <ToggleRight className="h-5 w-5 text-green-500" />
-                    ) : (
-                      <ToggleLeft className="h-5 w-5" />
-                    )}
-                  </button>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="secondary" className="capitalize text-xs">
-                      {rule.source_platform}
-                    </Badge>
-                    {rule.activity_type !== "*" && (
-                      <Badge variant="outline" className="text-xs">
-                        {rule.activity_type}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => handleToggle(rule)}
+                      disabled={loading === rule.id}
+                      className="text-muted-foreground hover:text-foreground transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
+                      title={rule.enabled ? "Disable rule" : "Enable rule"}
+                    >
+                      {rule.enabled ? (
+                        <ToggleRight className="h-5 w-5 text-green-500" />
+                      ) : (
+                        <ToggleLeft className="h-5 w-5" />
+                      )}
+                    </button>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="secondary" className="capitalize text-xs">
+                        {rule.source_platform}
                       </Badge>
-                    )}
-                    <ArrowRight className="h-3 w-3 text-muted-foreground" />
-                    {getDestinationNames(rule.destinations).map((dest) => (
-                      <Badge key={dest} variant="secondary" className="capitalize text-xs">
-                        {dest}
-                      </Badge>
-                    ))}
+                      {rule.activity_type !== "*" && (
+                        <Badge variant="outline" className="text-xs">
+                          {rule.activity_type}
+                        </Badge>
+                      )}
+                      <ArrowRight className="h-3 w-3 text-muted-foreground" />
+                      {getDestinationNames(rule.destinations).map((dest) => (
+                        <Badge key={dest} variant="secondary" className="capitalize text-xs">
+                          {dest}
+                        </Badge>
+                      ))}
+                    </div>
                   </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setConfirmDeleteId(rule.id)}
+                    className="text-muted-foreground hover:text-destructive"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setConfirmDeleteId(rule.id)}
-                  className="text-muted-foreground hover:text-destructive"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+                {meetsWatch(rule) && (
+                  <label className="mt-2 flex flex-wrap items-center gap-2 pl-12 text-xs text-muted-foreground">
+                    <span>If your watch recorded the workout too</span>
+                    <select
+                      value={watchStrategyOf(rule)}
+                      onChange={(e) => void handleWatchStrategy(rule, e.target.value)}
+                      disabled={loading === rule.id}
+                      aria-label="If your watch recorded the workout too"
+                      className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+                    >
+                      {WATCH_STRATEGY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
             ))}
           </div>

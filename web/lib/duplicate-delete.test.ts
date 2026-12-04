@@ -25,6 +25,7 @@ describe("deleteDuplicateActivity (#1265)", () => {
     });
     expect(order).toEqual(["garmin 7"]);
     expect(statements[0]).toContain("DELETE FROM garmin_activity_raw");
+    expect(statements[1]).toContain("DELETE FROM training_load");
     expect(out).toEqual({ garminDeleted: true, alreadyGone: false, dbRowsDeleted: 2, error: null });
   });
 
@@ -33,7 +34,7 @@ describe("deleteDuplicateActivity (#1265)", () => {
     const out = await deleteDuplicateActivity(sql, client, 7, async () => {
       throw new Error("delete activity 7 → 404");
     });
-    expect(statements).toHaveLength(1);
+    expect(statements).toHaveLength(2);
     expect(out).toMatchObject({ garminDeleted: true, alreadyGone: true, dbRowsDeleted: 1 });
   });
 
