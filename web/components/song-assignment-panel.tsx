@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Zap, AlertTriangle, ChevronDown, Repeat2 } from "lucide-react";
 import SongCard, { SongData } from "./song-card";
 import SongAlternativesStrip from "./song-alternatives-strip";
-import { Segment, SegmentItem, RepeatGroup, TYPE_COLORS } from "./segment-editor";
+import { Segment, SegmentItem, RepeatGroup, TYPE_COLORS, BPM_DEFAULTS } from "./segment-editor";
 import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -207,7 +207,7 @@ function SegmentSection({
           </div>
         )}
         <SongAlternativesStrip
-          segmentConfig={{ bpm_min: seg.bpm_min, bpm_max: seg.bpm_max, bpm_tolerance: seg.bpm_tolerance, valence_min: seg.valence_min, valence_max: seg.valence_max, min_energy: 0.5, genres: selectedGenres }}
+          segmentConfig={{ bpm_min: seg.bpm_min, bpm_max: seg.bpm_max, bpm_tolerance: seg.bpm_tolerance, valence_min: seg.valence_min, valence_max: seg.valence_max, min_energy: (BPM_DEFAULTS[seg.type] ?? BPM_DEFAULTS.easy).min_energy, genres: selectedGenres }}
           placedIds={allPlacedIds}
           excludedIds={excludedIds}
           onPreview={onPreview}

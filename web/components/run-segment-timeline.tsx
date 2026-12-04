@@ -5,15 +5,10 @@ import { Plus, GripVertical, Trash2, Zap, BookmarkPlus, Check, Repeat2, AlertCir
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
-import SegmentEditor, { Segment, RepeatGroup, SegmentItem, BPM_DEFAULTS, TYPE_COLORS } from "./segment-editor";
+import SegmentEditor, { Segment, RepeatGroup, SegmentItem, TYPE_COLORS } from "./segment-editor";
 import { nanoid } from "nanoid";
 import { useState, useMemo } from "react";
-import { flatItems } from "run-dj/segments";
-
-function newSegment(type: Segment["type"] = "easy", duration_s = 600): Segment {
-  const bpm = BPM_DEFAULTS[type] ?? { min: 125, max: 145, valence_min: 0.3, valence_max: 0.7 };
-  return { id: nanoid(), type, duration_s, bpm_min: bpm.min, bpm_max: bpm.max, bpm_tolerance: 8, sync_mode: "auto", valence_min: bpm.valence_min, valence_max: bpm.valence_max };
-}
+import { flatItems, makeSegment } from "run-dj/segments";
 
 function fmt(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -91,7 +86,7 @@ export default function RunSegmentTimeline({ items, onChange, focusedIdx, onFocu
   }
 
   function addSegment() {
-    onChange([...items, newSegment()]);
+    onChange([...items, makeSegment({}, nanoid)]);
   }
 
   const totalMin = Math.round(flatItems(items).reduce((s, seg) => s + seg.duration_s, 0) / 60);

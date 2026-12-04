@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from "motion/react";
 import { Play, Plus, ChevronRight, ChevronLeft } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { SongData } from "./song-card";
+// Spaces each artist's songs evenly through the list (grouped by artist id, then by name).
+import { interleavedShuffle } from "run-dj/dj-shuffle";
 
 interface Props {
   segmentConfig: {
@@ -15,40 +17,6 @@ interface Props {
   excludedIds: Set<string>;
   onPreview: (song: SongData) => void;
   onPlace: (song: SongData) => void;
-}
-
-// Interleaved partition shuffle: spaces same-artist songs evenly.
-// Feels more random than Fisher-Yates because it prevents clustering.
-function interleavedShuffle<T extends { artist_name: string | null | undefined }>(songs: T[]): T[] {
-  if (!songs.length) return [];
-  // Partition by artist
-  const byArtist = new Map<string, T[]>();
-  for (const song of songs) {
-    const key = (song.artist_name ?? "").toLowerCase();
-    if (!byArtist.has(key)) byArtist.set(key, []);
-    byArtist.get(key)!.push(song);
-  }
-  // Shuffle within each partition (Fisher-Yates)
-  for (const partition of byArtist.values()) {
-    for (let i = partition.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [partition[i], partition[j]] = [partition[j], partition[i]];
-    }
-  }
-  // Interleave partitions evenly (largest first) — O(n) with index pointers
-  const partitions = [...byArtist.values()].sort((a, b) => b.length - a.length);
-  const ptrs = new Array<number>(partitions.length).fill(0);
-  const result: T[] = [];
-  let remaining = songs.length;
-  while (remaining > 0) {
-    for (let i = 0; i < partitions.length; i++) {
-      if (ptrs[i] < partitions[i].length) {
-        result.push(partitions[i][ptrs[i]++]);
-        remaining--;
-      }
-    }
-  }
-  return result;
 }
 
 const PAGE_SIZE = 12;
@@ -85,7 +53,7 @@ export default function SongAlternativesStrip({ segmentConfig, placedIds, exclud
           (s: SongData) => !placedIds.has(s.track_id) && !excludedIds.has(s.track_id)
         );
         // Shuffle on every fetch so alternatives feel fresh
-        const shuffled = interleavedShuffle<SongData>(filtered);
+        const shuffled = interleavedShuffle(filtered) as SongData[];
         setAllSongs(shuffled);
         setVisibleCount(PAGE_SIZE);
         setPreviewUrls({});
