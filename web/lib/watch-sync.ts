@@ -25,7 +25,9 @@ import {
   type HrDeps,
   type HrPoint,
   type MergeOutcome,
+  type CustomMappings,
   type MergeStore,
+  type SetTiming,
   type WatchStrategy,
 } from "hevy2garmin";
 import type { QueryFn } from "./db";
@@ -50,6 +52,10 @@ export interface WatchSyncContext {
   upload: (c: UploadCandidate, excludeActivityIds: string[]) => Promise<UploadOutcome>;
   /** Delete one activity on Garmin and the rows soma derived from it. */
   deleteActivity: (activityId: number) => Promise<{ error: string | null }>;
+  /** The user's exercise mappings, so merged sets carry the same names an upload would (#1278). */
+  customMappings?: CustomMappings;
+  /** The saved set timing, so a merged workout is laid out the way an uploaded one is (#1278). */
+  timing?: Partial<SetTiming>;
 }
 
 /** The workout in the shape the engine reads, with its Hevy id (the HR backup is keyed on it). */
@@ -117,7 +123,12 @@ export async function syncWorkoutWithWatch(
   const workout = engineWorkout(c);
   const paired = opts.pairedActivityId ?? null;
   const claimed = await claimedActivityIds(ctx.sql, c.hevyId);
-  const mergeOpts = { strategy: ctx.strategy, excludeActivityIds: claimed };
+  const mergeOpts = {
+    strategy: ctx.strategy,
+    excludeActivityIds: claimed,
+    customMappings: ctx.customMappings,
+    timing: ctx.timing,
+  };
 
   const outcome = await mergeIntoWatchActivity(ctx.gateway, workout, mergeOpts, { store: ctx.store });
   if (outcome.merged && outcome.activityId != null) return finishOnWatch(ctx, c, outcome);
