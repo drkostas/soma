@@ -1,12 +1,9 @@
 import { NextResponse } from "next/server";
-import { execFile } from "child_process";
-import path from "path";
-import { promisify } from "util";
+import { GarminAuth, DBTokenStore } from "garmin-auth";
 import { getDb } from "@/lib/db";
+import { deleteDuplicateActivity } from "@/lib/duplicate-delete";
 
 export const runtime = "nodejs";
-
-const execFileAsync = promisify(execFile);
 
 interface ResolveRequest {
   survivorId: number;
@@ -78,38 +75,22 @@ export async function POST(request: Request) {
       WHERE activity_id = ${survivorId} AND endpoint_name = 'summary'
     `;
 
-    // Step 2: Delete the loser from Garmin Connect + DB via Python script
-    const syncDir = path.resolve(process.cwd(), "..", "sync");
-    const pythonBin = path.join(syncDir, ".venv", "bin", "python");
-
-    let garminDeleted = false;
-    let dbRowsDeleted = 0;
-
-    try {
-      const { stdout, stderr } = await execFileAsync(
-        pythonBin,
-        ["-m", "src.delete_activity", String(deleteId)],
-        { cwd: syncDir, env: { ...process.env, PYTHONPATH: syncDir }, timeout: 60_000 }
+    // Step 2: Delete the loser on Garmin Connect, then its local rows (lib/duplicate-delete.ts).
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) {
+      return NextResponse.json({ error: "DATABASE_URL not set" }, { status: 500 });
+    }
+    const client = await new GarminAuth({ store: new DBTokenStore(databaseUrl) }).client();
+    const result = await deleteDuplicateActivity(sql, client, deleteId);
+    if (!result.garminDeleted) {
+      console.error("[dedup] Garmin delete failed:", result.error);
+      return NextResponse.json(
+        { success: false, survivorId, deleteId, ...result },
+        { status: 502 }
       );
-      console.log("[dedup] Delete output:", stdout);
-      if (stderr) console.error("[dedup] Delete stderr:", stderr);
-      garminDeleted = stdout.includes("Deleted activity") && stdout.includes("from Garmin");
-      const match = stdout.match(/Deleted (\d+) rows/);
-      dbRowsDeleted = match ? parseInt(match[1]) : 0;
-    } catch (error) {
-      console.error("[dedup] Delete failed:", error instanceof Error ? error.message : error);
-      // Even if Garmin delete fails, clean up DB
-      await sql`DELETE FROM garmin_activity_raw WHERE activity_id = ${deleteId}`;
-      dbRowsDeleted = -1; // indicate fallback
     }
 
-    return NextResponse.json({
-      success: true,
-      survivorId,
-      deleteId,
-      garminDeleted,
-      dbRowsDeleted,
-    });
+    return NextResponse.json({ success: true, survivorId, deleteId, ...result });
   } catch (error) {
     console.error("Resolve error:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500 });
