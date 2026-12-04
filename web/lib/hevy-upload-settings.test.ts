@@ -9,7 +9,6 @@ import type { QueryFn } from "./db";
 
 const fitCalls: Array<{ opts: Record<string, unknown> }> = [];
 const mergeCalls: Array<Record<string, unknown>> = [];
-const uploadFit = vi.fn(async (..._a: unknown[]) => ({ activityId: 555 }));
 vi.mock("hevy2garmin", async (importOriginal) => {
   const real = await importOriginal<typeof import("hevy2garmin")>();
   return {
@@ -22,8 +21,6 @@ vi.mock("hevy2garmin", async (importOriginal) => {
       mergeCalls.push(opts);
       return real.mergeIntoWatchActivity(gw as never, w as never, opts as never, deps as never);
     },
-    uploadFit: (...a: unknown[]) => uploadFit(...a),
-    renameActivity: vi.fn(),
   };
 });
 const putWorkoutPhotos = vi.fn(async (..._a: unknown[]) => ({ uploaded: 1, skipped: 0 }));
@@ -99,7 +96,7 @@ describe("processWorkout with the user's settings (#1278)", () => {
     const out = await processWorkout({} as GarminClient, candidate, undefined, null, {
       custom: { [MAPPED]: [24, 0] },
       timing: { workingSetS: 55, restSetsS: 90 },
-    });
+    }, fakeGateway());
     expect(out.status).toBe("uploaded");
     const opts = fitCalls[0].opts as { profile: Record<string, unknown>; custom?: unknown };
     expect(opts.profile).toMatchObject({ timezone: ZONE, workingSetS: 55, restSetsS: 90 });
@@ -108,7 +105,7 @@ describe("processWorkout with the user's settings (#1278)", () => {
 
   it("without settings the FIT keeps the engine's defaults and has no custom table", async () => {
     fitCalls.length = 0;
-    await processWorkout({} as GarminClient, candidate);
+    await processWorkout({} as GarminClient, candidate, undefined, null, {}, fakeGateway());
     const opts = fitCalls[0].opts as { profile: Record<string, unknown>; custom?: unknown };
     expect(opts.profile).toEqual({ timezone: ZONE });
     expect(opts).not.toHaveProperty("custom");

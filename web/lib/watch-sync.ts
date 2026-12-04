@@ -118,7 +118,7 @@ async function finishOnWatch(
 export async function syncWorkoutWithWatch(
   ctx: WatchSyncContext,
   c: UploadCandidate,
-  opts: { pairedActivityId?: number | null } = {},
+  opts: { pairedActivityId?: number | null; mergeOnly?: boolean } = {},
 ): Promise<UploadOutcome> {
   const workout = engineWorkout(c);
   const paired = opts.pairedActivityId ?? null;
@@ -133,9 +133,21 @@ export async function syncWorkoutWithWatch(
   const outcome = await mergeIntoWatchActivity(ctx.gateway, workout, mergeOpts, { store: ctx.store });
   if (outcome.merged && outcome.activityId != null) return finishOnWatch(ctx, c, outcome);
 
+  // Merge-only (#1281), the engine's rule: inside the grace period the merge is tried at once, and
+  // when Garmin has no watch activity for the workout yet, nothing is written and it waits. Keyed
+  // on the activity id, not on `merged`: a replace match comes back unmerged with its id set, and
+  // goes ahead now, as it would after the grace period.
+  if (opts.mergeOnly && outcome.activityId == null) {
+    return { hevyId: c.hevyId, status: "deferred", waitingForWatch: true, ...(outcome.reason ? { reason: outcome.reason } : {}) };
+  }
+
   let reason = outcome.reason;
   let replaceId = outcome.replaceWatchActivity && outcome.activityId != null ? outcome.activityId : null;
   let hrPoints: HrPoint[] | null = null;
+  // The engine uploads a fresh activity beside a matched recording in two cases only: Garmin
+  // dropped the exercise names and the merge was undone, or replace could not secure the heart
+  // rate and the merge in place failed too. Any other failed merge adopts the recording.
+  let freshUpload = outcome.forceFreshUpload === true;
 
   if (replaceId != null) {
     try {
@@ -153,6 +165,7 @@ export async function syncWorkoutWithWatch(
       if (inPlace.merged && inPlace.activityId != null) return finishOnWatch(ctx, c, inPlace, err.message);
       reason = inPlace.reason ?? err.message;
       replaceId = null;
+      freshUpload = true;
     }
   }
 
@@ -162,6 +175,21 @@ export async function syncWorkoutWithWatch(
       return { hevyId: c.hevyId, status: "deferred", activityId: paired, ...(reason ? { reason } : {}) };
     }
     return { hevyId: c.hevyId, status: "described", activityId: paired, ...(reason ? { reason } : {}) };
+  }
+
+  // A recording matched, nothing went into it, and it is not being replaced (the push failed,
+  // the workout has no sets, or the recording has no start time).
+  if (outcome.activityId != null && replaceId == null) {
+    // ⛔ Inside the grace period nothing is uploaded beside the recording. A merge that failed
+    // may succeed on a later pass, so the workout waits like one with no recording yet.
+    if (opts.mergeOnly) {
+      return { hevyId: c.hevyId, status: "deferred", waitingForWatch: true, ...(reason ? { reason } : {}) };
+    }
+    // After it, the recording is the workout's activity, as the engine's sync adopts it, and
+    // the description step still writes its notes.
+    if (!freshUpload) {
+      return { hevyId: c.hevyId, status: "described", activityId: outcome.activityId, ...(reason ? { reason } : {}) };
+    }
   }
 
   // A matched recording that is not being replaced stays on Garmin, so the upload must not resolve

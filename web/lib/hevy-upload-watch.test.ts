@@ -2,7 +2,7 @@
  * The upload step with a watch in the picture (#1267): which workouts it offers to the watch path,
  * which ones wait, and what each result writes to the ledger.
  */
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import type { CandidateActivity, GarminGateway } from "hevy2garmin";
 import type { GarminClient } from "garmin-auth";
 import type { QueryFn } from "./db";
@@ -78,6 +78,8 @@ function fakeGateway() {
 }
 
 describe("uploadEnrichedToGarmin with a watch recording", () => {
+  beforeEach(() => uploadFit.mockClear());
+
   it("merges the paired workout, holds the new one, uploads the old one, and logs each", async () => {
     const db = fakeDb();
     const gateway = fakeGateway();
@@ -90,12 +92,48 @@ describe("uploadEnrichedToGarmin with a watch recording", () => {
     ]);
     expect(out.outcomes[1].reason).toContain("120 min");
     expect(gateway.putExerciseSets).toHaveBeenCalledWith(777, expect.anything());
-    expect(uploadFit).toHaveBeenCalledTimes(1);
+    // The upload and its rename go through the run's gateway, so the run's one limiter paces them
+    // with every other Garmin call (#1281), never past it.
+    expect(gateway.upload).toHaveBeenCalledTimes(1);
+    expect(gateway.rename).toHaveBeenCalledWith(555, expect.any(String));
+    expect(uploadFit).not.toHaveBeenCalled();
     expect(db.ledger()).toEqual([
       { hevyId: "p1", destinationId: "777", status: "sent" },
       { hevyId: "o1", destinationId: "555", status: "sent" },
     ]);
     expect(out).toMatchObject({ candidates: 2, onWatch: 1, uploaded: 1 });
+  });
+
+  it("merges the new workout inside the grace period once its watch recording is on Garmin (#1281)", async () => {
+    const db = fakeDb();
+    const gateway = fakeGateway();
+    // n1 started 90 minutes ago; its watch recording has reached Garmin.
+    const n1Watch: CandidateActivity = { ...WATCH, activityId: 888, startTimeGMT: garminTime(89) };
+    gateway.activitiesByDate.mockImplementation(async () => [WATCH, n1Watch]);
+    const out = await uploadEnrichedToGarmin(db.sql, {} as GarminClient, { dryRun: false, gateway, now: new Date(NOW) });
+
+    expect(out.outcomes.map((o) => [o.hevyId, o.status, o.activityId ?? null])).toEqual([
+      ["p1", "merged", 777],
+      ["n1", "merged", 888],
+      ["o1", "uploaded", 555],
+    ]);
+    expect(gateway.putExerciseSets).toHaveBeenCalledWith(888, expect.anything());
+    expect(gateway.upload).toHaveBeenCalledTimes(1);
+    expect(db.ledger()).toContainEqual({ hevyId: "n1", destinationId: "888", status: "sent" });
+  });
+
+  it("keeps Garmin's error in the waiting reason when it could not be asked (#1281)", async () => {
+    const db = fakeDb();
+    const gateway = fakeGateway();
+    gateway.activitiesByDate.mockImplementation(async () => {
+      throw new Error("HTTP 503");
+    });
+    const out = await uploadEnrichedToGarmin(db.sql, {} as GarminClient, { dryRun: false, gateway, now: new Date(NOW) });
+    const n1 = out.outcomes.find((o) => o.hevyId === "n1")!;
+
+    expect(n1.status).toBe("deferred");
+    expect(n1.reason).toMatch(/^waiting up to 120 min for a watch recording \(could not list Garmin activities: HTTP 503\)$/);
+    expect(db.ledger().map((l) => l.hevyId)).not.toContain("n1");
   });
 
   it("a manual run does not hold the new workout back (#1268)", async () => {

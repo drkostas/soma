@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { GarminAuth, DBTokenStore } from "garmin-auth";
 import { getDb } from "@/lib/db";
 import { pushPlanToGarmin } from "@/lib/garmin-workout-builder";
+import { SYNC_BUSY_MESSAGE, withGarminSyncLock } from "@/lib/sync-lock";
 import { getLivePlan } from "@/lib/live-plan";
 
 // garmin-auth needs Node APIs (fetch/pg).
@@ -34,7 +35,9 @@ export async function GET(req: Request): Promise<Response> {
 
     const auth = new GarminAuth({ store: new DBTokenStore(databaseUrl) });
     const client = await auth.client();
-    const { pushed, failed } = await pushPlanToGarmin(sql, client, planId);
+    const run = await withGarminSyncLock(sql, () => pushPlanToGarmin(sql, client, planId));
+    if (!run.ran) return NextResponse.json({ ok: false, error: SYNC_BUSY_MESSAGE }, { status: 409 });
+    const { pushed, failed } = run.value;
     return NextResponse.json({ ok: true, activePlan: planId, pushed, failed });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });

@@ -116,7 +116,14 @@ function setup(opts: { strategy?: WatchStrategy; activities?: CandidateActivity[
     upload,
     deleteActivity,
   };
-  return { ...db, gateway, upload, deleteActivity, run: (paired?: number) => syncWorkoutWithWatch(ctx, CANDIDATE, { pairedActivityId: paired }) };
+  return {
+    ...db,
+    gateway,
+    upload,
+    deleteActivity,
+    run: (paired?: number) => syncWorkoutWithWatch(ctx, CANDIDATE, { pairedActivityId: paired }),
+    mergeOnly: () => syncWorkoutWithWatch(ctx, CANDIDATE, { mergeOnly: true }),
+  };
 }
 
 describe("merge (the default): the sets go into the watch's activity", () => {
@@ -257,6 +264,140 @@ describe("⛔ a workout already paired with a watch recording is never uploaded 
     const out = await t.run(777);
     expect(out.status).toBe("described");
     expect(t.upload).not.toHaveBeenCalled();
+    expect(t.deleteActivity).not.toHaveBeenCalled();
+  });
+});
+
+describe("merge-only, inside the grace period (#1281)", () => {
+  it("merges at once when the watch activity is already on Garmin", async () => {
+    const t = setup({ fit: watchFit() });
+    const out = await t.mergeOnly();
+
+    expect(out).toEqual({ hevyId: "w1", status: "merged", activityId: 777 });
+    expect(t.gateway.putExerciseSets).toHaveBeenCalledWith(777, expect.anything());
+    expect(t.upload).not.toHaveBeenCalled();
+  });
+
+  it("⛔ waits, and writes and uploads nothing, when Garmin has no watch activity yet", async () => {
+    const t = setup({ activities: [] });
+    const out = await t.mergeOnly();
+
+    expect(out).toEqual({ hevyId: "w1", status: "deferred", waitingForWatch: true, reason: NO_MATCH_REASON });
+    expect(t.upload).not.toHaveBeenCalled();
+    expect(t.gateway.putExerciseSets).not.toHaveBeenCalled();
+    expect(t.gateway.rename).not.toHaveBeenCalled();
+    expect(t.enrichmentUpdate()).toBeUndefined();
+  });
+
+  it("waits, with Garmin's error as the reason, when Garmin could not be asked", async () => {
+    const t = setup({ activities: new Error("HTTP 503") });
+    const out = await t.mergeOnly();
+
+    expect(out.status).toBe("deferred");
+    expect(out.waitingForWatch).toBe(true);
+    expect(out.reason).toContain("HTTP 503");
+    expect(t.upload).not.toHaveBeenCalled();
+  });
+
+  it("goes ahead with replace now, as the engine does, since the recording is there", async () => {
+    const t = setup({ strategy: "replace", fit: watchFit() });
+    const out = await t.mergeOnly();
+
+    expect(out.status).toBe("replaced");
+    expect(t.upload).toHaveBeenCalledTimes(1);
+    expect(t.deleteActivity).toHaveBeenCalledWith(777);
+  });
+
+  it("describes the recording at once under describe", async () => {
+    const t = setup({ strategy: "describe" });
+    const out = await t.mergeOnly();
+
+    expect(out.status).toBe("described");
+    expect(t.upload).not.toHaveBeenCalled();
+  });
+
+  it("⛔ waits, and uploads nothing, when the merge into the matched recording failed", async () => {
+    const t = setup({ fit: watchFit() });
+    t.gateway.putExerciseSets.mockRejectedValue(new Error("HTTP 502"));
+    const out = await t.mergeOnly();
+
+    expect(out.status).toBe("deferred");
+    expect(out.waitingForWatch).toBe(true);
+    expect(out.reason).toContain("HTTP 502");
+    expect(t.upload).not.toHaveBeenCalled();
+  });
+
+  it("⛔ waits under replace when the heart rate cannot be secured and the merge in place fails", async () => {
+    const t = setup({ strategy: "replace", fit: null });
+    t.gateway.putExerciseSets.mockRejectedValue(new Error("HTTP 502"));
+    const out = await t.mergeOnly();
+
+    expect(out.status).toBe("deferred");
+    expect(out.waitingForWatch).toBe(true);
+    expect(t.upload).not.toHaveBeenCalled();
+    expect(t.deleteActivity).not.toHaveBeenCalled();
+  });
+
+  it("⛔ waits when Garmin dropped the exercise names, where the engine would upload a named one", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup({ activities: [{ ...WATCH, manufacturer: "DEVELOPMENT" }] });
+      const pending = t.mergeOnly();
+      await vi.runAllTimersAsync();
+      const out = await pending;
+
+      expect(out.status).toBe("deferred");
+      expect(out.reason).toContain("dropped the exercise names");
+      expect(t.upload).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("an ordinary pass with no recording still uploads, as before", async () => {
+    const t = setup({ activities: [] });
+    const out = await t.run();
+
+    expect(out.status).toBe("uploaded");
+    expect(t.upload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a merge into the matched recording that failed, after the grace period", () => {
+  it("⛔ adopts the recording as described, as the engine's sync does, and uploads nothing beside it", async () => {
+    const t = setup({ fit: watchFit() });
+    t.gateway.putExerciseSets.mockRejectedValue(new Error("HTTP 502"));
+    const out = await t.run();
+
+    expect(out.status).toBe("described");
+    expect(out.activityId).toBe(777);
+    expect(out.reason).toContain("HTTP 502");
+    expect(t.upload).not.toHaveBeenCalled();
+  });
+
+  it("uploads a named activity beside soma's own upload when Garmin dropped the exercise names, as the engine does", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup({ activities: [{ ...WATCH, manufacturer: "DEVELOPMENT" }] });
+      const pending = t.run();
+      await vi.runAllTimersAsync();
+      const out = await pending;
+
+      expect(out.status).toBe("uploaded");
+      expect(t.upload).toHaveBeenCalledTimes(1);
+      expect(t.upload.mock.calls[0][1]).toEqual(["777"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("uploads beside the recording and keeps it when replace cannot secure the heart rate and the merge in place fails, as the engine does", async () => {
+    const t = setup({ strategy: "replace", fit: null });
+    t.gateway.putExerciseSets.mockRejectedValue(new Error("HTTP 502"));
+    const out = await t.run();
+
+    expect(out.status).toBe("uploaded");
+    expect(t.upload.mock.calls[0][1]).toEqual(["777"]);
     expect(t.deleteActivity).not.toHaveBeenCalled();
   });
 });
