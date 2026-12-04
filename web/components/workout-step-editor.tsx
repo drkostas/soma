@@ -4,6 +4,7 @@ import { useState, useRef, useCallback } from "react";
 import { cn } from "@/lib/utils";
 import type { NormalizedStep } from "@/lib/normalize-steps";
 import { StepDetailDrawer } from "@/components/step-detail-drawer";
+import { paceStr } from "banister";
 
 // Re-export NormalizedStep as WorkoutStep for backward compat
 type WorkoutStep = NormalizedStep;
@@ -72,11 +73,6 @@ const stepTextColors: Record<string, string> = {
 
 // ── Formatters ───────────────────────────────────────────────
 
-function formatPace(secPerKm: number): string {
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
 
 function parsePace(str: string): number | null {
   const parts = str.split(":");
@@ -343,7 +339,7 @@ function StepBlock({
                   <InlineEdit
                     value={String(step.target_pace_low)}
                     editable={editable}
-                    format={(v) => formatPace(Number(v))}
+                    format={(v) => paceStr(Number(v))}
                     parse={(v) => {
                       const p = parsePace(v);
                       return p !== null ? String(p) : null;
@@ -354,7 +350,7 @@ function StepBlock({
                   <InlineEdit
                     value={String(step.target_pace_high)}
                     editable={editable}
-                    format={(v) => formatPace(Number(v))}
+                    format={(v) => paceStr(Number(v))}
                     parse={(v) => {
                       const p = parsePace(v);
                       return p !== null ? String(p) : null;
@@ -369,7 +365,7 @@ function StepBlock({
                   <InlineEdit
                     value={String(step.target_pace_low || step.target_pace_high)}
                     editable={editable}
-                    format={(v) => formatPace(Number(v))}
+                    format={(v) => paceStr(Number(v))}
                     parse={(v) => {
                       const p = parsePace(v);
                       return p !== null ? String(p) : null;

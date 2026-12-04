@@ -9,10 +9,8 @@ import SegmentEditor, { Segment, RepeatGroup, SegmentItem, TYPE_COLORS } from ".
 import { nanoid } from "nanoid";
 import { useState, useMemo } from "react";
 import { flatItems, makeSegment } from "run-dj/segments";
+import { timeStr } from "banister";
 
-function fmt(s: number) {
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
 
 export { flatItems };
 
@@ -112,7 +110,7 @@ export default function RunSegmentTimeline({ items, onChange, focusedIdx, onFocu
                       <Repeat2 className="w-3 h-3 text-muted-foreground shrink-0" />
                       <span className="text-xs font-bold text-foreground">{group.repeat_count}×</span>
                       <span className="text-xs text-muted-foreground">repeat</span>
-                      <span className="text-xs text-muted-foreground ml-auto">{fmt(totalGroupTime)} total</span>
+                      <span className="text-xs text-muted-foreground ml-auto">{timeStr(totalGroupTime)} total</span>
                       <button
                         type="button"
                         onClick={() => removeItem(itemIdx)}
@@ -140,7 +138,7 @@ export default function RunSegmentTimeline({ items, onChange, focusedIdx, onFocu
                             >
                               <div className={`w-1 h-5 rounded-full shrink-0 ${TYPE_COLORS[seg.type] ?? "bg-muted"}`} />
                               <span className="text-xs font-medium capitalize flex-1">{seg.type}</span>
-                              <span className="text-xs text-muted-foreground">{fmt(seg.duration_s * group.repeat_count)}</span>
+                              <span className="text-xs text-muted-foreground">{timeStr(seg.duration_s * group.repeat_count)}</span>
                               <span className="text-xs text-muted-foreground">{seg.bpm_min}–{seg.bpm_max}</span>
                               <button
                                 type="button"
@@ -187,7 +185,7 @@ export default function RunSegmentTimeline({ items, onChange, focusedIdx, onFocu
                     </div>
                     <div className={`w-1.5 h-8 rounded-full shrink-0 ${TYPE_COLORS[seg.type] ?? "bg-muted"}`} />
                     <span className="text-xs font-medium capitalize flex-1">{seg.type}</span>
-                    <span className="text-xs text-muted-foreground">{fmt(seg.duration_s)}</span>
+                    <span className="text-xs text-muted-foreground">{timeStr(seg.duration_s)}</span>
                     <span className="text-xs text-muted-foreground">{seg.bpm_min}–{seg.bpm_max} BPM</span>
                     <button
                       type="button"

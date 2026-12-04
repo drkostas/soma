@@ -10,6 +10,7 @@
 import { uploadActivityImage } from "garmin-auth";
 import type { GarminClient } from "garmin-auth";
 import type { QueryFn } from "./db";
+import { paceStr } from "banister";
 
 const r0 = (x: number) => Math.round(x); // Python round(); values here don't hit binary ties
 
@@ -44,9 +45,7 @@ export function generateRunStravaDescription(
   if (dist > 0) parts.push(`📏 ${(dist / 1000).toFixed(2)} km`);
   const avgSpeed = summary.averageSpeed ?? 0;
   if (avgSpeed > 0) {
-    const secPerKm = Math.round(1000 / avgSpeed); // round total sec/km first so :60 can't render
-    const m = Math.floor(secPerKm / 60);
-    parts.push(`⚡ ${m}:${String(secPerKm % 60).padStart(2, "0")}/km`);
+    parts.push(`⚡ ${paceStr(1000 / avgSpeed)}/km`);
   }
   const avgHr = summary.averageHR ?? 0;
   if (avgHr > 0) parts.push(`❤️ ${r0(avgHr)} bpm`);

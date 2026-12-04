@@ -21,7 +21,7 @@ import {
   recomputeGraphForSlider,
   adjustStepTargets,
   colorForNode } from "@/lib/training-engine";
-import { hmSecondsFromVdot, applyPaceFactors } from "banister";
+import { hmSecondsFromVdot, applyPaceFactors, timeStr } from "banister";
 import { normalizeSteps, type NormalizedStep } from "@/lib/normalize-steps";
 import type { PlanDayWithPlan } from "@/lib/live-plan";
 import { runForwardSimulation, type ProjectedDay, type SimulationSeeds } from "banister";
@@ -76,13 +76,6 @@ function findNode(graph: ComputationGraph, id: string) {
 }
 
 /** Format race prediction seconds into H:MM:SS or M:SS display. */
-function formatRaceTime(totalSeconds: number): string {
-  const h = Math.floor(totalSeconds / 3600);
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = Math.round(totalSeconds % 60);
-  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
 
 /** Build reference metrics from separately-queried external data — signals NOT in the formula graph. */
 function buildReferenceMetrics(
@@ -113,11 +106,11 @@ function buildReferenceMetrics(
   // vs the stale 57.7 \u2192 1:20:50. Keep the stale values only as a fallback.
   let latestRacePrediction: string = "\u2014";
   if (currentVdot && currentVdot > 0) {
-    latestRacePrediction = formatRaceTime(hmSecondsFromVdot(currentVdot));
+    latestRacePrediction = timeStr(hmSecondsFromVdot(currentVdot));
   } else if (latestFitness?.race_prediction_seconds != null) {
-    latestRacePrediction = formatRaceTime(Number(latestFitness.race_prediction_seconds));
+    latestRacePrediction = timeStr(Number(latestFitness.race_prediction_seconds));
   } else if (latestFitness?.vdot_adjusted != null && Number(latestFitness.vdot_adjusted) > 0) {
-    latestRacePrediction = formatRaceTime(hmSecondsFromVdot(Number(latestFitness.vdot_adjusted)));
+    latestRacePrediction = timeStr(hmSecondsFromVdot(Number(latestFitness.vdot_adjusted)));
   }
 
   return [

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SlidersHorizontal, AlertTriangle } from "lucide-react";
+import { paceStr } from "banister";
 
 interface DeltaSimulatorProps {
   basePace: number;       // sec/km (already adjusted for readiness/fatigue/weight)
@@ -13,11 +14,6 @@ interface DeltaSimulatorProps {
   onSliderChange?: (v: number) => void;  // controlled callback (optional)
 }
 
-function formatPace(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
 
 export function DeltaSimulator({ basePace, optimalPace, currentVdot: _currentVdot, goalVdot: _goalVdot, slider: controlledSlider, onSliderChange }: DeltaSimulatorProps) {
   const [localSlider, setLocalSlider] = useState(1.0);
@@ -72,7 +68,7 @@ export function DeltaSimulator({ basePace, optimalPace, currentVdot: _currentVdo
         <div className="flex items-baseline gap-2 pt-1 border-t border-border/50">
           <span className="text-xs text-muted-foreground">Target pace:</span>
           <span className="text-lg font-bold font-mono" style={{ color: riskColor }}>
-            {formatPace(finalPace)}/km
+            {paceStr(finalPace)}/km
           </span>
           <span className="text-[10px] text-muted-foreground">
             ({currentSlider === 0 ? "conservative" : currentSlider === 1 ? "close gap" : currentSlider > 1 ? "push beyond" : "partial close"})

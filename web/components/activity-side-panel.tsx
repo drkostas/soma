@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { ExternalLink } from "lucide-react";
+import { paceStr } from "banister";
 
 interface ActivityMatch {
   dayId: number;
@@ -39,9 +40,7 @@ interface ActivitySidePanelProps {
 }
 
 function formatPace(secPerKm: number): string {
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
-  return `${m}:${s.toString().padStart(2, "0")}/km`;
+  return `${paceStr(secPerKm)}/km`;
 }
 
 function formatDate(dateStr: string): string {

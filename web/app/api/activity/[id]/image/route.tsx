@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { getDb } from "@/lib/db";
 import type { GarminActivitySummary, GarminHrZone, KiteJump } from "@/lib/garmin-types";
 import { num, rec } from "@/lib/json";
+import { paceStr } from "banister";
 
 export const runtime = "nodejs";
 
@@ -23,8 +24,7 @@ function hexToRgba(h: string, a: number): string {
 
 function formatPace(speedMs: number): string {
   if (!speedMs || speedMs <= 0) return "—";
-  const p = 1000 / speedMs / 60;
-  return `${Math.floor(p)}:${Math.round((p - Math.floor(p)) * 60).toString().padStart(2, "0")}`;
+  return paceStr(1000 / speedMs);
 }
 function formatDuration(s: number): string {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
@@ -44,8 +44,9 @@ function formatStartTime(dateStr: string): string {
     return `${h.toString().padStart(2, "0")}:${m}`;
   } catch { return ""; }
 }
+/** Minutes per km to "M:SS". */
 function formatPaceVal(v: number): string {
-  return `${Math.floor(v)}:${Math.round((v - Math.floor(v)) * 60).toString().padStart(2, "0")}`;
+  return paceStr(v * 60);
 }
 function getTrainingEffectLabel(te: number): string {
   if (te < 1.0) return "Recovery Run";

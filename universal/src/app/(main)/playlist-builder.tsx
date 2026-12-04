@@ -11,6 +11,7 @@ import {
 } from "../../lib/playlist";
 import { fetchJson } from "../../lib/api";
 import { SpotifyEmbed } from "../../components/spotify-embed";
+import { timeStr } from "banister";
 
 interface PanelState { songs: SongData[]; loading?: boolean; poolCount?: number; warning?: string }
 type WorkoutPlan = { id: number; name: string; sport_type: string | null; total_duration_s: number | null; source: string | null };
@@ -20,8 +21,7 @@ function mmss(sec: number): string {
   return s ? `${m}m ${s}s` : `${m}m`;
 }
 function songDur(ms: number): string {
-  const t = Math.round(ms / 1000);
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  return timeStr(ms / 1000);
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

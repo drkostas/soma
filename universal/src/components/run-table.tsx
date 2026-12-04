@@ -3,6 +3,7 @@ import { View, Pressable } from "react-native";
 import { Text, Card } from "soma-style";
 import { ActivityDetailModal } from "./activity-detail-modal";
 import type { ActivityRow } from "../lib/api";
+import { paceStr } from "banister";
 
 /** One run row — structurally matches the screen's RecentRun. */
 export interface RunRow {
@@ -30,8 +31,7 @@ const COLS: { key: SortKey; label: string }[] = [
 const num = (v: number | null | undefined): number => (v == null ? 0 : Number(v));
 function paceLabel(mins: number | null | undefined): string {
   if (mins == null || !isFinite(mins)) return "—";
-  const t = Math.round(mins * 60);
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  return paceStr(mins * 60);
 }
 function shortDate(iso: string | null | undefined): string {
   if (!iso) return "—";

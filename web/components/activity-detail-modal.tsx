@@ -14,6 +14,7 @@ import { ActivityPerformanceChart, type TimeSeriesPoint } from "@/components/act
 import { RunSparklines, buildSparkPoints } from "@/components/run-sparklines";
 import type { GarminActivitySummary, GarminGear, GarminHrZone, GarminLap } from "@/lib/garmin-types";
 import { num, rec, str } from "@/lib/json";
+import { paceStr } from "banister";
 
 const RunMap = dynamic(
   () => import("@/components/run-map").then((m) => m.RunMap),
@@ -25,12 +26,10 @@ interface ActivityDetailModalProps {
   onClose: () => void;
 }
 
+/** Metres per second to "M:SS" per km. */
 function formatPace(speedMs: number) {
   if (!speedMs || speedMs <= 0) return "—";
-  const paceMin = 1000 / speedMs / 60;
-  const m = Math.floor(paceMin);
-  const s = Math.round((paceMin - m) * 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
+  return paceStr(1000 / speedMs);
 }
 
 function formatDur(seconds: number) {
@@ -331,7 +330,7 @@ export function ActivityDetailModal({ activityId, onClose }: ActivityDetailModal
                         <div className="space-y-1">
                           <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
                             <span>Pace per Split</span>
-                            <span>avg {formatPace(avgPace * 60)}/km</span>
+                            <span>avg {paceStr(avgPace * 60)}/km</span>
                           </div>
                           <div className="flex items-end gap-[3px] h-24">
                             {paceData.map((p, i: number) => {
@@ -346,14 +345,14 @@ export function ActivityDetailModal({ activityId, onClose }: ActivityDetailModal
                                     isFast ? "bg-green-500/70" : isSlow ? "bg-red-500/50" : "bg-primary/50"
                                   }`}
                                   style={{ height: `${h}%` }}
-                                  title={`Split ${i + 1}: ${formatPace(p.pace * 60)}/km`}
+                                  title={`Split ${i + 1}: ${paceStr(p.pace * 60)}/km`}
                                 />
                               );
                             })}
                           </div>
                           <div className="flex justify-between text-[9px] text-muted-foreground">
-                            <span>{formatPace(minPace * 60)}/km</span>
-                            <span>{formatPace(maxPace * 60)}/km</span>
+                            <span>{paceStr(minPace * 60)}/km</span>
+                            <span>{paceStr(maxPace * 60)}/km</span>
                           </div>
                         </div>
                       );

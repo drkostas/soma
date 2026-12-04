@@ -1,6 +1,7 @@
 // web/components/dj-history-chart.tsx
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { timeStr } from "banister";
 
 export interface PlayHistoryEntry {
   track_id: string;
@@ -33,8 +34,7 @@ function formatTime(ts: number): string {
 }
 
 function formatDuration(ms: number): string {
-  const s = Math.round(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return timeStr(ms / 1000);
 }
 
 // Color by BPM deviation from target

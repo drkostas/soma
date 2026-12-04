@@ -15,7 +15,7 @@ import {
   Customized,
 } from "recharts";
 import type { ProjectedDay } from "banister";
-import { hmSecondsFromVdot, hmGoalPaces, HM_KM } from "banister";
+import { hmSecondsFromVdot, hmGoalPaces, HM_KM, paceStr, timeStr } from "banister";
 import type { ChartTooltipProps } from "@/lib/chart-types";
 
 interface TrajectoryEntry {
@@ -73,33 +73,14 @@ interface TrajectoryChartProps {
 
 // ── VDOT → pace/time conversions (Daniels/Gilbert) ──────────
 
-function formatSeconds(sec: number): string {
-  const t = Math.round(sec); // round total seconds first so :60 can't render
-  const h = Math.floor(t / 3600);
-  const m = Math.floor((t % 3600) / 60);
-  const s = t % 60;
-  return h > 0
-    ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
-    : `${m}:${String(s).padStart(2, "0")}`;
-}
 
-function formatPace(secPerKm: number): string {
-  const t = Math.round(secPerKm); // round total seconds first so :60 can't render
-  const min = Math.floor(t / 60);
-  const sec = t % 60;
-  return `${min}:${sec.toString().padStart(2, "0")}`;
-}
 
 function formatHmTime(vdot: number): string {
-  return formatSeconds(hmSecondsFromVdot(vdot));
+  return timeStr(hmSecondsFromVdot(vdot));
 }
 
 function formatTimeDelta(seconds: number): string {
-  const sign = seconds >= 0 ? "+" : "-";
-  const abs = Math.round(Math.abs(seconds)); // round total seconds first so :60 can't render
-  const m = Math.floor(abs / 60);
-  const s = abs % 60;
-  return `${sign}${m}:${String(s).padStart(2, "0")}`;
+  return `${seconds >= 0 ? "+" : "-"}${timeStr(Math.abs(seconds))}`;
 }
 
 const _PROJECTED_COLOR = "oklch(70% 0.18 200)"; // teal — Banister prediction
@@ -272,14 +253,14 @@ function makeCustomTooltip(projectedDays?: ProjectedDay[] | null, goalVdot?: num
               <div className="flex justify-between gap-4">
                 <span style={{ color: HM_PACE_COLOR }}>HM pace</span>
                 <span className="font-mono tabular-nums" style={{ color: HM_PACE_COLOR }}>
-                  {formatPace(hmPaceSecKm)}/km
+                  {paceStr(hmPaceSecKm)}/km
                 </span>
               </div>
               {hmTimeSec != null && (
                 <div className="flex justify-between gap-4">
                   <span className="text-muted-foreground">Predicted HM</span>
                   <span className="font-mono tabular-nums font-medium">
-                    {formatSeconds(hmTimeSec)}
+                    {timeStr(hmTimeSec)}
                   </span>
                 </div>
               )}

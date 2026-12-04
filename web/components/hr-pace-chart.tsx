@@ -11,6 +11,7 @@ import {
   ResponsiveContainer,
   ZAxis,
 } from "recharts";
+import { paceStr } from "banister";
 
 interface HRPaceEntry {
   pace: number;
@@ -20,10 +21,9 @@ interface HRPaceEntry {
   date: string;
 }
 
+/** Minutes per km to "M:SS". */
 function formatPace(mins: number) {
-  const m = Math.floor(mins);
-  const s = Math.round((mins - m) * 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
+  return paceStr(mins * 60);
 }
 
 const YEAR_COLORS: Record<string, string> = {

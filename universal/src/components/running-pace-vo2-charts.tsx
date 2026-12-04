@@ -1,13 +1,13 @@
 import { View } from "react-native";
 import { Text, Card } from "soma-style";
 import { LineChart, ExpandableChart, ChartLegend, chartDateLabel } from "./line-chart";
+import { paceStr } from "banister";
 
 interface PacePoint { date: string; pace: number; distance: number }
 
 /** Decimal minutes → "M:SS" pace label. */
 function paceLabel(mins: number): string {
-  const t = Math.round(mins * 60);
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  return paceStr(mins * 60);
 }
 
 /** Trailing moving average over a numeric series. */

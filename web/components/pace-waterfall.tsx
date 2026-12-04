@@ -1,4 +1,5 @@
 "use client"
+import { paceStr } from "banister";
 
 interface WaterfallItem {
   label: string
@@ -48,8 +49,5 @@ export function PaceWaterfall({ basePace, items, adjustedPace }: {
 }
 
 function formatPaceSeconds(s: number): string {
-  const t = Math.round(s) // round total seconds first so :60 can't render
-  const min = Math.floor(t / 60)
-  const sec = t % 60
-  return `${min}:${sec.toString().padStart(2, "0")}/km`
+  return `${paceStr(s)}/km`
 }
