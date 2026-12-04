@@ -13,6 +13,7 @@ import { SyncFlowDiagram } from "@/components/sync-flow-diagram";
 import { PipelineOperations } from "@/components/pipeline-operations";
 import { ActivitySyncManager, type MergedActivity, type ActivitySource } from "@/components/activity-sync-manager";
 import { HevyGarminQueue } from "@/components/hevy-garmin-queue";
+import { HevyRoutinesGarmin } from "@/components/hevy-routines-garmin";
 import {
   CheckCircle2,
   XCircle,
@@ -757,6 +758,11 @@ export default async function ConnectionsPage() {
       {/* Hevy workouts on their way to Garmin (#1279) */}
       <div className="mb-8">
         <HevyGarminQueue />
+      </div>
+
+      {/* Hevy routines as Garmin planned workouts (#1280) */}
+      <div className="mb-8">
+        <HevyRoutinesGarmin />
       </div>
 
       {/* Section 4: Activity Sync Manager */}

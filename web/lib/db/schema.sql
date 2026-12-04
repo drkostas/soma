@@ -859,6 +859,35 @@ CREATE SEQUENCE public.push_subscriptions_id_seq
 ALTER SEQUENCE public.push_subscriptions_id_seq OWNED BY public.push_subscriptions.id;
 
 --
+-- Name: routine_schedules; Type: TABLE; Schema: public; Owner: -
+-- The days a Hevy routine is booked on Garmin (#1280). The app also creates it on first use.
+--
+
+CREATE TABLE public.routine_schedules (
+    id bigserial PRIMARY KEY,
+    hevy_routine_id text NOT NULL,
+    schedule_id text,
+    scheduled_date text NOT NULL,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+CREATE INDEX routine_schedules_routine_idx ON public.routine_schedules USING btree (hevy_routine_id);
+
+--
+-- Name: synced_routines; Type: TABLE; Schema: public; Owner: -
+-- Hevy routines sent to Garmin as planned workouts (#1280). The app also creates it on first use.
+--
+
+CREATE TABLE public.synced_routines (
+    hevy_routine_id text PRIMARY KEY,
+    garmin_workout_id text,
+    title text,
+    status text,
+    content_hash text,
+    synced_at timestamp with time zone DEFAULT now()
+);
+
+--
 -- Name: sleep_detail; Type: TABLE; Schema: public; Owner: -
 --
 
