@@ -11,7 +11,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Settings2, Check, Loader2, Eye, EyeOff, ExternalLink } from "lucide-react";
+import { Settings2, Check, Loader2, Eye, EyeOff, LogIn } from "lucide-react";
+import { GarminSignIn } from "@/components/garmin-sign-in";
 
 interface FieldConfig {
   key: string;
@@ -47,20 +48,6 @@ const PLATFORM_FIELDS: Record<string, FieldConfig[]> = {
       helpText: "Your personal or group chat ID",
     },
   ],
-  garmin: [
-    {
-      key: "email",
-      label: "Email",
-      placeholder: "your@email.com",
-      sensitive: false,
-    },
-    {
-      key: "password",
-      label: "Password",
-      placeholder: "Enter your Garmin password",
-      sensitive: true,
-    },
-  ],
 };
 
 interface CredentialsDialogProps {
@@ -85,9 +72,10 @@ export function CredentialsDialog({
   const [error, setError] = useState<string | null>(null);
 
   const fields = PLATFORM_FIELDS[platform] || [];
+  const isGarmin = platform === "garmin";
 
   useEffect(() => {
-    if (open) {
+    if (open && !isGarmin) {
       setSaved(false);
       setError(null);
       setValues({});
@@ -100,7 +88,7 @@ export function CredentialsDialog({
         })
         .catch(() => {});
     }
-  }, [open, platform]);
+  }, [open, platform, isGarmin]);
 
   async function handleSave() {
     // Validate that all required fields have values (either new or existing)
@@ -150,16 +138,35 @@ export function CredentialsDialog({
     }
   }
 
-  if (fields.length === 0) return null;
+  if (fields.length === 0 && !isGarmin) return null;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
-          <Settings2 className="h-4 w-4" />
-          {isConfigured ? "Settings" : "Configure"}
+          {isGarmin ? <LogIn className="h-4 w-4" /> : <Settings2 className="h-4 w-4" />}
+          {isGarmin ? (isConfigured ? "Sign in again" : "Sign in") : isConfigured ? "Settings" : "Configure"}
         </Button>
       </DialogTrigger>
+      {isGarmin ? (
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Sign in to {platformLabel}</DialogTitle>
+          <DialogDescription>
+            {isConfigured
+              ? "Sign in again to give soma a new Garmin session."
+              : "Connect soma to your Garmin account."}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="pt-2">
+          <GarminSignIn
+            onConnected={() => {
+              setTimeout(() => { setOpen(false); router.refresh(); }, 1200);
+            }}
+          />
+        </div>
+      </DialogContent>
+      ) : (
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{platformLabel} Configuration</DialogTitle>
@@ -219,16 +226,6 @@ export function CredentialsDialog({
             </div>
           ))}
 
-          {platform === "garmin" && (
-            <GarminBrowserAuth
-              onSuccess={() => {
-                setSaved(true);
-                setTimeout(() => { setOpen(false); router.refresh(); }, 800);
-              }}
-              onError={setError}
-            />
-          )}
-
           {error && (
             <p className="text-sm text-red-500">{error}</p>
           )}
@@ -259,113 +256,7 @@ export function CredentialsDialog({
           </div>
         </div>
       </DialogContent>
+      )}
     </Dialog>
-  );
-}
-
-const GARMIN_SSO_URL =
-  "https://sso.garmin.com/sso/signin?id=gauth-widget&embedWidget=true" +
-  "&gauthHost=https%3A%2F%2Fsso.garmin.com%2Fsso" +
-  "&service=https%3A%2F%2Fsso.garmin.com%2Fsso%2Fembed" +
-  "&source=https%3A%2F%2Fsso.garmin.com%2Fsso%2Fembed" +
-  "&redirectAfterAccountLoginUrl=https%3A%2F%2Fsso.garmin.com%2Fsso%2Fembed" +
-  "&redirectAfterAccountCreationUrl=https%3A%2F%2Fsso.garmin.com%2Fsso%2Fembed";
-
-// The ticket exchange on the shared Garmin SSO worker (garmin-auth's
-// DEFAULT_SSO_WORKER_URL). The old hevy2garmin-exchange-di worker was deleted
-// in 2026-09 (garmin-auth#47) and answers 404 (#1161).
-export const CF_WORKER_URL = "https://garmin-auth-sso.gkos.workers.dev/exchange";
-
-function GarminBrowserAuth({
-  onSuccess,
-  onError,
-}: {
-  onSuccess: () => void;
-  onError: (msg: string) => void;
-}) {
-  const [ticketUrl, setTicketUrl] = useState("");
-  const [connecting, setConnecting] = useState(false);
-
-  async function handleConnect() {
-    const raw = ticketUrl.trim();
-    if (!raw) { onError("Paste the URL first"); return; }
-
-    const ticketMatch = raw.match(/ticket=([^&\s]+)/);
-    const ticket = ticketMatch ? ticketMatch[1] : raw.startsWith("ST-") ? raw : null;
-    if (!ticket) { onError("No ticket found in URL. Copy the full URL after signing in."); return; }
-
-    setConnecting(true);
-    try {
-      // Exchange ticket via CF Worker — returns {di_token, di_refresh_token, di_client_id, ...}
-      // (garmin-auth >= 0.3.0 single-file DI OAuth format).
-      const exchResp = await fetch(CF_WORKER_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticket }),
-      });
-      const exchData = await exchResp.json();
-      if (exchData.error) { onError(exchData.error); return; }
-      if (!exchData.di_token || !exchData.di_refresh_token || !exchData.di_client_id) {
-        onError("Worker returned unexpected response shape");
-        return;
-      }
-
-      // Store tokens on our server
-      const storeResp = await fetch("/api/connections/garmin/ticket", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          di_token: exchData.di_token,
-          di_refresh_token: exchData.di_refresh_token,
-          di_client_id: exchData.di_client_id,
-        }),
-      });
-      const storeData = await storeResp.json();
-      if (storeData.ok) {
-        onSuccess();
-      } else {
-        onError(storeData.error || "Failed to save tokens");
-      }
-    } catch {
-      onError("Network error. Try again.");
-    } finally {
-      setConnecting(false);
-    }
-  }
-
-  return (
-    <div className="border-t border-border pt-4 space-y-3">
-      <p className="text-sm font-medium text-foreground">Browser Authentication</p>
-      <p className="text-xs text-muted-foreground">
-        Garmin blocks automated logins from cloud servers. Sign in with your browser instead:
-      </p>
-      <ol className="text-xs text-muted-foreground space-y-1 list-decimal list-inside">
-        <li>Click <strong>Sign into Garmin</strong> below</li>
-        <li>Log in with your Garmin email and password</li>
-        <li>Copy the URL from the address bar after login</li>
-        <li>Paste it below and click <strong>Connect</strong></li>
-      </ol>
-      <a
-        href={GARMIN_SSO_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-      >
-        <ExternalLink className="h-3 w-3" />
-        Sign into Garmin
-      </a>
-      <div className="flex gap-2">
-        <input
-          type="text"
-          value={ticketUrl}
-          onChange={(e) => setTicketUrl(e.target.value)}
-          placeholder="https://sso.garmin.com/sso/embed?ticket=ST-..."
-          className="flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-        />
-        <Button size="sm" onClick={handleConnect} disabled={connecting}>
-          {connecting ? <Loader2 className="h-3 w-3 animate-spin" /> : "Connect"}
-        </Button>
-      </div>
-    </div>
   );
 }

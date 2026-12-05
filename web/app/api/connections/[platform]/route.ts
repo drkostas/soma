@@ -4,16 +4,16 @@ import { getDb } from "@/lib/db";
 
 const VALID_PLATFORMS = ["garmin", "hevy", "strava", "telegram", "surfr"];
 
-// Fields each platform accepts (whitelist)
+// Fields each platform accepts (whitelist). Garmin has none. The Python sync that signed in with
+// a stored email and password was deleted in #187, and Garmin now signs in through
+// /api/connections/garmin/login, which keeps only the session tokens (#1282).
 const PLATFORM_FIELDS: Record<string, string[]> = {
   hevy: ["api_key"],
   telegram: ["bot_token", "chat_id"],
-  garmin: ["email", "password"],
 };
 
 // Map field keys to env var names for fallback detection
 const FIELD_ENV_VARS: Record<string, Record<string, string>> = {
-  garmin: { email: "GARMIN_EMAIL", password: "GARMIN_PASSWORD" },
   hevy: { api_key: "HEVY_API_KEY" },
   telegram: { bot_token: "TELEGRAM_BOT_TOKEN", chat_id: "TELEGRAM_CHAT_ID" },
 };
