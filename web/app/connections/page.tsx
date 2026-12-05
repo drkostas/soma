@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { PushNotificationManager } from "@/components/push-notification-manager";
 import { NotificationPreferences } from "@/components/notification-preferences";
+import { SessionCard } from "@/components/session-card";
 import { isSpotifyConnected, getSpotifyProfile } from "@/lib/spotify-client";
 
 export const revalidate = 30;
@@ -845,6 +846,13 @@ export default async function ConnectionsPage() {
           />
         </CardContent>
       </Card>
+
+      {/* Section 7: signing out of the dashboard, here or everywhere (#1282). The demo has no sign-in. */}
+      {process.env.DEMO_MODE?.trim() !== "true" && (
+        <div className="mt-8">
+          <SessionCard />
+        </div>
+      )}
     </div>
   );
 }
