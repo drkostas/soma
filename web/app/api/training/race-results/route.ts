@@ -2,17 +2,17 @@
  * Race results entered by hand (#1285).
  *
  * GET lists them, newest first, each with the VDOT its distance and time imply. POST adds one, after
- * acceptRaceResult has checked it. DELETE ?id= removes one.
+ * banister's checkRaceResult has checked it, the same check the phone app's form previews. DELETE
+ * ?id= removes one.
  *
  * The VDOT is derived here from distance and time (banister's vdotFromRace) and never stored. The
  * hourly sync's Banister fit reads the same rows as anchors, so the current VDOT moves after the
  * next sync, not on save: the fit takes one to three minutes, too long for a request.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { vdotFromRace } from "banister";
+import { checkRaceResult, raceDistanceLabel, vdotFromRace, type TypedRaceResult } from "banister";
 import { getDb } from "@/lib/db";
 import { todayForRequest } from "@/lib/request-tz";
-import { acceptRaceResult, distanceLabel, type IncomingRaceResult } from "@/lib/race-result";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,7 @@ function present(r: RaceRow) {
     id: r.id,
     date: r.race_date,
     distanceM,
-    distanceLabel: distanceLabel(distanceM),
+    distanceLabel: raceDistanceLabel(distanceM),
     timeSeconds,
     name: r.name,
     vdot: Math.round(vdotFromRace(distanceM, timeSeconds) * 10) / 10,
@@ -59,13 +59,13 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  let body: IncomingRaceResult;
+  let body: TypedRaceResult;
   try {
-    body = (await request.json()) as IncomingRaceResult;
+    body = (await request.json()) as TypedRaceResult;
   } catch {
     return NextResponse.json({ error: "Expected JSON with date, distance and time." }, { status: 400 });
   }
-  const accepted = acceptRaceResult(body ?? {}, await todayForRequest());
+  const accepted = checkRaceResult(body ?? {}, await todayForRequest());
   if (!accepted.ok) return NextResponse.json({ error: accepted.error }, { status: 400 });
 
   const { raceDate, distanceM, timeSeconds, name } = accepted.value;

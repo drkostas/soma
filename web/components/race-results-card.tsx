@@ -9,9 +9,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Medal } from "lucide-react";
-import { RACE_DISTANCES, parseTimeStr, timeStr, vdotFromRace } from "banister";
+import { RACE_DISTANCES, RACE_VDOT_MAX, RACE_VDOT_MIN, raceVdotPreview, timeStr } from "banister";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { VDOT_MAX, VDOT_MIN } from "@/lib/race-result";
 
 interface RaceResult {
   id: number;
@@ -61,14 +60,12 @@ export function RaceResultsCard({ currentVdot }: { currentVdot: number | null })
     void load();
   }, [load]);
 
-  // The VDOT the typed race implies, shown before it is saved. The server checks it again.
-  const preview = useMemo(() => {
-    const seconds = parseTimeStr(time);
-    const meters = distance === OTHER ? Number(km) * 1000 : RACE_DISTANCES.find((d) => d.key === distance)?.meters;
-    if (!seconds || !meters || !Number.isFinite(meters) || meters <= 0) return null;
-    const v = vdotFromRace(meters, seconds);
-    return Number.isFinite(v) ? v : null;
-  }, [time, distance, km]);
+  // The VDOT the typed race implies, shown before it is saved (banister's raceVdotPreview, as in the
+  // phone app). The server checks it again with checkRaceResult.
+  const preview = useMemo(
+    () => raceVdotPreview({ ...(distance === OTHER ? { distanceKm: km } : { distance }), time }),
+    [time, distance, km],
+  );
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -197,9 +194,9 @@ export function RaceResultsCard({ currentVdot }: { currentVdot: number | null })
             <p className="basis-full text-xs text-muted-foreground tabular-nums min-h-4" data-testid="race-result-preview">
               {preview == null
                 ? "Type the time as 43:27 or 1:43:27."
-                : preview < VDOT_MIN || preview > VDOT_MAX
-                  ? `That would be VDOT ${preview.toFixed(1)}, outside ${VDOT_MIN} to ${VDOT_MAX}. Check the distance and the time.`
-                  : `This race means VDOT ${preview.toFixed(1)}${currentVdot ? `. The model's VDOT today is ${currentVdot.toFixed(1)}.` : "."}`}
+                : !preview.plausible
+                  ? `That would be VDOT ${preview.vdot.toFixed(1)}, outside ${RACE_VDOT_MIN} to ${RACE_VDOT_MAX}. Check the distance and the time.`
+                  : `This race means VDOT ${preview.vdot.toFixed(1)}${currentVdot ? `. The model's VDOT today is ${currentVdot.toFixed(1)}.` : "."}`}
             </p>
           )}
         </form>
