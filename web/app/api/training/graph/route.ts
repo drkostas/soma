@@ -12,6 +12,8 @@ import {
   getTooltip } from "@/lib/training-engine";
 import { getBasePace, DEFAULT_CALIBRATION_WEIGHT_KG } from "banister";
 import { computeAdjustedPace, hmGoalPaces } from "banister";
+import type { Weights } from "banister";
+import { MIN_PAIRED_DAYS, isEqualWeights } from "@/lib/readiness-calibration";
 import { todayForRequest } from "@/lib/request-tz";
 
 
@@ -70,8 +72,9 @@ export async function GET(request: Request) {
           (SELECT body_battery_at_wake FROM daily_health_summary WHERE date = ${date}) as body_battery_at_wake_today,
           (SELECT date::text FROM daily_health_summary WHERE date <= ${date} AND sleep_time_seconds IS NOT NULL ORDER BY date DESC LIMIT 1) as sleep_data_date
       `.catch(() => []),
+      // SELECT *: paired_days arrived later (#1284), and a database without it still answers.
       sql`
-        SELECT phase, data_days, weights, force_equal
+        SELECT *
         FROM calibration_state
         ORDER BY updated_at DESC
         LIMIT 1
@@ -133,15 +136,17 @@ export async function GET(request: Request) {
   const banisterVdot = banisterRows[0] ? Number(banisterRows[0].current_vdot) || null : null;
   const vdotAdj = banisterVdot;
 
-  // Calibration weights (default equal)
-  const calibWeights: Record<string, number> = calib?.weights ?? {
-    hrv: 0.25,
-    sleep: 0.25,
-    rhr: 0.25,
-    bb: 0.25 };
+  // Calibration weights (default equal). With equal weights chosen, the score uses equal weights
+  // whatever is stored, so the graph draws those.
+  const calibForceEqual = calib?.force_equal ?? false;
+  const calibWeights: Record<string, number> = !calibForceEqual && calib?.weights
+    ? calib.weights
+    : { hrv: 0.25, sleep: 0.25, rhr: 0.25, bb: 0.25 };
   const calibPhase = calib ? Number(calib.phase) || 1 : 1;
   const calibDataDays = calib ? Number(calib.data_days) || 0 : 0;
-  const calibForceEqual = calib?.force_equal ?? false;
+  const calibPairedDays = calib?.paired_days === null || calib?.paired_days === undefined ? null : Number(calib.paired_days);
+  const calibCorrelations = signalNumbers(calib?.correlations);
+  const calibPersonal = !calibForceEqual && !isEqualWeights(calibWeights as Weights);
 
   // Today's prescribed run type, but only from a LIVE plan. A dormant plan's
   // day (if one even coincides) is not today's prescription (#701). With no
@@ -346,7 +351,24 @@ export async function GET(request: Request) {
       phase: calibPhase,
       dataDays: calibDataDays,
       weights: calibWeights,
-      forceEqual: calibForceEqual } });
+      forceEqual: calibForceEqual,
+      personal: calibPersonal,
+      pairedDays: calibPairedDays,
+      minPairedDays: MIN_PAIRED_DAYS,
+      correlations: calibCorrelations } });
+}
+
+/** The four signals' numbers from a stored JSON object, or null when any is missing. */
+function signalNumbers(raw: unknown): Record<string, number> | null {
+  const obj = typeof raw === "string" ? JSON.parse(raw) : raw;
+  if (!obj || typeof obj !== "object") return null;
+  const out: Record<string, number> = {};
+  for (const k of ["hrv", "sleep", "rhr", "bb"]) {
+    const v = Number((obj as Record<string, unknown>)[k]);
+    if (!Number.isFinite(v)) return null;
+    out[k] = v;
+  }
+  return out;
 }
 
 // ─── Helpers ──────────────────────────────────────────────
