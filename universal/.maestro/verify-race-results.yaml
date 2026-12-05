@@ -1,0 +1,46 @@
+# Race results on the Training tab (#1323): the card lists the races the server holds, and the
+# form previews the VDOT a typed race implies before anything is saved. Nothing is written: the flow
+# types a time, checks the preview and cancels the form.
+#
+#   maestro --device <id> test .maestro/verify-race-results.yaml
+appId: dev.gkos.soma
+name: Soma verify race results
+tags:
+  - verify
+---
+# No launchApp: Maestro's launch hangs on ColorOS, while a deep link starts the app everywhere.
+- stopApp
+- openLink: universal://training
+- waitForAnimationToEnd:
+    timeout: 10000
+# The card sits below the paces card, far below the fold, and its list arrives over the network.
+- scrollUntilVisible:
+    element:
+      id: "race-results-card"
+    direction: DOWN
+    timeout: 60000
+    speed: 40
+    visibilityPercentage: 100
+    centerElement: true
+- extendedWaitUntil:
+    notVisible:
+      text: "Loading…"
+    timeout: 20000
+- takeScreenshot: verify-race-results-card
+- tapOn:
+    id: "race-add"
+- tapOn:
+    id: "race-form-time"
+- inputText: "1:36:40"
+- hideKeyboard
+# The preview is banister's raceVdotPreview, the same number the server's check would accept.
+- assertVisible:
+    text: "(?s)This race means VDOT \\d+\\.\\d.*"
+- takeScreenshot: verify-race-results-form
+# The same time over a marathon is faster than any real race, so the warning takes the preview's place.
+- tapOn:
+    id: "race-form-distance-marathon"
+- assertVisible:
+    text: "(?s)That would be VDOT \\d+\\.\\d, outside 20 to 90.*"
+- takeScreenshot: verify-race-results-marathon
+- tapOn: "Cancel"
