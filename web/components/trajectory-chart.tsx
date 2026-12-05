@@ -21,6 +21,8 @@ import type { ChartTooltipProps } from "@/lib/chart-types";
 interface TrajectoryEntry {
   date: string;
   optimal: number;
+  /** The Banister VDOT with the fatigue term left out: the VDOT with fresh legs. */
+  fitnessOnly?: number | null;
   actual: number | null;
   projectedVdot?: number | null;
   ctl?: number | null;
@@ -32,6 +34,7 @@ interface TrajectoryEntry {
 interface TrajectoryPoint {
   date: string;
   optimal: number;
+  fitnessOnly: number | null;
   actual: number | null;
   projectedVdot: number | null;
   hmPace: number | null;
@@ -175,6 +178,7 @@ function makeCustomTooltip(projectedDays?: ProjectedDay[] | null, goalVdot?: num
     if (!data) return null;
 
     const optimal = data.optimal;
+    const fitnessOnly = data.fitnessOnly;
     const actual = data.actual;
     const _projected = data.projectedVdot;
     const shadow = data.shadow;
@@ -213,6 +217,12 @@ function makeCustomTooltip(projectedDays?: ProjectedDay[] | null, goalVdot?: num
             <div className="flex justify-between gap-4">
               <span className="text-muted-foreground">Banister VDOT</span>
               <span className="font-mono tabular-nums">{optimal?.toFixed(1)}</span>
+            </div>
+          )}
+          {fitnessOnly != null && (!visibleLines || visibleLines.has("fitnessOnly")) && (
+            <div className="flex justify-between gap-4">
+              <span className="text-muted-foreground">Fresh-legs VDOT</span>
+              <span className="font-mono tabular-nums">{fitnessOnly.toFixed(1)}</span>
             </div>
           )}
           {actual !== null && actual !== undefined && (!visibleLines || visibleLines.has("actual")) && (
@@ -360,9 +370,14 @@ function makeCustomTooltip(projectedDays?: ProjectedDay[] | null, goalVdot?: num
 // ── Line visibility definitions ──────────────────────────────
 
 const HM_PACE_COLOR = "oklch(70% 0.18 330)"; // pink-purple
+// Dark violet: told apart from every other line of this chart (the blue Banister line, the green
+// actual line, the pace, fitness, readiness and weight lines, the what-if) in normal vision and in
+// red-green color blindness, on the dark and the light surface (dataviz palette validator, #1286).
+const FRESH_LEGS_COLOR = "oklch(52% 0.12 305)";
 
 const TRAJECTORY_LINES = [
   { key: "optimal", label: "Banister VDOT", color: "oklch(65% 0.15 250)" },
+  { key: "fitnessOnly", label: "Fresh-legs VDOT", color: FRESH_LEGS_COLOR },
   { key: "actual", label: "Actual VDOT", color: "oklch(62% 0.17 142)" },
   { key: "hmPace", label: "Expected HM pace", color: HM_PACE_COLOR },
   { key: "shadow", label: "What-if", color: "oklch(80% 0.15 85)" },
@@ -370,6 +385,9 @@ const TRAJECTORY_LINES = [
   { key: "readiness", label: "Readiness", color: DIM_COLORS.readiness },
   { key: "weightEffect", label: "Weight Effect", color: DIM_COLORS.weightEffect },
 ] as const;
+
+/** The lines the chart had before it remembered which lines a saved choice knew about. */
+const FIRST_LINES = ["optimal", "actual", "hmPace", "shadow", "ctl", "readiness", "weightEffect"];
 
 function LineVisibilityDropdown({
   visible,
@@ -433,6 +451,10 @@ export function TrajectoryChart({
   projectedDays,
 }: TrajectoryChartProps) {
   const STORAGE_KEY = "trajectory-visible-lines";
+  // The lines the saved choice already knew about. A line added later starts visible, instead of
+  // being read as one the reader turned off (#1286). A choice saved before this list existed knew
+  // the first seven lines.
+  const KNOWN_KEY = "trajectory-known-lines";
   const [visible, setVisible] = useState<Set<string>>(() => {
     const defaults = new Set<string>(TRAJECTORY_LINES.map((l) => l.key));
     if (typeof window === "undefined") return defaults;
@@ -442,14 +464,21 @@ export function TrajectoryChart({
         // Filter out removed keys (like projectedVdot which was merged into optimal)
         const validKeys = defaults;
         const filtered = (JSON.parse(saved) as string[]).filter((k) => validKeys.has(k));
-        return filtered.length > 0 ? new Set<string>(filtered) : defaults;
+        const knownRaw = localStorage.getItem(KNOWN_KEY);
+        const known = new Set<string>(knownRaw ? (JSON.parse(knownRaw) as string[]) : FIRST_LINES);
+        const added = [...validKeys].filter((k) => !known.has(k));
+        const next = [...filtered, ...added];
+        return next.length > 0 ? new Set<string>(next) : defaults;
       }
     } catch { /* ignore */ }
     return defaults;
   });
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...visible])); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...visible]));
+      localStorage.setItem(KNOWN_KEY, JSON.stringify(TRAJECTORY_LINES.map((l) => l.key)));
+    } catch { /* ignore */ }
   }, [visible]);
 
   function toggleLine(key: string) {
@@ -503,6 +532,7 @@ export function TrajectoryChart({
     return {
       date: d.date,
       optimal: Number(d.optimal.toFixed(1)),
+      fitnessOnly: d.fitnessOnly != null ? Number(Number(d.fitnessOnly).toFixed(1)) : null,
       actual: d.actual !== null ? Number(Number(d.actual).toFixed(1)) : null,
       projectedVdot: d.projectedVdot != null ? Number(Number(d.projectedVdot).toFixed(1)) : null,
       hmPace,
@@ -521,6 +551,7 @@ export function TrajectoryChart({
 
   // Build set of available line keys (only lines that have data)
   const availableKeys = new Set<string>(["optimal"]);
+  if (chartData.some((d) => d.fitnessOnly !== null)) availableKeys.add("fitnessOnly");
   if (chartData.some((d) => d.actual !== null)) availableKeys.add("actual");
   if (chartData.some((d) => d.hmPace !== null)) availableKeys.add("hmPace");
   if (shadowData && shadowData.length > 0) availableKeys.add("shadow");
@@ -539,24 +570,23 @@ export function TrajectoryChart({
   const youAreHereDate = todayEntry?.actual != null ? today : currentActual?.date ?? null;
   const gapToGoal = youAreHereVdot != null ? (goalVdot - youAreHereVdot) : null;
 
-  // Compute taper start date: 12 days before race date
-  const raceMs = new Date(raceDate + "T00:00:00").getTime();
-  // Stepped as a date: a local midnight printed as its UTC date is the day before in a browser
-  // ahead of UTC, which started the band 13 days out (#1321).
+  // Compute taper start date: 12 days before race date, stepped as a date so it is the same in every
+  // time zone (#1286, #1321). raceMs is a UTC midnight for the same reason, and feeds the inflection.
+  const raceMs = new Date(raceDate + "T00:00:00Z").getTime();
   const taperStartDate = addDays(raceDate, -12);
   // Only show taper region if it falls within chart range
   const chartDates = chartData.map((d) => d.date);
   const showTaper = chartDates.includes(raceDate) || chartDates[chartDates.length - 1] >= taperStartDate;
 
   // S-curve inflection point at 40% of plan duration: S(t) = 1/(1+e^{-8(t-0.4)})
-  const planStartMs = new Date(chartData[0].date + "T00:00:00").getTime();
+  const planStartMs = new Date(chartData[0].date + "T00:00:00Z").getTime();
   const planDurationMs = raceMs - planStartMs;
   const inflectionMs = planStartMs + planDurationMs * 0.4;
   const _inflectionDate = new Date(inflectionMs).toISOString().split("T")[0];
   // Find the optimal VDOT at the inflection point (nearest date)
   const inflectionEntry = chartData.reduce((best, d) => {
-    const dMs = new Date(d.date + "T00:00:00").getTime();
-    const bestMs = new Date(best.date + "T00:00:00").getTime();
+    const dMs = new Date(d.date + "T00:00:00Z").getTime();
+    const bestMs = new Date(best.date + "T00:00:00Z").getTime();
     return Math.abs(dMs - inflectionMs) < Math.abs(bestMs - inflectionMs) ? d : best;
   });
   const inflectionVdot = inflectionEntry?.optimal ?? null;
@@ -792,6 +822,21 @@ export function TrajectoryChart({
             strokeDasharray="6 3"
             dot={false}
             name="optimal"
+          />
+        )}
+
+        {/* Fresh-legs VDOT: the Banister line without its fatigue term, dotted */}
+        {visible.has("fitnessOnly") && (
+          <Line
+            yAxisId="vdot"
+            type="monotone"
+            dataKey="fitnessOnly"
+            stroke={FRESH_LEGS_COLOR}
+            strokeWidth={2}
+            strokeDasharray="2 3"
+            dot={false}
+            connectNulls
+            name="fitnessOnly"
           />
         )}
 
