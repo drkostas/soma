@@ -15,7 +15,7 @@ import {
   Customized,
 } from "recharts";
 import type { ProjectedDay } from "banister";
-import { hmSecondsFromVdot, hmGoalPaces, HM_KM, paceStr, timeStr } from "banister";
+import { addDays, hmSecondsFromVdot, hmGoalPaces, HM_KM, paceStr, timeStr } from "banister";
 import type { ChartTooltipProps } from "@/lib/chart-types";
 
 interface TrajectoryEntry {
@@ -541,8 +541,9 @@ export function TrajectoryChart({
 
   // Compute taper start date: 12 days before race date
   const raceMs = new Date(raceDate + "T00:00:00").getTime();
-  const taperStartMs = raceMs - 12 * 86400000;
-  const taperStartDate = new Date(taperStartMs).toISOString().split("T")[0];
+  // Stepped as a date: a local midnight printed as its UTC date is the day before in a browser
+  // ahead of UTC, which started the band 13 days out (#1321).
+  const taperStartDate = addDays(raceDate, -12);
   // Only show taper region if it falls within chart range
   const chartDates = chartData.map((d) => d.date);
   const showTaper = chartDates.includes(raceDate) || chartDates[chartDates.length - 1] >= taperStartDate;
