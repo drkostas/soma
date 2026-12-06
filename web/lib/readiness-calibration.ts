@@ -6,14 +6,20 @@
  * well a run went is its running efficiency (speed per heartbeat) against the median of the runs of
  * the 28 days before it, and a signal that went with better runs counts more.
  *
- * banister does the pairing, the correlations and the weights (`calibrate`). This file reads the
- * rows, and stores the result in calibration_state's single row, which the readiness score
- * (readiness-stream.ts), the training graph and the forward simulation read. The equal-weights
- * toggle on that row is the athlete's choice and is never overwritten here.
+ * banister does the pairing, the correlations and the weights (`calibrate`). The weights start at
+ * equal weights and move toward the signals that went with better runs only as far as the paired
+ * days allow (banister's shrunkWeights). On this athlete's own 62 run days, scored with weights
+ * learned only from earlier days, that ranked the runs better than equal weights in 80 to 94% of
+ * resamples, while weighting by the size of each link alone did no better than equal weights.
+ *
+ * This file reads the rows, and stores the result in calibration_state's single row, which the
+ * readiness score (readiness-stream.ts), the training graph and the forward simulation read. The
+ * equal-weights toggle on that row is the athlete's choice and is never overwritten here.
  */
 import type { QueryFn } from "./db";
 import {
   EQUAL_WEIGHTS,
+  SHRINK_PRIOR_DAYS,
   SIGNAL_NAMES,
   calibrate,
   computeEfficiencyFactor,
@@ -30,10 +36,13 @@ export const MIN_RUN_S = 900;
 export const MIN_RUN_HR = 100;
 
 /**
- * Equal weights until this many days pair a morning reading with a run. With fewer, the links are
- * too weak to trust, and equal weights are the better guess (Dawes 1979).
+ * Equal weights until this many days pair a morning reading with a run, where banister gives no
+ * correlation. From there the weights move from equal weights by paired / (paired + PRIOR_DAYS).
  */
-export const MIN_PAIRED_DAYS = 100;
+export const MIN_PAIRED_DAYS = 10;
+
+/** How many paired days the equal weights count as: 50 paired days move the weights halfway. */
+export const PRIOR_DAYS = SHRINK_PRIOR_DAYS;
 
 const num = (v: unknown): number | null => (v === null || v === undefined || v === "" ? null : Number(v));
 
@@ -99,6 +108,8 @@ export async function runReadinessCalibration(sql: QueryFn): Promise<Calibration
     quality: sessionQualityByDate(input.runs),
     forceEqual: input.forceEqual,
     minPairedDays: MIN_PAIRED_DAYS,
+    weighting: "shrunk",
+    priorDays: PRIOR_DAYS,
   });
   // force_equal keeps the row's own value: the toggle may have changed it since it was read.
   await sql`

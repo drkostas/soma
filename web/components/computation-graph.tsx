@@ -488,7 +488,7 @@ export function ComputationGraphView({
         </span>
         {calibration && (
           <span className="sm:text-right" data-testid="calibration-summary">
-            Phase {calibration.phase}/4 · {calibration.dataDays}d data · {weightsLine(calibration)}
+            {calibration.dataDays}d data · {weightsLine(calibration)}
             {linksLine(calibration) && (
               <span className="block text-[11px] text-muted-foreground/80">{linksLine(calibration)}</span>
             )}

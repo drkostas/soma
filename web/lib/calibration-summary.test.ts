@@ -8,17 +8,20 @@ const base: CalibrationView = {
   forceEqual: false,
   personal: false,
   pairedDays: 51,
-  minPairedDays: 100,
+  minPairedDays: 10,
+  priorDays: 50,
   correlations: { hrv: 0.146, sleep: -0.126, rhr: 0.253, bb: 0.069 },
 };
 
 describe("weightsLine", () => {
   it("says equal weights wait for enough run days, and how many so far", () => {
-    expect(weightsLine(base)).toBe("Equal weights until 100 run days back them (51 so far)");
+    expect(weightsLine({ ...base, pairedDays: 6 })).toBe("Equal weights until 10 run days back them (6 so far)");
   });
 
-  it("names personal weights and what they rest on", () => {
-    expect(weightsLine({ ...base, personal: true, pairedDays: 120 })).toBe("Personal weights from 120 run days");
+  it("names personal weights, what they rest on and how far they moved from equal", () => {
+    expect(weightsLine({ ...base, personal: true })).toBe("Personal weights from 51 run days, 50% of the way from equal");
+    expect(weightsLine({ ...base, personal: true, pairedDays: 150 })).toBe("Personal weights from 150 run days, 75% of the way from equal");
+    expect(weightsLine({ ...base, personal: true, pairedDays: 120, priorDays: undefined })).toBe("Personal weights from 120 run days");
     expect(weightsLine({ ...base, personal: true, pairedDays: null })).toBe("Personal weights");
   });
 

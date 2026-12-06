@@ -13,7 +13,7 @@ import {
 import { getBasePace, DEFAULT_CALIBRATION_WEIGHT_KG } from "banister";
 import { computeAdjustedPace, hmGoalPaces } from "banister";
 import type { Weights } from "banister";
-import { MIN_PAIRED_DAYS, isEqualWeights } from "@/lib/readiness-calibration";
+import { MIN_PAIRED_DAYS, PRIOR_DAYS, isEqualWeights } from "@/lib/readiness-calibration";
 import { todayForRequest } from "@/lib/request-tz";
 
 
@@ -355,6 +355,7 @@ export async function GET(request: Request) {
       personal: calibPersonal,
       pairedDays: calibPairedDays,
       minPairedDays: MIN_PAIRED_DAYS,
+      priorDays: PRIOR_DAYS,
       correlations: calibCorrelations } });
 }
 

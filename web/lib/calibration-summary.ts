@@ -14,6 +14,8 @@ export interface CalibrationView {
   pairedDays?: number | null;
   /** Equal weights until this many paired days. */
   minPairedDays?: number;
+  /** How many paired days the equal weights count as: the weights move paired / (paired + priorDays) of the way. */
+  priorDays?: number;
   /** Each signal's correlation with how the runs went, with its sign. */
   correlations?: Record<string, number> | null;
 }
@@ -24,7 +26,12 @@ const LABELS: Record<string, string> = { rhr: "resting HR", hrv: "HRV", bb: "bod
 export function weightsLine(c: CalibrationView): string {
   if (c.forceEqual) return "Equal weights (your choice)";
   const paired = c.pairedDays ?? null;
-  if (c.personal) return paired !== null ? `Personal weights from ${paired} run days` : "Personal weights";
+  if (c.personal) {
+    if (paired === null) return "Personal weights";
+    if (!c.priorDays) return `Personal weights from ${paired} run days`;
+    const way = Math.round((100 * paired) / (paired + c.priorDays));
+    return `Personal weights from ${paired} run days, ${way}% of the way from equal`;
+  }
   if (paired !== null && c.minPairedDays && paired < c.minPairedDays) {
     return `Equal weights until ${c.minPairedDays} run days back them (${paired} so far)`;
   }
