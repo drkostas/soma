@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getLivePlan, getTrailingLoad } from "@/lib/live-plan";
 import { todayForRequest } from "@/lib/request-tz";
-import { DEFAULT_CALIBRATION_WEIGHT_KG, adjustVdotForWeight } from "banister";
+import { DEFAULT_CALIBRATION_WEIGHT_KG, adjustVdotForWeight, planLoadScale } from "banister";
 
 export const dynamic = "force-dynamic";
 
@@ -113,30 +113,15 @@ export async function GET() {
   const banisterCurrentVdot = Number(banister.current_vdot) || 0;
   const effectiveVdot = banisterCurrentVdot;
 
-  // Compute EPOC scale factor: plan loads use distance×intensity (0-15 range)
-  // but actual loads are EPOC-based (100-500+ range). Scale plan loads to match.
-  const INTENSITY: Record<string, number> = {
-    easy: 0.6, recovery: 0.5, tempo: 1.0, threshold: 1.0,
-    intervals: 1.2, long: 0.8, race: 1.3, rest: 0,
-  };
-  const recentActualLoads = garminLoadRows
-    .map((r) => Number(r.daily_load ?? 0))
-    .filter((v: number) => v > 0)
-    .slice(-30);
-  const avgActualLoad = recentActualLoads.length > 0
-    ? recentActualLoads.reduce((s: number, v: number) => s + v, 0) / recentActualLoads.length
-    : 0;
-  const rawPlanLoads = planDays
-    .map((d) => ((Number(d.target_distance_km) || 0) * (INTENSITY[String(d.run_type)] || 0.6)))
-    .filter((v: number) => v > 0);
-  const avgRawPlanLoad = rawPlanLoads.length > 0
-    ? rawPlanLoads.reduce((s: number, v: number) => s + v, 0) / rawPlanLoads.length
-    : 1;
-  // Only meaningful when there are plan loads to scale. With no live plan the
-  // denominator defaults to 1 and this would read as avgActualLoad (~67), a
-  // number that means nothing; report 1 so the client scales nothing by nothing.
-  const epocScaleFactor = livePlan.engagement.planLive && avgActualLoad > 0
-    ? avgActualLoad / avgRawPlanLoad
+  // The factor that brings the plan's distance times intensity (about 0 to 15) to the real EPOC
+  // loads (a few hundred), from banister (#1321), so the client scales the plan exactly as the
+  // training page does. Only meaningful when there are plan loads to scale. With no live plan,
+  // report 1 so the client scales nothing by nothing (planLoadScale also gives 1 with no plan loads).
+  const epocScaleFactor = livePlan.engagement.planLive
+    ? planLoadScale(
+        garminLoadRows.map((r) => Number(r.daily_load ?? 0)),
+        planDays.map((d) => ({ runType: d.run_type == null ? null : String(d.run_type), distanceKm: Number(d.target_distance_km) })),
+      )
     : 1;
 
   return NextResponse.json({
