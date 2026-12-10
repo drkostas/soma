@@ -670,7 +670,7 @@ export function NutritionDashboard({
                       <div
                         className="absolute right-0 top-0 h-full bg-amber-500/10"
                         style={{ width: `${100 - goalPct}%` }}
-                        title={`Deficit goal: −${deficit} kcal\nTotal burn: ${totalBurn} kcal`}
+                        title={`${deficit < 0 ? `Surplus goal: +${-deficit}` : `Deficit goal: −${deficit}`} kcal\nTotal burn: ${totalBurn} kcal`}
                       />
                       {/* Zone 2: Room to goal (between eaten and goal) — transparent hover target */}
                       {eatPct < goalPct && (
@@ -692,13 +692,13 @@ export function NutritionDashboard({
                       <div
                         className="absolute top-0 h-full w-[2px] bg-amber-500"
                         style={{ left: `calc(${Math.min(goalPct, 99.5)}% - 1px)` }}
-                        title={`Ceiling: eat ≤ ${goalIntake} kcal${deficit > 0 ? ` (−${deficit} deficit)` : " (maintenance)"}`}
+                        title={`Ceiling: eat ≤ ${goalIntake} kcal${deficit > 0 ? ` (−${deficit} deficit)` : deficit < 0 ? ` (+${-deficit} surplus)` : " (maintenance)"}`}
                       />
                     </div>
                     {/* Labels under bar */}
                     <div className="flex justify-between text-[10px] text-muted-foreground">
                       <span>{Math.round(consumedCal)} eaten</span>
-                      <span>{goalIntake} goal{deficit > 0 && <span className="text-muted-foreground/50"> (&minus;{deficit})</span>}</span>
+                      <span>{goalIntake} goal{deficit > 0 && <span className="text-muted-foreground/50"> (&minus;{deficit})</span>}{deficit < 0 && <span className="text-muted-foreground/50"> (+{-deficit})</span>}</span>
                       <span>{totalBurn} burn</span>
                     </div>
                     {/* Current deficit — only a claim when today is actually

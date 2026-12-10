@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkTransition, computeTierRaw, type Mode } from "macro-engine-core";
 import { getDb } from "@/lib/db";
 import { bodyCompositionOn, type BodyComposition } from "@/lib/body-composition";
-import { isMode, modeOptions, modeState, readModes, recordModeChange } from "@/lib/diet-mode";
+import { isMode, modeOptions, modeState, readModeSettings, readModes, recordModeChange, recordModeSetting } from "@/lib/diet-mode";
 import { todayForRequest } from "@/lib/request-tz";
 import { readRails } from "@/lib/safety-checks";
 
@@ -10,7 +10,9 @@ import { readRails } from "@/lib/safety-checks";
  * The diet mode: GET what it is, how long it has run and which modes can be chosen now; POST
  * `{ mode }` to switch (#1289). Which modes are open depends on the body-fat tier, from the body
  * composition on the day (lib/body-composition), and a switch the mode engine refuses answers 409
- * with the reason in words.
+ * with the reason in words. PATCH `{ mode, value }` sets that mode's own number (a cut's deficit, a
+ * reverse diet's weekly step, an offset from TDEE, a bulk's surplus), which macro-engine-core
+ * checks against the mode's range; a number outside it answers 400 with the range in words.
  */
 
 function tierFrom(body: BodyComposition | null) {
@@ -18,9 +20,10 @@ function tierFrom(body: BodyComposition | null) {
 }
 
 async function describe(sql: ReturnType<typeof getDb>, today: string) {
-  const [{ profileMode, log }, body] = await Promise.all([
+  const [{ profileMode, log }, body, settings] = await Promise.all([
     readModes(sql),
     bodyCompositionOn(sql, today, "nutrition/mode"),
+    readModeSettings(sql),
   ]);
   const tier = tierFrom(body);
   const state = modeState(profileMode, log, today);
@@ -28,7 +31,7 @@ async function describe(sql: ReturnType<typeof getDb>, today: string) {
     state,
     tier,
     body,
-    options: tier === null ? null : modeOptions(profileMode, tier, body!.bodyFatPct!),
+    options: tier === null ? null : modeOptions(profileMode, tier, body!.bodyFatPct!, settings),
     rails: await readRails(sql, today, {
       weightKg: body?.weightKg ?? null,
       tier,
@@ -70,4 +73,16 @@ export async function POST(req: NextRequest) {
   }
   await recordModeChange(sql, next, today);
   return NextResponse.json(await describe(sql, today));
+}
+
+export async function PATCH(req: NextRequest) {
+  const body = (await req.json().catch(() => null)) as { mode?: unknown; value?: unknown } | null;
+  if (!isMode(body?.mode)) {
+    return NextResponse.json({ error: "Send { mode, value } with one of the six modes" }, { status: 400 });
+  }
+  const value = typeof body.value === "number" ? body.value : typeof body.value === "string" && body.value.trim() !== "" ? Number(body.value) : NaN;
+  const sql = getDb();
+  const check = await recordModeSetting(sql, body.mode, value);
+  if (!check.ok) return NextResponse.json({ error: check.reason }, { status: 400 });
+  return NextResponse.json(await describe(sql, await todayForRequest()));
 }

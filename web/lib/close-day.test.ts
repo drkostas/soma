@@ -113,5 +113,20 @@ describe("reconcile", () => {
     expect(r.floor).toBeNull();
     expect(r.target).toBe(r.tdee! - 800);
   });
+
+  it("keeps a bulk's surplus as a negative deficit", () => {
+    const r = reconcile(input({ activity: activity({ steps: 10_000 }), deficitUsed: -300, ffmKg: 57, mode: "bulk" }));
+    expect(r.tdee).toBe(2017);
+    expect(r.target).toBe(2317);
+    expect(r.deficit).toBe(-300);
+  });
+
+  it("raises an injured day to the injured floor of 30 kcal per kg of fat-free mass plus exercise", () => {
+    // 1700 BMR + 317 walking + 320 gym = 2337 burn, less 800 is 1537; 30 * 57 + 320 = 2030.
+    const gym = activity({ steps: 10_000, gymCalories: 320, gymByTitle: { "Upper A": 320 } });
+    const r = reconcile(input({ activity: gym, ffmKg: 57, mode: "injured" }));
+    expect(r.floor).toMatchObject({ breach: "hard", hardFloor: 2030, mode: "injured" });
+    expect(r.target).toBe(2030);
+  });
 });
 

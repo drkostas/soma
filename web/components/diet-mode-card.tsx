@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 /** One mode as /api/nutrition/mode describes it (lib/diet-mode's ModeOption). */
 interface ModeOption {
@@ -15,6 +16,14 @@ interface ModeOption {
   allowed: boolean;
   reasonText: string | null;
   maxDurationDays: number | null;
+  /** The mode's own number (lib/diet-mode, from macro-engine-core's MODE_CALORIE_RULES). */
+  calories?: { label: string; unit: string; min: number; max: number; default: number; value: number; explanation: string };
+}
+
+/** "800 kcal/day", "+2% of TDEE", "100 kcal/week". */
+function numberText(c: NonNullable<ModeOption["calories"]>): string {
+  if (c.unit === "% of TDEE") return `${c.value > 0 ? "+" : ""}${c.value}% of TDEE`;
+  return `${c.value} ${c.unit}`;
 }
 
 interface ModeResponse {
@@ -123,6 +132,7 @@ export function DietModeCard({ onChanged }: { onChanged?: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     const r = await fetch("/api/nutrition/mode", { cache: "no-store" });
@@ -150,6 +160,29 @@ export function DietModeCard({ onChanged }: { onChanged?: () => void }) {
       }
       setData(body as ModeResponse);
       setMessage({ tone: "ok", text: `Switched to ${label}` });
+      onChanged?.();
+    } finally {
+      setSaving(null);
+    }
+  }, [onChanged]);
+
+  const saveNumber = useCallback(async (mode: string, label: string, value: string) => {
+    setSaving(`number:${mode}`);
+    setMessage(null);
+    try {
+      const r = await fetch("/api/nutrition/mode", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, value: Number(value) }),
+      });
+      const body = await r.json();
+      if (!r.ok) {
+        setMessage({ tone: "error", text: body.error ?? "The number was refused" });
+        return;
+      }
+      setData(body as ModeResponse);
+      setDraft((d) => { const n = { ...d }; delete n[mode]; return n; });
+      setMessage({ tone: "ok", text: `Saved the ${label.toLowerCase()} number` });
       onChanged?.();
     } finally {
       setSaving(null);
@@ -196,6 +229,11 @@ export function DietModeCard({ onChanged }: { onChanged?: () => void }) {
                     <span className={`block text-[11px] ${o.reasonText ? "text-amber-500" : "text-muted-foreground"}`}>
                       {o.reasonText ?? o.tagline}
                     </span>
+                    {o.calories && (
+                      <span className="block text-[11px] text-muted-foreground tabular-nums" data-testid={`diet-mode-number-${o.mode}`}>
+                        {o.calories.label}: {numberText(o.calories)}
+                      </span>
+                    )}
                   </button>
                   {o.current ? (
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-primary">current</span>
@@ -218,6 +256,34 @@ export function DietModeCard({ onChanged }: { onChanged?: () => void }) {
                       {o.rules.map((rule) => <li key={rule}>{rule}</li>)}
                     </ul>
                     {o.maxDurationDays && <p>At most {o.maxDurationDays} days at a time.</p>}
+                    {o.calories && (
+                      <form
+                        className="flex flex-wrap items-center gap-2 pt-1"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void saveNumber(o.mode, o.label, draft[o.mode] ?? String(o.calories!.value));
+                        }}
+                      >
+                        <label htmlFor={`mode-number-${o.mode}`} className="text-foreground">{o.calories.label}</label>
+                        <Input
+                          id={`mode-number-${o.mode}`}
+                          type="number"
+                          inputMode="decimal"
+                          min={o.calories.min}
+                          max={o.calories.max}
+                          step={o.calories.unit === "% of TDEE" ? 0.5 : 10}
+                          className="h-7 w-24 text-xs tabular-nums"
+                          value={draft[o.mode] ?? String(o.calories.value)}
+                          onChange={(e) => setDraft((d) => ({ ...d, [o.mode]: e.target.value }))}
+                          data-testid={`diet-mode-input-${o.mode}`}
+                        />
+                        <span>{o.calories.unit}, {o.calories.min} to {o.calories.max}</span>
+                        <Button size="sm" variant="outline" type="submit" disabled={saving !== null} data-testid={`diet-mode-save-${o.mode}`}>
+                          {saving === `number:${o.mode}` ? "Saving" : "Save"}
+                        </Button>
+                        <p className="basis-full">{o.calories.explanation}</p>
+                      </form>
+                    )}
                   </div>
                 )}
               </div>

@@ -13,7 +13,7 @@
  * reconciled after that. This is its TypeScript port, shared by the close-day route (closed by
  * the user) and the sync pipeline (closed automatically).
  */
-import { applyFloor, computeActualTarget, isRefeedDay, type FloorBreachType, type Mode } from "macro-engine-core";
+import { applyModeFloor, computeActualTarget, isRefeedDay, type FloorBreachType, type Mode } from "macro-engine-core";
 import type { QueryFn } from "@/lib/db";
 import { athleteTz } from "@/lib/athlete-tz";
 import { bodyCompositionOn } from "@/lib/body-composition";
@@ -31,27 +31,28 @@ export interface EnergyFloor {
   hardFloor: number;
   breach: FloorBreachType;
   ffmKg: number;
-  mode: "standard" | "aggressive";
+  /** Which floor applied: aggressive, injured, or the standard one for every other mode. */
+  mode: "standard" | "aggressive" | "injured";
   /** The target before the floor raised it, or null when it did not. */
   raisedFrom: number | null;
 }
 
 /**
- * macro-engine-core's energy floor for a day's target. In the standard mode the hard floor is the
- * higher of the resting burn of the fat-free mass (Cunningham) and 25 kcal per kg of it plus the
- * day's exercise; in the aggressive mode only the second, with the resting burn a soft floor that
- * warns. Every other mode is judged as standard. Null without a fat-free mass.
+ * macro-engine-core's energy floor for a day's target in its mode (applyModeFloor). The standard
+ * floor's hard line is the higher of the resting burn of the fat-free mass (Cunningham) and 25 kcal
+ * per kg of it plus the day's exercise; the aggressive floor's is only the second, with the resting
+ * burn a soft floor that warns; the injured floor's is 30 kcal per kg plus exercise, never below the
+ * resting burn. Reverse, maintenance and bulk use the standard floor. Null without a fat-free mass.
  */
 export function energyFloor(targetKcal: number, ffmKg: number | null, exerciseKcal: number, mode: Mode): EnergyFloor | null {
   if (ffmKg === null || !(ffmKg > 0)) return null;
-  const floorMode = mode === "aggressive" ? "aggressive" : "standard";
-  const f = applyFloor(targetKcal, ffmKg, Math.max(0, exerciseKcal), floorMode);
+  const f = applyModeFloor(targetKcal, ffmKg, Math.max(0, exerciseKcal), mode);
   return {
     softFloor: f.softFloor,
     hardFloor: f.hardFloor,
     breach: f.breachType,
     ffmKg,
-    mode: floorMode,
+    mode: f.floor,
     raisedFrom: f.breachType === "hard" ? targetKcal : null,
   };
 }
@@ -139,7 +140,8 @@ export function reconcile(input: ReconcileInput): Reconciled {
     input.targetProtein !== null && input.targetFat !== null
       ? Math.max(0, Math.round((floored - input.targetProtein * 4 - input.targetFat * 9) / 4))
       : null;
-  return { tdee, target: floored, targetCarbs: carbs, keptBecause: null, floor, deficit: Math.max(0, tdee - floored) };
+  // Negative is a surplus: a bulk, or a floor above the day's burn.
+  return { tdee, target: floored, targetCarbs: carbs, keptBecause: null, floor, deficit: tdee - floored };
 }
 
 /** The day's steps, runs and gym work. */

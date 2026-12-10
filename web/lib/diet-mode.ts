@@ -14,6 +14,13 @@ import {
   daysBetween,
   getModeConfig,
   transitionReasonCopy,
+  MODE_CALORIE_RULES,
+  modeSetting,
+  plannedDeficitForMode,
+  validateModeSetting,
+  type ModeCalorieRule,
+  type ModeCalorieSettings,
+  type SettingCheck,
   type Mode,
   type Tier,
   type TransitionReason,
@@ -105,6 +112,134 @@ export function modeOn(profileMode: Mode, log: readonly ModeChange[], date: stri
   return found ?? profileMode;
 }
 
+/** The mode in force on `date`, the day its run began, and the mode before that run. */
+export interface ModePhase {
+  mode: Mode;
+  /** The first day of the run of `mode` that holds `date`, or null when it began before the log. */
+  since: string | null;
+  /** The mode before that run, or null when it is not known. */
+  previous: Mode | null;
+}
+
+/**
+ * The phase on `date`. With no logged change on or before it, the mode is the profile's and its start
+ * is unknown. The first logged change is a real switch, so a run that begins there has a known start
+ * even though the mode before it is not known.
+ */
+export function modePhaseOn(profileMode: Mode, log: readonly ModeChange[], date: string): ModePhase {
+  const sorted = [...log]
+    .filter((c) => c.effectiveDate <= date)
+    .sort((a, b) => (a.effectiveDate < b.effectiveDate ? -1 : a.effectiveDate > b.effectiveDate ? 1 : 0));
+  if (sorted.length === 0) return { mode: profileMode, since: null, previous: null };
+  let i = sorted.length - 1;
+  const mode = sorted[i].mode;
+  while (i > 0 && sorted[i - 1].mode === mode) i--;
+  return { mode, since: sorted[i].effectiveDate, previous: i > 0 ? sorted[i - 1].mode : null };
+}
+
+/**
+ * The user's number for each mode. The standard cut's is `nutrition_profile.daily_deficit`; the
+ * others are in `mode_settings`. A number that macro-engine-core would refuse is left out, so the
+ * package's default applies to it.
+ */
+export async function readModeSettings(sql: QueryFn): Promise<ModeCalorieSettings> {
+  const rows = await sql`SELECT * FROM nutrition_profile WHERE id = 1`;
+  const row = rows[0] ?? {};
+  const raw = (typeof row.mode_settings === "string" ? JSON.parse(row.mode_settings) : row.mode_settings) ?? {};
+  const settings: ModeCalorieSettings = {};
+  for (const mode of ALL_MODES) {
+    const v = mode === "standard" ? row.daily_deficit : raw[mode];
+    const n = v === null || v === undefined || v === "" ? NaN : Number(v);
+    if (validateModeSetting(mode, n).ok) settings[mode] = n;
+  }
+  return settings;
+}
+
+/** Store the user's number for `mode`, after macro-engine-core has accepted it. */
+export async function recordModeSetting(sql: QueryFn, mode: Mode, value: number): Promise<SettingCheck> {
+  const check = validateModeSetting(mode, value);
+  if (!check.ok) return check;
+  if (mode === "standard") {
+    await sql`UPDATE nutrition_profile SET daily_deficit = ${value}, updated_at = now() WHERE id = 1`;
+  } else {
+    await sql`
+      UPDATE nutrition_profile
+      SET mode_settings = coalesce(mode_settings, '{}'::jsonb) || jsonb_build_object(${mode}::text, ${value}::numeric),
+          updated_at = now()
+      WHERE id = 1
+    `;
+  }
+  return check;
+}
+
+/** A body-fat goal, read from the profile. */
+export interface BodyFatGoal {
+  targetBfPct: number;
+  targetDate: string;
+}
+
+export interface DayDeficit {
+  /** kcal below the day's burn that the mode plans; negative is a surplus. */
+  deficit: number;
+  /** The user's number (or the package's default) the deficit came from. */
+  setting: number;
+  /** Where the deficit came from. */
+  source: "setting" | "goal" | "reverse";
+  /** For a reverse diet, how many weekly steps it has given back, else null. */
+  reverseSteps: number | null;
+}
+
+/**
+ * The deficit a day plans in its mode (macro-engine-core's plannedDeficitForMode).
+ *
+ * A standard cut with a body-fat goal still ahead plans no more than the goal needs: the goal's
+ * deficit when it is the smaller (fc80ae5 kept the user's setting as the ceiling, so a goal can
+ * lower a cut and never deepen it), and none once the goal is reached. A passed target date says
+ * nothing about the day, so the setting stands. A reverse diet starts from `deficitAtEntry`.
+ */
+export function dayDeficit(opts: {
+  phase: ModePhase;
+  settings: ModeCalorieSettings;
+  date: string;
+  tdee: number;
+  deficitAtEntry: number | null;
+  goal: { dailyDeficit: number; targetDate: string } | null;
+}): DayDeficit {
+  const { phase, settings, date } = opts;
+  const planned = plannedDeficitForMode({
+    mode: phase.mode,
+    settings,
+    tdee: opts.tdee > 0 ? opts.tdee : 1,
+    daysInMode: phase.since === null ? null : daysBetween(phase.since, date),
+    deficitAtEntry: opts.deficitAtEntry,
+  });
+  if (phase.mode === "reverse") {
+    return { deficit: planned.deficit, setting: planned.setting, source: "reverse", reverseSteps: planned.reverseSteps };
+  }
+  if (phase.mode === "standard" && opts.goal && opts.goal.targetDate > date && opts.goal.dailyDeficit < planned.deficit) {
+    return { deficit: Math.max(0, opts.goal.dailyDeficit), setting: planned.setting, source: "goal", reverseSteps: null };
+  }
+  return { deficit: planned.deficit, setting: planned.setting, source: "setting", reverseSteps: null };
+}
+
+/**
+ * The deficit a reverse diet begins from: the deficit planned on the day before it began, else the
+ * number of the mode it followed when that was a cut, else unknown.
+ */
+export async function deficitBeforeReverse(sql: QueryFn, phase: ModePhase, settings: ModeCalorieSettings): Promise<number | null> {
+  if (phase.mode !== "reverse") return null;
+  if (phase.since !== null) {
+    const rows = await sql`
+      SELECT deficit_used FROM nutrition_day
+      WHERE date = ${phase.since}::date - 1 AND deficit_used IS NOT NULL
+    `;
+    const v = rows[0]?.deficit_used;
+    if (v !== undefined && v !== null && Number(v) > 0) return Number(v);
+  }
+  if (phase.previous === "standard" || phase.previous === "aggressive") return modeSetting(phase.previous, settings);
+  return null;
+}
+
 export interface ModeOption {
   mode: Mode;
   label: string;
@@ -121,10 +256,12 @@ export interface ModeOption {
   /** The mode to pass through first, when the switch needs a bridge. */
   requiresBridge: Mode | null;
   maxDurationDays: number | null;
+  /** The mode's number: what it means, its range, and the value in force. */
+  calories: ModeCalorieRule & { value: number };
 }
 
 /** Every mode, with the package's words and whether it can be chosen from `current` at this tier. */
-export function modeOptions(current: Mode, tier: Tier, bfPct: number): ModeOption[] {
+export function modeOptions(current: Mode, tier: Tier, bfPct: number, settings: ModeCalorieSettings = {}): ModeOption[] {
   return ALL_MODES.map((mode) => {
     const copy = MODE_COPY[mode];
     const isCurrent = mode === current;
@@ -142,6 +279,7 @@ export function modeOptions(current: Mode, tier: Tier, bfPct: number): ModeOptio
       reasonText: t.reason ? transitionReasonCopy(t.reason) : null,
       requiresBridge: t.requiresBridge,
       maxDurationDays: getModeConfig(mode).maxDurationDays,
+      calories: { ...MODE_CALORIE_RULES[mode], value: modeSetting(mode, settings) },
     };
   });
 }
