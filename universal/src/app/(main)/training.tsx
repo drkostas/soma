@@ -22,6 +22,7 @@ import { projectDays } from "../../lib/project-days";
 import { RaceHeader } from "../../components/race-header";
 import { WhatIfSlider } from "../../components/whatif-slider";
 import { TrainingPaces } from "../../components/training-paces";
+import { RaceResultsCard } from "../../components/race-results-card";
 import { RaceProtocol } from "../../components/race-protocol";
 import { TrainingTrends } from "../../components/training-trends";
 import { TrajectoryChart } from "../../components/trajectory-chart";
@@ -289,6 +290,9 @@ export default function TrainingScreen() {
 
         {/* Training paces (VDOT → Daniels zones + A/B/C HM goals) */}
         <TrainingPaces vdot={vdot} />
+
+        {/* Race results entered by hand: anchors of the Banister fit (#1323, web #1285) */}
+        <RaceResultsCard currentVdot={vdot} />
 
         {/* Pace computation breakdown — mobile replacement for the web DAG */}
         <PaceComputation nodes={graphNodes} edges={graphEdges} sliderFactor={whatIfFactor} />
