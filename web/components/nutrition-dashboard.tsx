@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { MealCard } from "@/components/meal-card";
 import { DrinkLogger } from "@/components/drink-logger";
 import { ActivitySelector } from "@/components/activity-selector";
+import { DietModeCard } from "@/components/diet-mode-card";
 import { PrepSummary } from "@/components/prep-summary";
 import type { SlotBudgets } from "@/lib/nutrition-types";
 import type { MealItem } from "@/lib/meal-types";
@@ -828,7 +829,34 @@ export function NutritionDashboard({
 
                         <span className="text-muted-foreground font-medium border-t pt-1">Total burn</span>
                         <span className="tabular-nums text-right font-bold border-t pt-1">{breakdown.totalBurn}</span>
+
+                        {breakdown.floor && breakdown.floor.breach !== "none" && (
+                          <>
+                            <span className="text-muted-foreground" data-testid="energy-floor-label">
+                              {breakdown.floor.breach === "hard" ? "Energy floor" : "Resting burn"}
+                              <span className="ml-1 text-[9px] text-amber-500">
+                                {breakdown.floor.breach === "hard" ? "target raised" : "target below"}
+                              </span>
+                            </span>
+                            <span className="tabular-nums text-right text-amber-500" data-testid="energy-floor-value">
+                              {breakdown.floor.breach === "hard" ? breakdown.floor.hardFloor : breakdown.floor.softFloor}
+                            </span>
+                          </>
+                        )}
                       </div>
+                      {breakdown.floor?.breach === "hard" && (
+                        <p className="text-[10px] text-muted-foreground mt-1" data-testid="energy-floor-note">
+                          The target would be {breakdown.floor.raisedFrom}, under the {breakdown.floor.mode} mode&apos;s floor of{" "}
+                          {breakdown.floor.hardFloor} kcal for {breakdown.floor.ffmKg} kg of fat-free mass, so it is raised and the
+                          day&apos;s deficit is {breakdown.deficit} instead of {breakdown.deficitPlanned}.
+                        </p>
+                      )}
+                      {breakdown.floor?.breach === "soft" && (
+                        <p className="text-[10px] text-muted-foreground mt-1" data-testid="energy-floor-note">
+                          The target is under the resting burn of {breakdown.floor.softFloor} kcal for {breakdown.floor.ffmKg} kg of
+                          fat-free mass. The aggressive mode allows it down to {breakdown.floor.hardFloor}.
+                        </p>
+                      )}
                     </div>
 
                     {/* Per-slot kcal pacing. P/C/F/Fi are intentionally not
@@ -1153,6 +1181,9 @@ export function NutritionDashboard({
           })()}
           disabledReason={isClosed ? "Day is closed" : "Activities finalized"}
         />
+
+        {/* Diet mode (#1289): the mode in force and the ones that can be chosen now. */}
+        <DietModeCard onChanged={refreshData} />
 
         <div className="hidden lg:block">
           <PrepSummary meals={meals} ingredients={ingredients} desktop />

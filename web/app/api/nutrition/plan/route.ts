@@ -13,7 +13,9 @@ import { nutritionEngagement, WEEK_ENGAGEMENT_FLOOR_DAYS } from "@/lib/engagemen
 import { getWeightTrend } from "@/lib/weight-trend";
 import { trendAte } from "@/lib/trend-ate";
 import { KCAL_PER_STEP_PER_KG, computeAlcoholDisplacement, computeMacroTargetsGPerKg, computeRunCalories, computeStepCalories, neatSteps, pyRound, redistributeRemaining } from "macro-engine-core";
-import { RUN_STEPS_PER_KM, fullDayBmr, readDayActivity, type DayActivity } from "@/lib/close-day";
+import { RUN_STEPS_PER_KM, energyFloor, fullDayBmr, readDayActivity, type DayActivity } from "@/lib/close-day";
+import { bodyCompositionOn, type BodyComposition } from "@/lib/body-composition";
+import { modeOn, readModes } from "@/lib/diet-mode";
 import { isMissingRelation, warnMissingRelationOnce } from "@/lib/missing-relation";
 import { num, rec } from "@/lib/json";
 import { todayForRequest } from "@/lib/request-tz";
@@ -345,15 +347,39 @@ async function planForDay(req: NextRequest) {
       dayTargets.calories = Number(plan.target_calories);
     }
 
+    // The mode in force on the day (lib/diet-mode), so a past day keeps the mode it was planned in.
+    const rawMode = String(profileRows[0]?.deficit_mode ?? "standard");
+    let mode: Mode = (VALID_MODES as readonly string[]).includes(rawMode)
+      ? (rawMode as Mode) : "standard";
+    try {
+      const modes = await readModes(sql);
+      mode = modeOn(modes.profileMode, modes.log, date);
+    } catch {}
+
+    // The body on the day: weight, body fat and fat-free mass from the recent weigh-ins
+    // (lib/body-composition), so the floor, the tier and the macros all read one body fat.
+    let body: BodyComposition | null = null;
+    try {
+      body = await bodyCompositionOn(sql, date < todayStr ? date : todayStr, "plan");
+    } catch {}
+
+    // ── Energy floor (macro-engine-core applyFloor, #1289) ──
+    // In the standard mode a target is never set below the resting burn of the fat-free mass
+    // (Cunningham); in the aggressive mode only below 25 kcal per kg of it plus the day's exercise,
+    // with the resting burn a warning. A hand-set target is left as it was.
+    const floor = manualOverride ? null : energyFloor(dayTargets.calories, body?.ffmKg ?? null, effectiveRunCal + effectiveGymCal, mode);
+    if (floor?.breach === "hard") dayTargets.calories = floor.hardFloor;
+    // The deficit the day plans once the floor has acted, which is what it records and closes with.
+    const plannedDeficit = floor?.breach === "hard"
+      ? Math.max(0, Math.round(baseBmr + adjustedStepCalories + effectiveRunCal + effectiveGymCal) - dayTargets.calories)
+      : effectiveDeficit;
+
     // ── M4 5-band × tier × mode matrix (Nutrition Batch 2 #67) ──
     // Route to the macro-engine matrix when we have BF% context. Falls
     // back to the legacy flat 2.2 / 0.8 formula when BF% is missing so
     // existing users without a tier continue to see their old numbers.
-    const bfPct = profileRows[0]?.estimated_bf_pct != null
-      ? Number(profileRows[0].estimated_bf_pct) : null;
-    const rawMode = String(profileRows[0]?.deficit_mode ?? "standard");
-    const mode: Mode = (VALID_MODES as readonly string[]).includes(rawMode)
-      ? (rawMode as Mode) : "standard";
+    const bfPct = body?.bodyFatPct ?? (profileRows[0]?.estimated_bf_pct != null
+      ? Number(profileRows[0].estimated_bf_pct) : null);
     if (bfPct != null) {
       const matrix = computeMacroTargetsFromContext({
         weightKg, bfPct, mode,
@@ -440,7 +466,13 @@ async function planForDay(req: NextRequest) {
       gymBreakdown: gymBreakdownFinal,
       selectedWorkouts,
       drinkCalories,
-      deficit: effectiveDeficit,
+      deficit: plannedDeficit,
+      deficitPlanned: effectiveDeficit,
+      floor,
+      bodyFatPct: body?.bodyFatPct ?? null,
+      bodyFatSource: body?.bodyFatSource ?? null,
+      ffmKg: body?.ffmKg ?? null,
+      mode,
       totalBurn: Math.round(baseBmr + adjustedStepCalories + effectiveRunCal + effectiveGymCal),
       targetIntake: dayTargets.calories,
       manualOverride,
@@ -469,7 +501,7 @@ async function planForDay(req: NextRequest) {
               target_protein = ${dayTargets.protein},
               target_carbs = ${dayTargets.carbs},
               target_fat = ${dayTargets.fat},
-              deficit_used = ${effectiveDeficit},
+              deficit_used = ${plannedDeficit},
               tdee_used = ${Math.round(baseBmr + adjustedStepCalories + effectiveRunCal + effectiveGymCal)}
             WHERE date = ${date} AND manual_override = FALSE
           `;
