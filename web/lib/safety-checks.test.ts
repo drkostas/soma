@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { computeRefeedPressureScore } from "macro-engine-core";
 import { rails, type RailDay, type RailsInput } from "./safety-checks";
 
 const day = (date: string, over: Partial<RailDay> = {}): RailDay => ({
@@ -88,3 +89,49 @@ describe("rails", () => {
   });
 });
 
+
+describe("plateau and refeed", () => {
+  // Weigh-ins every 3 days for 30 days at 75 kg: flat.
+  const flat = Array.from({ length: 11 }, (_, i) => ({ date: back(30 - i * 3), weightKg: 75 }));
+
+  it("judges no plateau without a TDEE estimate from logged days", () => {
+    expect(rails(base({ plateauWeighIns: flat, tdeeStable: null })).plateau.status).toBe("unknown");
+    expect(rails(base({ plateauWeighIns: flat, tdeeStable: false })).plateau.status).toBe("unknown");
+  });
+
+  it("finds a plateau in flat weigh-ins with a steady TDEE", () => {
+    const p = rails(base({ plateauWeighIns: flat, tdeeStable: true })).plateau;
+    expect(p).toMatchObject({ status: "plateau", type: "intake_creep", daysStalled: 30 });
+  });
+
+  it("judges nothing from too few weigh-ins", () => {
+    expect(rails(base({ plateauWeighIns: flat.slice(-5), tdeeStable: true })).plateau.status).toBe("unknown");
+  });
+
+  it("scores refeed pressure only for a logged cut", () => {
+    expect(rails(base()).refeed).toEqual({ pressure: null, suggested: false, targets: null });
+    // 60 logged deficit days, a 30-day stall, HRV 10% under baseline, readiness 50, tier T2, no loss.
+    const days = Array.from({ length: 60 }, (_, i) => day(back(60 - i)));
+    const r = rails(base({ days, plateauWeighIns: flat, tdeeStable: true, hrvTrendPct: -10, readinessAvg: 50 }));
+    const expected = Math.round(computeRefeedPressureScore({
+      deficitDays: r.counter.days!, weightStallDays: 30, hrv7dTrendPct: -10, readinessAvg: 50, bfTier: "T2", weightLossVelocityPctPerWk: 0,
+    }));
+    expect(r.refeed).toMatchObject({ pressure: expected, suggested: expected >= 60 });
+  });
+
+  it("suggests a refeed from a pressure of 60", () => {
+    const days = Array.from({ length: 60 }, (_, i) => day(back(60 - i)));
+    const r = rails(base({ days, plateauWeighIns: flat, tdeeStable: true, hrvTrendPct: -20, readinessAvg: 30, tdee: 2500 }));
+    expect(r.refeed.pressure).toBeGreaterThanOrEqual(60);
+    expect(r.refeed.suggested).toBe(true);
+    // At maintenance: 2500 kcal, protein 2.0, carbs 7.0 and fat 0.7 g per kg of 75 kg.
+    expect(r.refeed.targets).toMatchObject({ kcal: 2500, proteinG: 150, carbsG: 525, fatG: 53 });
+  });
+
+  it("credits a refeed day against the deficit-day counter", () => {
+    const days = Array.from({ length: 30 }, (_, i) => day(back(30 - i)));
+    const withRefeed = days.map((d, i) => (i === 20 ? { ...d, is_refeed: true, actual_calories: 2600 } : d));
+    const plain = rails(base({ days })).counter.days!;
+    expect(rails(base({ days: withRefeed })).counter.days).toBeLessThan(plain);
+  });
+});

@@ -26,6 +26,8 @@ interface ModeResponse {
     rate: { status: string; rate7DayPct: number | null; softCap: number | null; hardCap: number | null; cutStartKnown: boolean };
     protein: { status: string; floorG: number | null; daysBelowFloor: number | null; daysCounted: number };
     counter: { status: string; days: number | null; thresholds: { softWarnDays: number; strongRecommendDays: number; hardStopDays: number } | null; daysCounted: number };
+    plateau?: { status: string; type: string | null; daysStalled: number; slopeKgPerWk: number | null };
+    refeed?: { pressure: number | null; suggested: boolean; targets: { kcal: number; proteinG: number; carbsG: number; fatG: number } | null };
   };
 }
 
@@ -63,6 +65,36 @@ function railLines(r: NonNullable<ModeResponse["rails"]>): { label: string; text
       : `${c.days} of a logged cut; a break is advised from ${c.thresholds.softWarnDays} and needed by ${c.thresholds.hardStopDays}`,
     tone: c.status === "warn" || c.status === "strong" || c.status === "hard_stop" ? "warn" : c.status === "green" ? "ok" : "muted",
   });
+  const pl = r.plateau;
+  if (pl) {
+    const why: Record<string, string> = {
+      water: "probably water held back",
+      intake_creep: "probably more eaten than logged",
+      adaptation: "the body adapting to the cut",
+    };
+    lines.push({
+      label: "Plateau",
+      text: pl.status === "unknown"
+        ? "needs 3 weeks of weigh-ins and logged days to judge"
+        : pl.status === "plateau"
+          ? `weight flat for ${pl.daysStalled} days, ${why[pl.type ?? ""] ?? "cause unknown"}`
+          : pl.status === "recomp"
+            ? "weight flat while strength rises, which is recomposition"
+            : `none, weight moving ${Math.abs(pl.slopeKgPerWk ?? 0).toFixed(2)} kg a week`,
+      tone: pl.status === "plateau" ? "warn" : pl.status === "unknown" ? "muted" : "ok",
+    });
+  }
+  const rf = r.refeed;
+  if (rf && rf.pressure !== null) {
+    const t = rf.targets;
+    lines.push({
+      label: "Refeed",
+      text: rf.suggested
+        ? `pressure ${rf.pressure} of 100, a refeed day is suggested${t ? ` (${t.kcal} kcal, ${t.proteinG} g protein, ${t.carbsG} g carbs, ${t.fatG} g fat)` : ""}`
+        : `pressure ${rf.pressure} of 100, no refeed needed`,
+      tone: rf.suggested ? "warn" : "ok",
+    });
+  }
   return lines;
 }
 

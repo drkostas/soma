@@ -13,7 +13,7 @@
  * reconciled after that. This is its TypeScript port, shared by the close-day route (closed by
  * the user) and the sync pipeline (closed automatically).
  */
-import { applyFloor, computeActualTarget, type FloorBreachType, type Mode } from "macro-engine-core";
+import { applyFloor, computeActualTarget, isRefeedDay, type FloorBreachType, type Mode } from "macro-engine-core";
 import type { QueryFn } from "@/lib/db";
 import { athleteTz } from "@/lib/athlete-tz";
 import { bodyCompositionOn } from "@/lib/body-composition";
@@ -254,6 +254,13 @@ export async function closeDay(sql: QueryFn, date: string, closedBy: "user" | "a
     mode: modeOn(modes.profileMode, modes.log, date),
   });
 
+  // A day eaten at maintenance, high in carbohydrate and low in fat is a refeed (macro-engine-core's
+  // isRefeedDay), which the deficit-day counter credits. Judged only with a burn and a weight.
+  const weightKg = weighIn?.weightKg ?? null;
+  const refeed = reconciled.tdee !== null && reconciled.tdee > 0 && weightKg !== null && eaten.calories > 0
+    ? isRefeedDay({ kcal: eaten.calories, tdee: reconciled.tdee, carbsG: eaten.carbs, fatG: eaten.fat, weightKg })
+    : false;
+
   const selected: string[] = Array.isArray(row.selected_workouts) ? row.selected_workouts : [];
   const existing = (typeof row.plan === "string" ? JSON.parse(row.plan) : row.plan) ?? {};
   const plan = {
@@ -285,6 +292,7 @@ export async function closeDay(sql: QueryFn, date: string, closedBy: "user" | "a
       target_carbs    = COALESCE(${reconciled.targetCarbs}, target_carbs),
       tdee_used       = COALESCE(${reconciled.tdee}, tdee_used),
       deficit_used    = COALESCE(${reconciled.deficit ?? null}, deficit_used),
+      is_refeed       = ${refeed},
       plan            = ${JSON.stringify(plan)},
       status          = 'closed',
       closed_by       = ${closedBy}
