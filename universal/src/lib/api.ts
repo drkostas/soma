@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { EnergyFloor, ModeResponse } from "./diet-mode";
 import { withDeviceTz } from "./device-tz";
 
 import { getStoredAuth } from "./auth-store";
@@ -131,6 +132,10 @@ export interface SomaBreakdown {
   runActual?: boolean; runPredicted?: number; runEnabled?: boolean; runActualDistKm?: number; runDistanceKm?: number;
   gymCalories?: number; gymBreakdown?: { title: string; calories: number; predicted?: number; actual?: boolean }[];
   drinkCalories?: number; deficit?: number;
+  /** The deficit the mode planned before the energy floor acted (#1334). */
+  deficitPlanned?: number;
+  /** The energy floor for the day's mode, or null without a fat-free mass. */
+  floor?: EnergyFloor | null;
   weightKg?: number;
   // Dynamically recomputed targets for the day (run/gym/drink/macro-floor adjusted).
   // Web reads these; the app must too, or it shows stale stored plan.target_* goals.
@@ -1522,4 +1527,31 @@ export function todayLocal(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** The diet mode, its number for each mode, and the safety rails (#1334; /api/nutrition/mode). */
+export async function getDietMode(): Promise<ModeResponse | null> {
+  try {
+    return await fetchJson<ModeResponse>("/api/nutrition/mode");
+  } catch {
+    return null;
+  }
+}
+
+/** Switch the diet mode, or set one mode's number. The answer is the new state, or the refusal in words. */
+export async function changeDietMode(
+  change: { mode: string } | { mode: string; value: number },
+): Promise<{ ok: true; data: ModeResponse } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/api/nutrition/mode`, {
+      method: "value" in change ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
+      body: JSON.stringify(change),
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) return { ok: false, error: body.error ?? `The server answered ${res.status}` };
+    return { ok: true, data: body as unknown as ModeResponse };
+  } catch {
+    return { ok: false, error: "Could not reach soma" };
+  }
 }
