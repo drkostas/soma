@@ -11,7 +11,7 @@ import type { Numeric } from "@/lib/json";
 import { TrainingControls } from "@/components/training-controls";
 import { PlanLifecycleCard } from "@/components/plan-lifecycle-card";
 import { getPlanLifecycle } from "@/lib/live-plan";
-import { projectVdotSeries, DEFAULT_BANISTER, type DatedLoad } from "banister";
+import { projectVdotSeries, projectFitnessOnlySeries, DEFAULT_BANISTER, type DatedLoad } from "banister";
 import { vdotFromHmSeconds } from "banister";
 import { todayForRequest } from "@/lib/request-tz";
 import { daysUntil } from "@/lib/date-range";
@@ -245,8 +245,11 @@ async function getTrajectoryData(
   const banisterCurrentVdot = banister?.current_vdot ? Number(banister.current_vdot) : 0;
   const currentVo2 = banisterCurrentVdot;
 
-  const start = new Date(actuals[0].date + "T00:00:00");
-  const end = new Date(raceDate + "T00:00:00");
+  // UTC midnights, because each day's key below is read back with toISOString. Local midnights
+  // put every key one day early on a server east of UTC, so the curve began a day before the
+  // first reading and had no point on the race date (#1286).
+  const start = new Date(actuals[0].date + "T00:00:00Z");
+  const end = new Date(raceDate + "T00:00:00Z");
 
   const actualRows = actuals as ActualRow[];
   const pmc = pmcRows as PmcRow[];
@@ -328,11 +331,15 @@ async function getTrajectoryData(
   // Full Banister model: p0 + k1*fitness - k2*fatigue
   // Produces smooth curve (no zigzag) because loads take effect gradually
   const projectedVdots = projectVdotSeries(allLoads, banisterParams);
+  // The same loads with the fatigue term left out: the VDOT with fresh legs (#1286).
+  const fitnessOnlyVdots = projectFitnessOnlySeries(allLoads, banisterParams);
 
   const banisterVdotMap = new Map<string, number>();
+  const fitnessOnlyMap = new Map<string, number>();
   allLoads.forEach((l, i) => {
     if (l.date >= actuals[0].date) {
       banisterVdotMap.set(l.date, projectedVdots[i]);
+      fitnessOnlyMap.set(l.date, fitnessOnlyVdots[i]);
     }
   });
 
@@ -357,6 +364,7 @@ async function getTrajectoryData(
   type TrajectoryPoint = {
     date: string;
     optimal: number;
+    fitnessOnly: number | null;
     actual: number | null;
     projectedVdot: number | null;
     ctl: number | null;
@@ -394,13 +402,14 @@ async function getTrajectoryData(
     trajectory.push({
       date: dateStr,
       optimal,
+      fitnessOnly: fitnessOnlyMap.get(dateStr) ?? null,
       actual: actualMap.get(dateStr) ?? null,
       projectedVdot: null, // filled in below
       ctl: ctlNorm,
       readiness: readinessNorm,
       weightEffect: weightNorm,
     });
-    current.setDate(current.getDate() + 1);
+    current.setUTCDate(current.getUTCDate() + 1);
   }
 
   // ── Future projection: Banister-based ──
@@ -447,7 +456,7 @@ export default async function TrainingPage() {
   };
 
   // Trajectory data (depends on raceInfo, banister params, and plan days)
-  let trajectoryData: { date: string; optimal: number; actual: number | null; projectedVdot: number | null; ctl: number | null; readiness: number | null; weightEffect: number | null }[] = [];
+  let trajectoryData: { date: string; optimal: number; fitnessOnly: number | null; actual: number | null; projectedVdot: number | null; ctl: number | null; readiness: number | null; weightEffect: number | null }[] = [];
   let trajectoryNorms: { ctlMin: number; ctlRange: number; readinessMin: number; readinessRange: number; weightMin: number; weightRange: number } | null = null;
   if (raceInfo) {
     const result = await getTrajectoryData(raceInfo.race_date, banisterParams, planDays);
