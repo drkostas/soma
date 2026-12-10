@@ -16,6 +16,7 @@ import {
   Loader2,
   Wrench,
 } from "lucide-react";
+import { monthDayUnlessThisYear } from "@/lib/short-date";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -67,13 +68,7 @@ function outlierKey(o: Outlier): string {
 
 function formatDate(dateStr: string): string {
   const d = new Date(dateStr);
-  const now = new Date();
-  const sameYear = d.getFullYear() === now.getFullYear();
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "2-digit" }),
-  });
+  return monthDayUnlessThisYear(d);
 }
 
 function flagLabel(flag: string): string {

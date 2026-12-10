@@ -1,3 +1,4 @@
+import { monthDay, monthYear } from "./short-date";
 /**
  * Shared chart utilities for Soma.
  * Extracted to eliminate ~20× duplication of tick dedup logic across chart components.
@@ -24,10 +25,7 @@ export function buildChartTicks(chartData: { date: string }[]): string[] | undef
   const seen = new Set<string>();
   return chartData
     .filter((d) => {
-      const key = new Date(d.date).toLocaleDateString("en-US", {
-        month: "short",
-        year: "2-digit",
-      });
+      const key = monthYear(d.date);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -37,11 +35,8 @@ export function buildChartTicks(chartData: { date: string }[]): string[] | undef
 
 /**
  * Formats a chart tick date label.
- * Long-range: "Mar '25". Short-range: "Mar 5".
+ * Long-range: "Mar '25". Short-range: "Mar 5". The same text on the server and in the browser (#1312).
  */
 export function formatChartTick(dateStr: string, longRange: boolean): string {
-  const date = new Date(dateStr);
-  return longRange
-    ? date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
-    : date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return longRange ? monthYear(dateStr) : monthDay(dateStr);
 }

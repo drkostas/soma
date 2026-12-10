@@ -14,6 +14,7 @@ import {
   Activity,
   Footprints,
 } from "lucide-react";
+import { metres, monthDayYear } from "@/lib/short-date";
 
 const ACTIVITY_ICONS: Record<string, React.ReactNode> = {
   kiteboarding_v2: <Wind className="h-4 w-4 text-cyan-400" />,
@@ -85,11 +86,7 @@ export function ClickableActivityTable({ activities }: { activities: Activity[] 
                 onClick={() => setSelectedId(a.activity_id)}
               >
                 <td className="py-2 text-muted-foreground whitespace-nowrap">
-                  {new Date(a.date).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "2-digit",
-                  })}
+                  {monthDayYear(a.date)}
                 </td>
                 <td className="py-2">
                   <span className="flex items-center gap-1.5">
@@ -113,7 +110,7 @@ export function ClickableActivityTable({ activities }: { activities: Activity[] 
                   {a.calories ? Math.round(a.calories) : "—"}
                 </td>
                 <td className="py-2 text-right text-muted-foreground">
-                  {a.elev_gain > 0 ? `${a.elev_gain.toLocaleString()}m` : "—"}
+                  {a.elev_gain > 0 ? metres(a.elev_gain) : "—"}
                 </td>
               </tr>
             ))}
