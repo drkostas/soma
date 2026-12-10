@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { loadDailyLoadsFromDb } from "./banister";
+import { loadDailyLoadsFromDb, loadRaceResultsFromDb } from "./banister";
 import type { QueryFn } from "./db";
 import { detectAnchorRuns, banisterPredict, DEFAULT_PARAMS } from "./banister";
 import golden from "./banister.golden.json";
@@ -59,5 +59,26 @@ describe("loadDailyLoadsFromDb — the stream the fit reads (soma#993)", () => {
 
   it("returns an empty stream rather than throwing when training_load is empty", async () => {
     expect(await loadDailyLoadsFromDb(fake([]))).toEqual([[], ""]);
+  });
+});
+
+describe("loadRaceResultsFromDb — race results as anchors (#1285)", () => {
+  const fake = (rows: Record<string, unknown>[]) =>
+    (async () => rows) as unknown as QueryFn;
+  const failing = (code: string) =>
+    (async () => { throw Object.assign(new Error("db"), { code }); }) as unknown as QueryFn;
+
+  it("reads each race as a date, a distance and a time", async () => {
+    expect(await loadRaceResultsFromDb(fake([
+      { race_date: "2026-04-12", distance_m: "21097.5", time_seconds: "6207" },
+    ]))).toEqual([{ date: "2026-04-12", distance_m: 21097.5, duration_s: 6207 }]);
+  });
+
+  it("gives no races on a database without the race_result table", async () => {
+    expect(await loadRaceResultsFromDb(failing("42P01"))).toEqual([]);
+  });
+
+  it("still fails on any other database error", async () => {
+    await expect(loadRaceResultsFromDb(failing("57P01"))).rejects.toThrow("db");
   });
 });
