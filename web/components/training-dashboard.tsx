@@ -10,6 +10,7 @@ import { ReferencePanel, type ReferenceMetric } from "@/components/reference-pan
 import { TrainingPlanView, type ActivityMatch } from "@/components/training-plan-view";
 
 import { TrainingPacesCard } from "@/components/training-paces-card";
+import { RaceResultsCard } from "@/components/race-results-card";
 import { ComparisonCharts } from "@/components/comparison-charts";
 import { FloatingSlider } from "@/components/floating-slider";
 import {
@@ -58,7 +59,7 @@ interface TrainingDashboardProps {
   today: string;
   // A plan can exist without a goal time or a name; only the race date is required to be here.
   raceInfo: { race_date: string; goal_time_seconds: number | null; plan_name: string | null } | null;
-  trajectoryData: { date: string; optimal: number; actual: number | null; projectedVdot?: number | null; ctl: number | null; readiness: number | null; weightEffect: number | null }[];
+  trajectoryData: { date: string; optimal: number; fitnessOnly?: number | null; actual: number | null; projectedVdot?: number | null; ctl: number | null; readiness: number | null; weightEffect: number | null }[];
   trajectoryNorms: TrajectoryNorms | null;
   currentVdot: number;
   goalVdot: number;
@@ -343,6 +344,7 @@ export function TrainingDashboard({
       .map(d => ({
         date: d.dayDate,
         projectedVdot: d.projectedVdot,
+        fitnessOnlyVdot: d.fitnessOnlyVdot,
         ctl: d.ctl,
         tsb: d.tsb,
         projectedZ: d.projectedZ,
@@ -417,10 +419,16 @@ export function TrainingDashboard({
       const optimal = isFuture && sim.projectedVdot > 0
         ? sim.projectedVdot
         : point.optimal;
+      // The fresh-legs line comes from the same simulation on future dates, so it moves with
+      // the slider together with the line above it (#1286).
+      const fitnessOnly = isFuture && sim.fitnessOnlyVdot > 0
+        ? sim.fitnessOnlyVdot
+        : point.fitnessOnly;
 
       return {
         ...point,
         optimal,
+        fitnessOnly,
         ctl: ctlNorm,
         readiness: readinessNorm,
         weightEffect: weightNorm,
@@ -724,6 +732,9 @@ export function TrainingDashboard({
       ) : (
         <TrainingPacesCard vdot={dynamicVdot} />
       )}
+
+      {/* Race results entered by hand: anchors of the Banister fit (#1285) */}
+      <RaceResultsCard currentVdot={dynamicVdot} />
 
       {/* Comparison Charts — our metrics vs Garmin */}
       {forwardSimSeeds?.comparison && (

@@ -2,10 +2,9 @@
 "use client";
 import { motion, AnimatePresence } from "motion/react";
 import { Play, Plus, ChevronRight, ChevronLeft } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { SongData } from "./song-card";
-// Spaces each artist's songs evenly through the list (grouped by artist id, then by name).
-import { interleavedShuffle } from "run-dj/dj-shuffle";
+import { alternativesOrder, availableAlternatives, newSeed } from "@/lib/alternatives-order";
 
 interface Props {
   segmentConfig: {
@@ -22,7 +21,8 @@ interface Props {
 const PAGE_SIZE = 12;
 
 export default function SongAlternativesStrip({ segmentConfig, placedIds, excludedIds, onPreview, onPlace }: Props) {
-  const [allSongs, setAllSongs] = useState<SongData[]>([]);
+  const [pool, setPool] = useState<SongData[]>([]);
+  const [seed, setSeed] = useState(0);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [previewUrls, setPreviewUrls] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
@@ -31,7 +31,9 @@ export default function SongAlternativesStrip({ segmentConfig, placedIds, exclud
   const [showRightFade, setShowRightFade] = useState(false);
   const [showLeftFade, setShowLeftFade] = useState(false);
 
-  // Fetch and shuffle full pool on config/filter changes
+  // Fetch the pool when the segment's settings change, and give it a fresh order. Placing or
+  // skipping a song does not fetch again: the song only drops out of the order below, so the songs
+  // on screen stay where they are (#1287).
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
@@ -49,12 +51,8 @@ export default function SongAlternativesStrip({ segmentConfig, placedIds, exclud
       });
       try {
         const data = await fetch(`/api/playlist/tracks?${params}`).then(r => r.json());
-        const filtered = (data ?? []).filter(
-          (s: SongData) => !placedIds.has(s.track_id) && !excludedIds.has(s.track_id)
-        );
-        // Shuffle on every fetch so alternatives feel fresh
-        const shuffled = interleavedShuffle(filtered) as SongData[];
-        setAllSongs(shuffled);
+        setPool(Array.isArray(data) ? data : []);
+        setSeed(newSeed());
         setVisibleCount(PAGE_SIZE);
         setPreviewUrls({});
       } catch {
@@ -66,11 +64,15 @@ export default function SongAlternativesStrip({ segmentConfig, placedIds, exclud
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(segmentConfig), [...placedIds].sort().join(","), [...excludedIds].sort().join(",")]);
+  }, [JSON.stringify(segmentConfig)]);
+
+  // Artist-spread order derived from the pool and the seed, without the placed and skipped songs.
+  const order = useMemo(() => alternativesOrder(pool, seed), [pool, seed]);
+  const available = useMemo(() => availableAlternatives(order, placedIds, excludedIds), [order, placedIds, excludedIds]);
 
   // Prefetch preview URLs for currently visible songs
   useEffect(() => {
-    const visible = allSongs.slice(0, visibleCount);
+    const visible = available.slice(0, visibleCount);
     const unfetched = visible.filter(s => !(s.track_id in previewUrls));
     if (!unfetched.length) return;
     const ids = unfetched.map(s => s.track_id).join(",");
@@ -78,7 +80,7 @@ export default function SongAlternativesStrip({ segmentConfig, placedIds, exclud
       .then(r => r.json())
       .then((map: Record<string, string | null>) => setPreviewUrls(prev => ({ ...prev, ...map })))
       .catch(() => {});
-  }, [allSongs, visibleCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [available, visibleCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Scroll handler: show fade indicator + load more on reaching end
   useEffect(() => {
@@ -88,17 +90,17 @@ export default function SongAlternativesStrip({ segmentConfig, placedIds, exclud
       const atEnd = el.scrollLeft >= el.scrollWidth - el.clientWidth - 10;
       setShowRightFade(!atEnd && el.scrollWidth > el.clientWidth);
       setShowLeftFade(el.scrollLeft > 10);
-      if (atEnd && visibleCount < allSongs.length) {
-        setVisibleCount(v => Math.min(v + PAGE_SIZE, allSongs.length));
+      if (atEnd && visibleCount < available.length) {
+        setVisibleCount(v => Math.min(v + PAGE_SIZE, available.length));
       }
     };
     check();
     el.addEventListener("scroll", check);
     return () => el.removeEventListener("scroll", check);
-  }, [allSongs, visibleCount]);
+  }, [available, visibleCount]);
 
   // Merge fetched preview_url into displayed songs
-  const displaySongs = allSongs.slice(0, visibleCount).map(s => ({
+  const displaySongs = available.slice(0, visibleCount).map(s => ({
     ...s,
     preview_url: s.track_id in previewUrls ? previewUrls[s.track_id] : undefined,
   }));

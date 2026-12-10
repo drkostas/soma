@@ -11,7 +11,7 @@
  * not bit-identical to the Python (scipy) fit — this is a model fit, not a
  * deterministic transform.
  */
-import { banisterPredict, fitBanister, DEFAULT_PARAMS, dailyLoadSeries, detectAnchorRuns, daysBetween, type BanisterParams, type DailyLoad, type Anchor, type RunInput, type AnchorRun } from "banister";
+import { banisterPredict, fitBanister, DEFAULT_PARAMS, dailyLoadSeries, detectAnchorRuns, mergeRaceAnchors, daysBetween, type BanisterParams, type DailyLoad, type Anchor, type RunInput, type AnchorRun, type RaceResultInput } from "banister";
 import type { QueryFn } from "./db";
 import { dateInAthleteTz } from "./athlete-tz";
 
@@ -47,6 +47,25 @@ export async function loadAnchorsFromDb(sql: QueryFn, estimatedHrmax = 190): Pro
 }
 
 /**
+ * Race results entered by hand (#1285), for the fit to use as anchors beside the detected runs.
+ *
+ * ⚠️ A DATABASE WITHOUT THE race_result TABLE GIVES NO RACES, NOT AN ERROR. The table comes from a
+ * migration, and the hourly sync must keep fitting on a database where it has not been applied yet
+ * (a fresh self-hosted copy, or the gap between a deploy and the migration). Only that one error
+ * (undefined_table, 42P01) is read as no races; any other failure still stops the step.
+ */
+export async function loadRaceResultsFromDb(sql: QueryFn): Promise<RaceResultInput[]> {
+  try {
+    const rows = await sql`
+      SELECT race_date::text AS race_date, distance_m, time_seconds FROM race_result ORDER BY race_date`;
+    return rows.map((r) => ({ date: String(r.race_date), distance_m: Number(r.distance_m), duration_s: Number(r.time_seconds) }));
+  } catch (err) {
+    if ((err as { code?: string })?.code === "42P01") return [];
+    throw err;
+  }
+}
+
+/**
  * Load daily training loads from training_load with the SAME cross-modal scaling
  * as the PMC, gap-filled with 0. Returns [dailyLoads, minDate]. Port of
  * _load_daily_loads_from_db.
@@ -68,13 +87,15 @@ export async function loadDailyLoadsFromDb(sql: QueryFn): Promise<[DailyLoad[], 
 export interface BanisterFitResult extends BanisterParams { n_anchors: number; current_vdot: number; }
 
 /**
- * End-to-end Banister fit from DB: load anchors + daily loads, filter anchors to
+ * End-to-end Banister fit from DB: load anchors (hard runs, and race results
+ * entered by hand) + daily loads, filter anchors to
  * the last 2 years, convert to day indices, fit, predict today's VDOT, and store
  * a banister_params row. Port of fit_from_db. Returns the fitted params +
  * n_anchors + current_vdot. DB.
  */
 export async function fitFromDb(sql: QueryFn, estimatedHrmax = 190): Promise<BanisterFitResult> {
-  let anchors = await loadAnchorsFromDb(sql, estimatedHrmax);
+  // A race result takes the place of the runs detected on its day (banister's mergeRaceAnchors).
+  let anchors = mergeRaceAnchors(await loadAnchorsFromDb(sql, estimatedHrmax), await loadRaceResultsFromDb(sql));
   const [dailyLoads, minDate] = await loadDailyLoadsFromDb(sql);
 
   const cutoff = new Date(Date.parse(athleteToday() + "T00:00:00Z") - 730 * 86_400_000).toISOString().slice(0, 10);
