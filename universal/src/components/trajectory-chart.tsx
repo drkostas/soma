@@ -4,6 +4,7 @@ import { Text, Card, SegmentedControl } from "soma-style";
 import { LineChart, ChartLegend, ExpandableChart, chartDateLabel, type LineChartProps } from "./line-chart";
 import { todayKey, getHMPrediction, timeStr } from "banister";
 import { trajectoryAnnotations } from "../lib/trajectory-annotations";
+import { trajectorySeries } from "../lib/trajectory-series";
 import type { ForwardSim, TrajectoryData } from "../lib/api";
 
 function raceDateLabel(iso: string): string {
@@ -32,6 +33,9 @@ function shortLabel(iso: string): string {
  *  the raceDate + goalVdot the payload carries). The web's rich hover tooltip
  *  and 7-line visibility dropdown are replaced by the dimension + compare
  *  toggles; the taper/goal-tier shading remains web-only. */
+/** The web chart's fresh-legs colour, oklch(52% 0.12 305), in sRGB for react-native-svg. */
+const FRESH_LEGS_COLOR = "#7955a0";
+
 export function TrajectoryChart({ comparison, trajectory }: { comparison: ForwardSim["comparison"]; trajectory?: TrajectoryData | null }) {
   const [dim, setDim] = useState<Dim>("Fitness");
   const [compare, setCompare] = useState(true);
@@ -42,8 +46,7 @@ export function TrajectoryChart({ comparison, trajectory }: { comparison: Forwar
   const useTraj = dim === "Fitness" && (trajectory?.trajectory?.length ?? 0) >= 2;
   const traj = useMemo(() => {
     const t = trajectory?.trajectory ?? [];
-    const optimal = t.map((p) => (isFinite(p.optimal) && p.optimal > 0 ? p.optimal : null));
-    const actual = t.map((p) => (p.actual != null && isFinite(p.actual) && p.actual > 0 ? p.actual : null));
+    const { optimal, actual, fitnessOnly, hasFitnessOnly } = trajectorySeries(t);
     let hereIdx = -1;
     for (let i = actual.length - 1; i >= 0; i--) if (actual[i] != null) { hereIdx = i; break; }
     // Race-day projection: the optimal VDOT at the race date → HM finish (the
@@ -56,7 +59,7 @@ export function TrajectoryChart({ comparison, trajectory }: { comparison: Forwar
     const ann = trajectoryAnnotations(t, { goalVdot: trajectory?.goalVdot ?? null, raceDate: trajectory?.raceDate ?? null, today: todayKey(), hmTime: (v) => timeStr(getHMPrediction(v)) });
     return {
       labels: t.map((p) => chartDateLabel(p.date)),
-      optimal, actual,
+      optimal, actual, fitnessOnly, hasFitnessOnly,
       hereDot: actual.map((v, i) => (i === hereIdx ? v : null)),
       cur: hereIdx >= 0 ? actual[hereIdx] : null,
       projHM, goalHM,
@@ -117,6 +120,8 @@ export function TrajectoryChart({ comparison, trajectory }: { comparison: Forwar
               xBands: traj.xBands,
               series: [
                 { values: traj.optimal, color: "#77c8d1", width: 1.6, dashed: true, label: "Optimal" },
+                // The VDOT with fresh legs, in the web chart's colour (#1320).
+                ...(traj.hasFitnessOnly ? [{ values: traj.fitnessOnly, color: FRESH_LEGS_COLOR, width: 1.6, dashed: true, label: "Fresh legs" }] : []),
                 { values: traj.actual, color: "#6ad4a0", width: 2.4, label: "Actual" },
                 { values: traj.hereDot, color: "#ffffff", mode: "dots" as const, width: 3 },
               ],
@@ -130,6 +135,7 @@ export function TrajectoryChart({ comparison, trajectory }: { comparison: Forwar
           <ChartLegend items={[
             { color: "#6ad4a0", label: "Actual VDOT" },
             { color: "#77c8d1", label: "Optimal (to race)", dashed: true },
+            ...(traj.hasFitnessOnly ? [{ color: FRESH_LEGS_COLOR, label: "Fresh-legs VDOT", dashed: true }] : []),
             ...(trajectory?.goalVdot != null ? [{ color: "#6ad4a0", label: "A goal zone" }, { color: "#e0c458", label: "B goal zone" }] : []),
             ...(traj.hasToday ? [{ color: "#e0c458", label: "Today" }] : []),
             ...(traj.hasRace ? [{ color: "#c084fc", label: "Race", dashed: true }] : []),

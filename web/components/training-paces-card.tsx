@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Timer } from "lucide-react";
-import { paceForZone, timeFromVdot, hmGoalPaces, HM_M, paceStr } from "banister";
+import { paceForZone, timeFromVdot, hmGoalPaces, HM_M, paceStr, racePredictions, timeStr } from "banister";
 
 // Daniels/Gilbert VDOT equations from banister (vdot), the training engine's single source.
 
@@ -12,8 +12,6 @@ function zonePace(vdot: number, zone: string): [number, number] {
   const p = paceForZone(vdot, zone);
   return Array.isArray(p) ? [Math.round(p[0]), Math.round(p[1])] : [Math.round(p), Math.round(p)];
 }
-
-/** Format seconds to M:SS pace string. */
 
 /** Format total seconds to H:MM or M:SS time string. */
 function fmtTime(totalSeconds: number): string {
@@ -78,6 +76,8 @@ const zoneColors: Record<string, string> = {
 export function TrainingPacesCard({ vdot = 47 }: { vdot?: number }) {
   const zonePaces = useMemo(() => computeZonePaces(vdot), [vdot]);
   const goalPaces = useMemo(() => computeGoalPaces(vdot), [vdot]);
+  // The time this VDOT predicts at 5K, 10K, the half marathon and the marathon (#1285).
+  const predictions = useMemo(() => racePredictions(vdot), [vdot]);
 
   return (
     <Card>
@@ -114,6 +114,17 @@ export function TrainingPacesCard({ vdot = 47 }: { vdot?: number }) {
                   {g.tier} ({g.time})
                 </div>
                 <div className="text-xs font-mono font-medium">{g.pace}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="border-t border-border/50 pt-2" data-testid="race-predictions">
+          <div className="text-[10px] text-muted-foreground mb-1">Race Predictions</div>
+          <div className="space-y-1">
+            {predictions.map((r) => (
+              <div key={r.key} className="flex items-center justify-between gap-4 text-xs">
+                <span className="text-muted-foreground">{r.label}</span>
+                <span className="font-mono tabular-nums">{timeStr(r.seconds)}</span>
               </div>
             ))}
           </div>

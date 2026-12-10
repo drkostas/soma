@@ -11,7 +11,7 @@ import type { Numeric } from "@/lib/json";
 import { TrainingControls } from "@/components/training-controls";
 import { PlanLifecycleCard } from "@/components/plan-lifecycle-card";
 import { getPlanLifecycle } from "@/lib/live-plan";
-import { projectVdotSeries, DEFAULT_BANISTER, type DatedLoad } from "banister";
+import { projectVdotSeries, projectFitnessOnlySeries, buildDatedLoads, addDays, DEFAULT_BANISTER } from "banister";
 import { vdotFromHmSeconds } from "banister";
 import { todayForRequest } from "@/lib/request-tz";
 import { daysUntil } from "@/lib/date-range";
@@ -245,8 +245,9 @@ async function getTrajectoryData(
   const banisterCurrentVdot = banister?.current_vdot ? Number(banister.current_vdot) : 0;
   const currentVo2 = banisterCurrentVdot;
 
-  const start = new Date(actuals[0].date + "T00:00:00");
-  const end = new Date(raceDate + "T00:00:00");
+  // Dates are stepped as YYYY-MM-DD strings, so the series and the chart are the same on a server in
+  // any time zone (#1286, #1321).
+  const firstDate = String(actuals[0].date);
 
   const actualRows = actuals as ActualRow[];
   const pmc = pmcRows as PmcRow[];
@@ -272,67 +273,29 @@ async function getTrajectoryData(
     tau2: Number(banister.tau2) || DEFAULT_BANISTER.tau2,
   } : { ...DEFAULT_BANISTER, p0: currentVo2 };
 
-  const INTENSITY: Record<string, number> = {
-    easy: 0.6, recovery: 0.5, tempo: 1.0, threshold: 1.0,
-    intervals: 1.2, long: 0.8, race: 1.3, rest: 0,
-  };
-
-  // Build historical loads from pmc_daily (real data, EPOC-based units)
-  const historicalLoadMap = new Map<string, number>();
-  for (const r of pmc) {
-    const load = Number(r.daily_load) || 0;
-    if (load > 0) historicalLoadMap.set(r.date, load);
-  }
-
-  // Compute scale factor: plan loads use distance×intensity (0-15 range)
-  // but actual loads are EPOC-based (100-500+ range). Scale plan loads to match.
-  const recentActualLoads = [...historicalLoadMap.values()].slice(-30).filter(v => v > 0);
-  const avgActualLoad = recentActualLoads.length > 0
-    ? recentActualLoads.reduce((s, v) => s + v, 0) / recentActualLoads.length
-    : 0;
-
-  // Compute raw plan load estimates and their average
-  const rawPlanLoads: { date: string; load: number }[] = [];
-  for (const d of planDays) {
-    const raw = (d.target_distance_km || 0) * (INTENSITY[d.run_type ?? ""] || 0.6);
-    if (raw > 0) rawPlanLoads.push({ date: d.day_date, load: raw });
-  }
-  const avgRawPlanLoad = rawPlanLoads.length > 0
-    ? rawPlanLoads.reduce((s, v) => s + v.load, 0) / rawPlanLoads.length
-    : 1;
-
-  // Scale factor: match plan load units to actual EPOC units
-  const loadScaleFactor = avgActualLoad > 0 ? avgActualLoad / avgRawPlanLoad : 1;
-
-  // Add future plan loads scaled to EPOC units (for dates not yet in pmc_daily)
-  const planLoadMap = new Map<string, number>();
-  for (const d of planDays) {
-    const raw = (d.target_distance_km || 0) * (INTENSITY[d.run_type ?? ""] || 0.6);
-    if (raw > 0) planLoadMap.set(d.day_date, raw * loadScaleFactor);
-  }
-
-  // Build one DatedLoad entry per day from (trajectory_start - lookback) to race date.
-  // Lookback = 5 × max(tau1, tau2) to capture full model memory.
-  const lookbackDays = Math.ceil(5 * Math.max(banisterParams.tau1, banisterParams.tau2));
-  const trajectoryStartMs = start.getTime();
-  const seriesStartMs = trajectoryStartMs - lookbackDays * 86400000;
-  const endMs = end.getTime();
-
-  const allLoads: DatedLoad[] = [];
-  for (let ms = seriesStartMs; ms <= endMs; ms += 86400000) {
-    const dateStr = new Date(ms).toISOString().split("T")[0];
-    const load = historicalLoadMap.get(dateStr) ?? planLoadMap.get(dateStr) ?? 0;
-    allLoads.push({ date: dateStr, load });
-  }
+  // One load per day from the lookback before the first reading to the race: the real load from
+  // pmc_daily, else the plan's distance times intensity scaled to the real loads, else 0. banister
+  // builds it, so this page, the trajectory route and the forward simulation scale a plan alike.
+  const allLoads = buildDatedLoads({
+    actual: pmc.map((r) => ({ date: r.date, load: Number(r.daily_load) || 0 })),
+    plan: planDays.map((d) => ({ date: d.day_date, runType: d.run_type, distanceKm: d.target_distance_km })),
+    from: firstDate,
+    to: raceDate,
+    params: banisterParams,
+  });
 
   // Full Banister model: p0 + k1*fitness - k2*fatigue
   // Produces smooth curve (no zigzag) because loads take effect gradually
   const projectedVdots = projectVdotSeries(allLoads, banisterParams);
+  // The same loads with the fatigue term left out: the VDOT with fresh legs (#1286).
+  const fitnessOnlyVdots = projectFitnessOnlySeries(allLoads, banisterParams);
 
   const banisterVdotMap = new Map<string, number>();
+  const fitnessOnlyMap = new Map<string, number>();
   allLoads.forEach((l, i) => {
-    if (l.date >= actuals[0].date) {
+    if (l.date >= firstDate) {
       banisterVdotMap.set(l.date, projectedVdots[i]);
+      fitnessOnlyMap.set(l.date, fitnessOnlyVdots[i]);
     }
   });
 
@@ -357,6 +320,7 @@ async function getTrajectoryData(
   type TrajectoryPoint = {
     date: string;
     optimal: number;
+    fitnessOnly: number | null;
     actual: number | null;
     projectedVdot: number | null;
     ctl: number | null;
@@ -365,15 +329,13 @@ async function getTrajectoryData(
   };
 
   const trajectory: TrajectoryPoint[] = [];
-  const current = new Date(start);
 
   // Forward-fill: carry last known normalized values into future dates
   let lastCtlNorm: number | null = null;
   let lastReadinessNorm: number | null = null;
   let lastWeightNorm: number | null = null;
 
-  while (current <= end) {
-    const dateStr = current.toISOString().split("T")[0];
+  for (let dateStr = firstDate; dateStr <= raceDate; dateStr = addDays(dateStr, 1)) {
 
     // Include all days (including rest) for a continuous trajectory line
     const optimal = banisterVdotMap.get(dateStr) ?? currentVo2;
@@ -394,13 +356,13 @@ async function getTrajectoryData(
     trajectory.push({
       date: dateStr,
       optimal,
+      fitnessOnly: fitnessOnlyMap.get(dateStr) ?? null,
       actual: actualMap.get(dateStr) ?? null,
       projectedVdot: null, // filled in below
       ctl: ctlNorm,
       readiness: readinessNorm,
       weightEffect: weightNorm,
     });
-    current.setDate(current.getDate() + 1);
   }
 
   // ── Future projection: Banister-based ──
@@ -447,7 +409,7 @@ export default async function TrainingPage() {
   };
 
   // Trajectory data (depends on raceInfo, banister params, and plan days)
-  let trajectoryData: { date: string; optimal: number; actual: number | null; projectedVdot: number | null; ctl: number | null; readiness: number | null; weightEffect: number | null }[] = [];
+  let trajectoryData: { date: string; optimal: number; fitnessOnly: number | null; actual: number | null; projectedVdot: number | null; ctl: number | null; readiness: number | null; weightEffect: number | null }[] = [];
   let trajectoryNorms: { ctlMin: number; ctlRange: number; readinessMin: number; readinessRange: number; weightMin: number; weightRange: number } | null = null;
   if (raceInfo) {
     const result = await getTrajectoryData(raceInfo.race_date, banisterParams, planDays);

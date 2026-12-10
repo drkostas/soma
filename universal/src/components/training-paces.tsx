@@ -1,8 +1,8 @@
 import { View } from "react-native";
 import { Text, Card } from "soma-style";
-import { pacesForVdot, paceStr, timeStr, hmPace } from "banister";
+import { pacesForVdot, paceStr, timeStr, hmPace, racePredictions } from "banister";
 
-/** VDOT → training paces + A/B/C half-marathon goals, matching the web card. */
+/** VDOT → training paces, A/B/C half-marathon goals and race predictions, matching the web card. */
 export function TrainingPaces({ vdot }: { vdot: number | null | undefined }) {
   if (vdot == null || !isFinite(vdot)) return null;
   const p = pacesForVdot(vdot);
@@ -19,6 +19,8 @@ export function TrainingPaces({ vdot }: { vdot: number | null | undefined }) {
     { tag: "B", label: "Predicted HM", pace: b },
     { tag: "C", label: "Conservative (+3%)", pace: b * 1.03 },
   ];
+  // The time this VDOT predicts at 5K, 10K, the half marathon and the marathon (#1285).
+  const predictions = racePredictions(vdot);
 
   return (
     <Card className="gap-3">
@@ -53,6 +55,16 @@ export function TrainingPaces({ vdot }: { vdot: number | null | undefined }) {
               <Text variant="body" className="text-text-secondary">{g.label}</Text>
             </View>
             <Text variant="body" className="tabular-nums text-text">{paceStr(g.pace)}<Text variant="micro" className="text-text-muted"> /km</Text></Text>
+          </View>
+        ))}
+      </View>
+
+      <View className="gap-2 border-t border-border-subtle pt-2.5" testID="race-predictions">
+        <Text variant="micro" className="text-text-muted">Race predictions</Text>
+        {predictions.map((r) => (
+          <View key={r.key} className="flex-row items-center justify-between">
+            <Text variant="body" className="text-text-secondary">{r.label}</Text>
+            <Text variant="body" className="tabular-nums text-text">{timeStr(r.seconds)}</Text>
           </View>
         ))}
       </View>
