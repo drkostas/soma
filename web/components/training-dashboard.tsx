@@ -10,6 +10,7 @@ import { ReferencePanel, type ReferenceMetric } from "@/components/reference-pan
 import { TrainingPlanView, type ActivityMatch } from "@/components/training-plan-view";
 
 import { TrainingPacesCard } from "@/components/training-paces-card";
+import { RaceResultsCard } from "@/components/race-results-card";
 import { ComparisonCharts } from "@/components/comparison-charts";
 import { FloatingSlider } from "@/components/floating-slider";
 import {
@@ -731,6 +732,9 @@ export function TrainingDashboard({
       ) : (
         <TrainingPacesCard vdot={dynamicVdot} />
       )}
+
+      {/* Race results entered by hand: anchors of the Banister fit (#1285) */}
+      <RaceResultsCard currentVdot={dynamicVdot} />
 
       {/* Comparison Charts — our metrics vs Garmin */}
       {forwardSimSeeds?.comparison && (
