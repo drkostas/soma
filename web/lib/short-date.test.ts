@@ -1,0 +1,30 @@
+import { describe, it, expect } from "vitest";
+import { metres, monthDay, monthDayUnlessThisYear, monthDayYear, monthYear } from "./short-date";
+
+// Noon, so the date is the same calendar day in every time zone the tests run in.
+const sep17 = new Date(2026, 8, 17, 12);
+
+describe("short dates", () => {
+  it("prints the same text in every runtime, with a straight apostrophe before the year", () => {
+    expect(monthDayYear(sep17)).toBe("Sep 17, '26");
+    expect(monthYear(sep17)).toBe("Sep '26");
+    expect(monthDay(sep17)).toBe("Sep 17");
+  });
+
+  it("leaves the year out in the current year and keeps it in another", () => {
+    expect(monthDayUnlessThisYear(sep17, new Date(2026, 11, 10, 12))).toBe("Sep 17");
+    expect(monthDayUnlessThisYear(sep17, new Date(2027, 0, 2, 12))).toBe("Sep 17, '26");
+  });
+
+  it("never prints the runtime's curly apostrophe", () => {
+    for (const s of [monthDayYear(sep17), monthYear(sep17)]) expect(s).not.toContain("’");
+  });
+});
+
+describe("metres", () => {
+  it("rounds to whole metres with a fixed thousands separator", () => {
+    expect(metres(56.308)).toBe("56m");
+    expect(metres(1234.6)).toBe("1,235m");
+    expect(metres(0.4)).toBe("0m");
+  });
+});

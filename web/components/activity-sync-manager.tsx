@@ -19,6 +19,7 @@ import {
   Loader2,
   ExternalLink,
 } from "lucide-react";
+import { monthDayUnlessThisYear } from "@/lib/short-date";
 
 export interface ActivitySource {
   platform: "garmin" | "hevy";
@@ -107,13 +108,7 @@ function formatDistance(meters: number | null): string {
 
 function formatDate(dateStr: string): string {
   const d = new Date(dateStr.includes("T") ? dateStr : dateStr.replace(" ", "T") + "Z");
-  const now = new Date();
-  const sameYear = d.getFullYear() === now.getFullYear();
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "2-digit" }),
-  });
+  return monthDayUnlessThisYear(d);
 }
 
 function SyncStatusBadge({

@@ -5,6 +5,7 @@ import {
   Line,
   Tooltip,
   ResponsiveContainer } from "recharts";
+import { monthDayYear } from "@/lib/short-date";
 
 interface ProgressEntry {
   exercise: string;
@@ -86,7 +87,7 @@ export function ExerciseProgressChart({ data }: { data: ProgressEntry[] }) {
                     const d = payload[0].payload;
                     return (
                       <div className="bg-card text-card-foreground border border-border rounded-lg p-1.5 text-xs shadow-lg">
-                        <div>{new Date(d.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" })}</div>
+                        <div>{monthDayYear(d.date)}</div>
                         <div className="font-medium">{d.weight.toFixed(1)} kg</div>
                       </div>
                     );

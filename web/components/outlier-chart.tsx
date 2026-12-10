@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { ChartPoint, Outlier } from "@/lib/outlier-types";
 import type { ChartTooltipProps } from "@/lib/chart-types";
+import { monthYear } from "@/lib/short-date";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -51,10 +52,7 @@ function setKey(p: SetPoint): string {
 
 function formatDateLabel(dateStr: string): string {
   const d = new Date(dateStr);
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    year: "2-digit",
-  });
+  return monthYear(d);
 }
 
 /** Subsample indices down to ~maxTicks unique, evenly spaced ticks. */
