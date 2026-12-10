@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { computeDeficitFromGoal } from "macro-engine-core";
 import { keepPlausible } from "@/lib/weigh-ins";
 import { getDb } from "@/lib/db";
 import { closeDay } from "@/lib/close-day";
@@ -30,12 +29,12 @@ export async function POST(req: NextRequest) {
   }
   const actual = closed.eaten;
 
-  // --- Task 9: Recompute deficit from BF% goal when a weigh-in exists ---
+  // --- On a weigh-in day: the weight trend row and the profile's weight ---
   // ⛔ BOTH of these used to be computed in SQL, which is why the typo filter could not reach them.
   // The day's own weigh-in came straight off `WHERE date = ...`, and the seven-day average was an
   // `AVG()`. A weigh-in has to be judged against its neighbours, so read the surrounding fortnight
-  // once, filter it, and derive both from what survives. The deficit is recomputed from this, so a
-  // typo here would have moved his calorie target on the day he closed.
+  // once, filter it, and derive both from what survives, so a typo never reaches the trend or the
+  // profile's weight.
   const windowRows = (await sql`
     SELECT date::text AS date, weight_grams / 1000.0 AS weight_kg
     FROM weight_log
@@ -67,49 +66,13 @@ export async function POST(req: NextRequest) {
         avg_7d = EXCLUDED.avg_7d
     `;
 
-    // Recompute deficit from BF% goal
-    const profile = await sql`
-      SELECT estimated_bf_pct, target_bf_pct, target_date
-      FROM nutrition_profile WHERE id = 1
-    `;
-    // Without a body-fat reading there is no fat-free mass to hold, so nothing is derived from
-    // one: a stand-in percentage would be written back below as if it had been measured.
-    if (
-      profile.length > 0 &&
-      profile[0].estimated_bf_pct != null &&
-      profile[0].target_bf_pct != null &&
-      profile[0].target_date != null
-    ) {
-      const currentBf = Number(profile[0].estimated_bf_pct);
-      const targetDate =
-        profile[0].target_date instanceof Date
-          ? profile[0].target_date.toISOString().slice(0, 10)
-          : String(profile[0].target_date).slice(0, 10);
-
-      // Constant-FFM model: fat-free mass stays the same
-      const ffm = newWeightKg * (1 - currentBf / 100);
-      const goal = computeDeficitFromGoal({
-        weightKg: newWeightKg,
-        currentBfPct: currentBf,
-        targetBfPct: Number(profile[0].target_bf_pct),
-        targetDate,
-        today: date,
-      });
-      const currentDeficit = Number(profile[0].daily_deficit) || 800;
-      const cappedDeficit = Math.min(goal.daily_deficit, currentDeficit);
-
-      // Derive updated BF% from new weight (FFM unchanged)
-      const newBfPct = Math.round(((newWeightKg - ffm) / newWeightKg) * 1000) / 10;
-
-      await sql`
-        UPDATE nutrition_profile SET
-          weight_kg = ${newWeightKg},
-          estimated_bf_pct = ${newBfPct},
-          daily_deficit = ${Math.round(cappedDeficit)},
-          updated_at = NOW()
-        WHERE id = 1
-      `;
-    }
+    // The profile's weight follows the day's weigh-in. The deficit is NOT written back here any more
+    // (#1308). This step used to plan min(the goal's deficit, the setting) by writing it into
+    // daily_deficit, the same column the setting lives in, so the deficit could only ever go down
+    // until it was set again by hand (fc80ae5 had added the cap so a goal could never raise the
+    // user's choice). The plan route now takes the smaller of the two each day without storing it
+    // (lib/diet-mode dayDeficit), and the body fat stays the one the user set.
+    await sql`UPDATE nutrition_profile SET weight_kg = ${newWeightKg}, updated_at = NOW() WHERE id = 1`;
   }
 
   return NextResponse.json({ status: "closed", actual, reconciled: closed.reconciled });

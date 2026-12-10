@@ -57,35 +57,36 @@ describe("POST /api/nutrition/close-day", () => {
     expect(writes[0].values).toContain("user");
   });
 
-  describe("the deficit recomputed from the body-fat goal on a weigh-in day (#1276)", () => {
-    /** Answers each statement by its text, and records the profile update. */
+  describe("a weigh-in day (#1276, #1308)", () => {
+    /** Answers each statement by its text, and records the profile updates. */
     function database(profile: Record<string, unknown>) {
-      const updates: unknown[][] = [];
+      const updates: { text: string; values: unknown[] }[] = [];
       mockSql.mockImplementation(async (strings: TemplateStringsArray, ...values: unknown[]) => {
         const text = Array.isArray(strings) ? strings.join("?") : "";
         if (text.includes("FROM nutrition_day")) return [{ status: "active", run_enabled: true, plan: {} }];
         if (text.includes("SUM(")) return [{ calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }];
         if (text.includes("FROM weight_log")) return [{ date: "2026-03-10", weight_kg: 80 }];
         if (text.includes("FROM nutrition_profile")) return [profile];
-        if (text.includes("UPDATE nutrition_profile")) updates.push(values);
+        if (text.includes("UPDATE nutrition_profile")) updates.push({ text, values });
         return [];
       });
       return updates;
     }
 
-    it("plans the goal's deficit when it is under the cap", async () => {
-      // 80 kg at 25% to 15% by 9 Mar 2027 (364 days): 9.41 kg of fat, 199 kcal a day.
+    it("moves the profile's weight to the day's weigh-in", async () => {
       const updates = database({ estimated_bf_pct: 25, target_bf_pct: 15, target_date: "2027-03-09", daily_deficit: 800 });
       await POST(req({ date: "2026-03-10" }));
       expect(updates).toHaveLength(1);
-      const [weight, bf, deficit] = updates[0];
-      expect([weight, bf, deficit]).toEqual([80, 25, 199]);
+      expect(updates[0].values).toEqual([80]);
     });
 
-    it("never writes a body fat it did not measure", async () => {
-      const updates = database({ estimated_bf_pct: null, target_bf_pct: 15, target_date: "2027-03-09", daily_deficit: 800 });
+    it("never writes the deficit setting or the body fat back (#1308)", async () => {
+      const updates = database({ estimated_bf_pct: 25, target_bf_pct: 15, target_date: "2027-03-09", daily_deficit: 800 });
       await POST(req({ date: "2026-03-10" }));
-      expect(updates).toEqual([]);
+      for (const u of updates) {
+        expect(u.text).not.toContain("daily_deficit");
+        expect(u.text).not.toContain("estimated_bf_pct");
+      }
     });
   });
 });
