@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import {
   ComposedChart,
   Line,
@@ -77,6 +77,11 @@ interface TrajectoryChartProps {
 // ── VDOT → pace/time conversions (Daniels/Gilbert) ──────────
 
 
+
+/** Below this chart width (px) the right-hand axes are hidden and the goal labels move inside. */
+const NARROW_PX = 520;
+/** Today and Race labels closer than this (px) would be drawn over each other. */
+const MARK_LABEL_PX = 48;
 
 function formatHmTime(vdot: number): string {
   return timeStr(hmSecondsFromVdot(vdot));
@@ -455,6 +460,15 @@ export function TrajectoryChart({
   // being read as one the reader turned off (#1286). A choice saved before this list existed knew
   // the first seven lines.
   const KNOWN_KEY = "trajectory-known-lines";
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(0);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => setChartWidth(entry.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [visible, setVisible] = useState<Set<string>>(() => {
     const defaults = new Set<string>(TRAJECTORY_LINES.map((l) => l.key));
     if (typeof window === "undefined") return defaults;
@@ -601,15 +615,42 @@ export function TrajectoryChart({
   const goalB = goalVdot - 2;
   const goalC = goalVdot - 3.5;
 
+  // At a phone width the right-hand axes and the goal labels beside the plot left it about 130 px,
+  // so the date labels and the Today and Race labels were drawn over each other (#1328). Below
+  // NARROW_PX the right axes are hidden, the goal labels move inside the plot, and the zone labels
+  // (which the band colours already show) are left out.
+  const narrow = chartWidth > 0 && chartWidth < NARROW_PX;
+  // The x-axis holds workout days, not calendar days, so how far apart Today and Race are drawn is
+  // their distance in positions. Close together, Race is labelled at the bottom so the two can be read.
+  const todayIdx = chartData.findIndex((d) => d.date >= today);
+  const raceIdx = chartData.findIndex((d) => d.date >= raceDate);
+  const plotPx = Math.max(chartWidth - 60 - (narrow ? 8 : (hasSecondary || showHmPaceAxis) ? 50 : 20), 0);
+  const markGapPx = todayIdx >= 0 && raceIdx >= 0 && chartData.length > 1
+    ? (Math.abs(raceIdx - todayIdx) / (chartData.length - 1)) * plotPx
+    : Infinity;
+  // A marker in the right-hand fifth of a narrow chart has no margin to centre its label in, so the
+  // label sits to the left of it instead of being cut off at the edge.
+  const nearRight = (date: string | null) => {
+    if (!narrow || !date || chartData.length < 2) return false;
+    const i = chartData.findIndex((d) => d.date >= date);
+    return i < 0 || i / (chartData.length - 1) > 0.8;
+  };
+  // On a line, which has no width, recharts draws an "insideTopRight" label ending at the line, so
+  // to its left ("insideTopLeft" would start at the line and run off the edge).
+  const todayLabelPosition = nearRight(today) ? "insideTopRight" : "top";
+  const raceLabelPosition = markGapPx < MARK_LABEL_PX
+    ? (nearRight(raceDate) ? "insideBottomRight" : "insideBottom")
+    : (nearRight(raceDate) ? "insideTopRight" : "top");
+
   return (
-    <div>
+    <div ref={wrapRef}>
     <div className="flex justify-end mb-1" onClick={(e) => e.stopPropagation()}>
       <LineVisibilityDropdown visible={visible} onToggle={toggleLine} availableKeys={availableKeys} />
     </div>
     <ResponsiveContainer width="100%" height={280}>
       <ComposedChart
         data={chartData}
-        margin={{ top: 18, right: (hasSecondary || showHmPaceAxis) ? 50 : 20, left: 0, bottom: 5 }}
+        margin={{ top: 18, right: narrow ? 8 : (hasSecondary || showHmPaceAxis) ? 50 : 20, left: 0, bottom: 5 }}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
       >
@@ -635,7 +676,9 @@ export function TrajectoryChart({
             const dt = new Date(d + "T00:00:00");
             return dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
           }}
-          interval={Math.max(Math.floor(chartData.length / 6), 1)}
+          // As many date labels as fit without touching, always the first and the last.
+          interval="preserveStartEnd"
+          minTickGap={28}
         />
         <YAxis
           yAxisId="vdot"
@@ -656,6 +699,7 @@ export function TrajectoryChart({
           <YAxis
             yAxisId="norm"
             orientation="right"
+            hide={narrow}
             domain={[0, 1]}
             tick={{ fontSize: 9, fill: "var(--muted-foreground)" }}
             tickLine={false}
@@ -668,6 +712,7 @@ export function TrajectoryChart({
           <YAxis
             yAxisId="pace"
             orientation="right"
+            hide={narrow}
             tick={hasSecondary ? false : { fontSize: 9, fill: HM_PACE_COLOR }}
             tickLine={false}
             reversed
@@ -691,7 +736,7 @@ export function TrajectoryChart({
             x2={raceDate}
             fill="oklch(65% 0.08 250)"
             fillOpacity={0.1}
-            label={{
+            label={narrow ? undefined : {
               value: "Taper",
               position: "insideTop",
               fontSize: 9,
@@ -709,7 +754,7 @@ export function TrajectoryChart({
           strokeOpacity={0.7}
           label={{
             value: "Today",
-            position: "top",
+            position: todayLabelPosition,
             fontSize: 10,
             fill: "oklch(80% 0.2 85)",
             fontWeight: 600,
@@ -723,7 +768,7 @@ export function TrajectoryChart({
           strokeOpacity={0.6}
           label={{
             value: "Race",
-            position: "top",
+            position: raceLabelPosition,
             fontSize: 9,
             fill: "oklch(60% 0.2 300)",
           }}
@@ -735,7 +780,7 @@ export function TrajectoryChart({
           y2={goalB}
           fill="oklch(65% 0.08 142)"
           fillOpacity={0.06}
-          label={{
+          label={narrow ? undefined : {
             value: "A goal zone",
             position: "insideTopRight",
             fontSize: 8,
@@ -748,7 +793,7 @@ export function TrajectoryChart({
           y2={goalC}
           fill="oklch(65% 0.08 87)"
           fillOpacity={0.06}
-          label={{
+          label={narrow ? undefined : {
             value: "B goal zone",
             position: "insideTopRight",
             fontSize: 8,
@@ -764,7 +809,7 @@ export function TrajectoryChart({
           strokeOpacity={0.4}
           label={{
             value: `A (${formatHmTime(goalA)})`,
-            position: "right",
+            position: narrow ? "insideTopLeft" : "right",
             fontSize: 8,
             fill: "oklch(62% 0.17 142)",
           }}
@@ -777,7 +822,7 @@ export function TrajectoryChart({
           strokeOpacity={0.4}
           label={{
             value: `B (${formatHmTime(goalB)})`,
-            position: "right",
+            position: narrow ? "insideTopLeft" : "right",
             fontSize: 8,
             fill: "oklch(65% 0.15 250)",
           }}
@@ -790,14 +835,14 @@ export function TrajectoryChart({
           strokeOpacity={0.4}
           label={{
             value: `C (${formatHmTime(goalC)})`,
-            position: "right",
+            position: narrow ? "insideTopLeft" : "right",
             fontSize: 8,
             fill: "oklch(80% 0.18 87)",
           }}
         />
 
-        {/* S-curve inflection marker at 40% of plan duration */}
-        {inflectionVdot != null && (
+        {/* S-curve inflection marker at 40% of plan duration (left out on a narrow chart, where it covers the markers) */}
+        {inflectionVdot != null && !narrow && (
           <ReferenceDot
             yAxisId="vdot"
             x={inflectionEntry.date}
@@ -888,7 +933,7 @@ export function TrajectoryChart({
             strokeWidth={2}
             label={{
               value: `VDOT ${youAreHereVdot.toFixed(1)}${gapToGoal != null && gapToGoal > 0 ? ` (gap: ${gapToGoal.toFixed(1)})` : gapToGoal != null ? " ✓ on target" : ""}`,
-              position: "top",
+              position: nearRight(youAreHereDate) ? "left" : "top",
               fontSize: 9,
               fill: "oklch(80% 0.2 85)",
               offset: 12,
