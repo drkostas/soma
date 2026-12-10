@@ -465,7 +465,13 @@ export function useForwardSim(date: string) {
 }
 
 // ---- Optimal-vs-actual VDOT trajectory (banister projection to race date) ----
-export interface TrajectoryPoint { date: string; optimal: number; actual: number | null }
+export interface TrajectoryPoint {
+  date: string;
+  optimal: number;
+  /** The Banister VDOT with the fatigue term left out, the VDOT with fresh legs (#1320). Absent from an older server. */
+  fitnessOnly?: number | null;
+  actual: number | null;
+}
 export interface TrajectoryData { trajectory: TrajectoryPoint[]; raceDate: string | null; goalVdot: number | null }
 
 /** Banister-projected optimal VDOT curve to the race date vs actual, + goal VDOT. */
