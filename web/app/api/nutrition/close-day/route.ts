@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { computeDeficitFromGoal } from "macro-engine-core";
 import { keepPlausible } from "@/lib/weigh-ins";
 import { getDb } from "@/lib/db";
+import { closeDay } from "@/lib/close-day";
 
 
 export async function POST(req: NextRequest) {
@@ -17,99 +18,17 @@ export async function POST(req: NextRequest) {
   if (existing[0]?.status === "closed") {
     return NextResponse.json({ status: "already_closed", message: "Day is already closed" });
   }
-
-  // Sum meal totals
-  const mealTotals = await sql`
-    SELECT
-      COALESCE(SUM(calories), 0) AS calories,
-      COALESCE(SUM(protein), 0)  AS protein,
-      COALESCE(SUM(carbs), 0)    AS carbs,
-      COALESCE(SUM(fat), 0)      AS fat,
-      COALESCE(SUM(fiber), 0)    AS fiber
-    FROM meal_log
-    WHERE date = ${date}
-  `;
-
-  // Sum drink totals
-  const drinkTotals = await sql`
-    SELECT
-      COALESCE(SUM(calories), 0) AS calories,
-      COALESCE(SUM(carbs), 0)    AS carbs
-    FROM drink_log
-    WHERE date = ${date}
-  `;
-
-  const m = mealTotals[0];
-  const d = drinkTotals[0];
-
-  const actual = {
-    calories: Math.round(Number(m.calories) + Number(d.calories)),
-    protein: Math.round(Number(m.protein)),
-    carbs: Math.round(Number(m.carbs) + Number(d.carbs)),
-    fat: Math.round(Number(m.fat)),
-    fiber: Math.round(Number(m.fiber)),
-  };
-
-  // ── Reconcile with actual activity data ──
-  let actualSteps = 0;
-  let actualRunCalories = 0;
-  let actualGymCalories = 0;
-
-  try {
-    // Actual steps from Garmin
-    const stepsRow = await sql`
-      SELECT total_steps FROM daily_health_summary WHERE date = ${date}
-    `;
-    actualSteps = Number(stepsRow[0]?.total_steps) || 0;
-
-    // Actual run calories from Garmin activities for this date
-    const runCalRow = await sql`
-      SELECT SUM((raw_json->>'calories')::float) AS total_run_cal
-      FROM garmin_activity_raw
-      WHERE endpoint_name = 'activity_detail'
-        AND (raw_json->>'startTimeLocal')::date = ${date}::date
-        AND raw_json->>'activityType' IN ('running', 'trail_running', 'treadmill_running')
-    `;
-    actualRunCalories = Math.round(Number(runCalRow[0]?.total_run_cal) || 0);
-
-    // Actual gym calories from workout_enrichment
-    const gymCalRow = await sql`
-      SELECT SUM(calories) AS total_gym_cal
-      FROM workout_enrichment
-      WHERE workout_date = ${date}
-    `;
-    actualGymCalories = Math.round(Number(gymCalRow[0]?.total_gym_cal) || 0);
-  } catch {
-    // Graceful — tables may not exist in demo
+  if (!existing[0]) {
+    return NextResponse.json({ error: `No nutrition day for ${date}` }, { status: 404 });
   }
 
-  // Store reconciliation data in the plan JSONB
-  const existingPlanRow = await sql`SELECT plan FROM nutrition_day WHERE date = ${date}`;
-  const existingPlan = (existingPlanRow[0]?.plan as Record<string, unknown>) || {};
-  const reconciledPlan = {
-    ...existingPlan,
-    reconciled: {
-      actual_steps: actualSteps,
-      actual_run_calories: actualRunCalories,
-      actual_gym_calories: actualGymCalories,
-      reconciled_at: new Date().toISOString(),
-    },
-  };
-
-  // Update nutrition_day with actuals, reconciliation data, and mark closed
-  await sql`
-    UPDATE nutrition_day
-    SET
-      actual_calories = ${actual.calories},
-      actual_protein  = ${actual.protein},
-      actual_carbs    = ${actual.carbs},
-      actual_fat      = ${actual.fat},
-      actual_fiber    = ${actual.fiber},
-      plan            = ${JSON.stringify(reconciledPlan)},
-      status          = 'closed',
-      closed_by       = 'user'
-    WHERE date = ${date}
-  `;
+  // What was eaten, and the target and burn worked out again from what the day held, the same
+  // way the sync pipeline closes a past day (lib/close-day).
+  const closed = await closeDay(sql, date, "user");
+  if (!closed) {
+    return NextResponse.json({ status: "already_closed", message: "Day is already closed" });
+  }
+  const actual = closed.eaten;
 
   // --- Task 9: Recompute deficit from BF% goal when a weigh-in exists ---
   // ⛔ BOTH of these used to be computed in SQL, which is why the typo filter could not reach them.
@@ -193,5 +112,5 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ status: "closed", actual });
+  return NextResponse.json({ status: "closed", actual, reconciled: closed.reconciled });
 }

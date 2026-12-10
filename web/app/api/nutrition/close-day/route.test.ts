@@ -28,12 +28,42 @@ describe("POST /api/nutrition/close-day", () => {
     expect(body.status).toBe("already_closed");
   });
 
+  it("404s for a day that has no row, rather than reporting it closed", async () => {
+    mockSql.mockResolvedValue([]);
+    const res = await POST(req({ date: "2026-07-16" }));
+    expect(res.status).toBe(404);
+  });
+
+  it("writes the target and burn the day's actuals give, and closes it as the user's", async () => {
+    const writes: { text: string; values: unknown[] }[] = [];
+    mockSql.mockImplementation(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const text = Array.isArray(strings) ? strings.join("?") : "";
+      if (text.includes("FROM nutrition_day")) {
+        return [{ status: "active", run_enabled: true, selected_workouts: ["Upper A"], plan: {}, deficit_used: 800,
+          target_calories: 1600, target_protein: 150, target_fat: 60, manual_override: false }];
+      }
+      if (text.includes("total_steps")) return [{ total_steps: 10_000 }];
+      if (text.includes("bmr_kilocalories")) return [{ bmr_kilocalories: 1700 }];
+      if (text.includes("FROM weight_log")) return [{ date: "2026-07-15", weight_kg: 75, body_fat_pct: null }];
+      if (text.includes("SUM(")) return [{ calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, distance_m: 0, steps: 0 }];
+      if (text.includes("UPDATE nutrition_day")) writes.push({ text, values });
+      return [];
+    });
+    const body = await (await POST(req({ date: "2026-07-16" }))).json();
+    // 1700 BMR + 10000 steps at 75 kg (317 kcal), no run and no recorded workout, less 800.
+    expect(body.reconciled).toMatchObject({ tdee: 2017, target: 1217, keptBecause: null });
+    expect(writes).toHaveLength(1);
+    expect(writes[0].values).toContain(1217);
+    expect(writes[0].values).toContain("user");
+  });
+
   describe("the deficit recomputed from the body-fat goal on a weigh-in day (#1276)", () => {
     /** Answers each statement by its text, and records the profile update. */
     function database(profile: Record<string, unknown>) {
       const updates: unknown[][] = [];
       mockSql.mockImplementation(async (strings: TemplateStringsArray, ...values: unknown[]) => {
         const text = Array.isArray(strings) ? strings.join("?") : "";
+        if (text.includes("FROM nutrition_day")) return [{ status: "active", run_enabled: true, plan: {} }];
         if (text.includes("SUM(")) return [{ calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }];
         if (text.includes("FROM weight_log")) return [{ date: "2026-03-10", weight_kg: 80 }];
         if (text.includes("FROM nutrition_profile")) return [profile];
