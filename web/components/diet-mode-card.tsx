@@ -22,6 +22,48 @@ interface ModeResponse {
   tier: string | null;
   body: { bodyFatPct: number | null; bodyFatSource: "profile" | null; weightKg: number; ffmKg: number | null } | null;
   options: ModeOption[] | null;
+  rails?: {
+    rate: { status: string; rate7DayPct: number | null; softCap: number | null; hardCap: number | null; cutStartKnown: boolean };
+    protein: { status: string; floorG: number | null; daysBelowFloor: number | null; daysCounted: number };
+    counter: { status: string; days: number | null; thresholds: { softWarnDays: number; strongRecommendDays: number; hardStopDays: number } | null; daysCounted: number };
+  };
+}
+
+type Tone = "ok" | "warn" | "muted";
+
+/** The three rails as lines of words, each with how much to worry. */
+function railLines(r: NonNullable<ModeResponse["rails"]>): { label: string; text: string; tone: Tone }[] {
+  const lines: { label: string; text: string; tone: Tone }[] = [];
+  const rate = r.rate;
+  if (rate.status !== "not_cutting") {
+    const pct = rate.rate7DayPct === null ? null : `${rate.rate7DayPct < 0 ? "losing" : "gaining"} ${Math.abs(rate.rate7DayPct).toFixed(2)}% of body weight a week`;
+    const text =
+      rate.status === "unknown" ? "too few weigh-ins in the last 7 days to tell"
+      : rate.status === "suppressed" ? `${pct}, not judged in the first 14 days of a cut`
+      : rate.status === "red" ? `${pct}, over the ${rate.hardCap}% cap for two weeks`
+      : rate.status === "yellow" ? `${pct}, over the ${rate.softCap}% a week the tier advises`
+      : `${pct}, within the ${rate.softCap}% a week the tier advises`;
+    lines.push({ label: "Weekly loss", text, tone: rate.status === "red" || rate.status === "yellow" ? "warn" : rate.status === "green" ? "ok" : "muted" });
+  }
+  const p = r.protein;
+  lines.push({
+    label: "Protein floor",
+    text: p.status === "unknown"
+      ? "no fully logged day in the last 7"
+      : p.status === "amber"
+        ? `${p.daysBelowFloor} days in a row under ${p.floorG} g`
+        : `met (${p.floorG} g) on the last logged ${p.daysCounted === 1 ? "day" : "days"}`,
+    tone: p.status === "amber" ? "warn" : p.status === "green" ? "ok" : "muted",
+  });
+  const c = r.counter;
+  lines.push({
+    label: "Deficit days",
+    text: c.status === "unknown" || c.days === null || !c.thresholds
+      ? "no fully logged days in the current run"
+      : `${c.days} of a logged cut; a break is advised from ${c.thresholds.softWarnDays} and needed by ${c.thresholds.hardStopDays}`,
+    tone: c.status === "warn" || c.status === "strong" || c.status === "hard_stop" ? "warn" : c.status === "green" ? "ok" : "muted",
+  });
+  return lines;
 }
 
 /** "since 1 Sep, 100 days, 16 past the 84-day limit", or what is known of it. */
@@ -146,6 +188,18 @@ export function DietModeCard({ onChanged }: { onChanged?: () => void }) {
                     {o.maxDurationDays && <p>At most {o.maxDurationDays} days at a time.</p>}
                   </div>
                 )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {data.rails && (
+          <div className="space-y-0.5 border-t pt-2" data-testid="safety-rails">
+            <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Safety rails</div>
+            {railLines(data.rails).map((l) => (
+              <div key={l.label} className="grid grid-cols-[6.5rem_1fr] gap-2 text-[11px]">
+                <span className="text-muted-foreground">{l.label}</span>
+                <span className={l.tone === "warn" ? "text-amber-500" : l.tone === "ok" ? "text-green-500" : "text-muted-foreground"}>{l.text}</span>
               </div>
             ))}
           </div>

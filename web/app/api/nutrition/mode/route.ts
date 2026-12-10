@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { bodyCompositionOn, type BodyComposition } from "@/lib/body-composition";
 import { isMode, modeOptions, modeState, readModes, recordModeChange } from "@/lib/diet-mode";
 import { todayForRequest } from "@/lib/request-tz";
+import { readRails } from "@/lib/safety-checks";
 
 /**
  * The diet mode: GET what it is, how long it has run and which modes can be chosen now; POST
@@ -22,11 +23,18 @@ async function describe(sql: ReturnType<typeof getDb>, today: string) {
     bodyCompositionOn(sql, today, "nutrition/mode"),
   ]);
   const tier = tierFrom(body);
+  const state = modeState(profileMode, log, today);
   return {
-    state: modeState(profileMode, log, today),
+    state,
     tier,
     body,
     options: tier === null ? null : modeOptions(profileMode, tier, body!.bodyFatPct!),
+    rails: await readRails(sql, today, {
+      weightKg: body?.weightKg ?? null,
+      tier,
+      mode: profileMode,
+      deficitPhaseStart: state.deficitPhaseStart,
+    }),
   };
 }
 
