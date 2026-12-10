@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getLivePlan } from "@/lib/live-plan";
-import { projectVdotSeries, DEFAULT_BANISTER, type DatedLoad } from "banister";
+import { projectVdotSeries, projectFitnessOnlySeries, DEFAULT_BANISTER, type DatedLoad } from "banister";
 import { vdotFromHmSeconds } from "banister";
 
 /**
  * Optimal-vs-actual VDOT trajectory for the mobile app. Ports the training
  * page's server-side `getTrajectoryData`: the Banister-projected optimal VDOT
- * curve from the athlete's real loads out to the race date, the actual Garmin
+ * curve from the athlete's real loads out to the race date, the same curve with
+ * the fatigue term left out (the VDOT with fresh legs), the actual Garmin
  * VDOT, plus the race date and goal VDOT (for the goal band / race marker).
  * Returns an empty trajectory (200) when the derived tables or an active plan
  * are absent (e.g. the demo DB), so the app falls back to its model-vs-Garmin view.
@@ -78,8 +79,11 @@ export async function GET() {
     if (raw > 0) planLoadMap.set(String(d.day_date), raw * scale);
   }
 
-  const start = new Date(String(actuals[0].date) + "T00:00:00");
-  const end = new Date(raceDate + "T00:00:00");
+  // UTC midnights, because each day's key below is read back with toISOString. Local midnights
+  // put every key one day early on a server east of UTC, so the curve began a day before the
+  // first reading and stopped a day before the race (#1286).
+  const start = new Date(String(actuals[0].date) + "T00:00:00Z");
+  const end = new Date(raceDate + "T00:00:00Z");
   const lookbackDays = Math.ceil(5 * Math.max(params.tau1, params.tau2));
   const seriesStartMs = start.getTime() - lookbackDays * 86400000;
   const endMs = end.getTime();
@@ -90,17 +94,26 @@ export async function GET() {
     allLoads.push({ date: dateStr, load: historicalLoadMap.get(dateStr) ?? planLoadMap.get(dateStr) ?? 0 });
   }
   const projected = projectVdotSeries(allLoads, params);
+  const fitnessOnly = projectFitnessOnlySeries(allLoads, params);
   const optimalMap = new Map<string, number>();
+  const fitnessOnlyMap = new Map<string, number>();
   const firstActual = String(actuals[0].date);
-  allLoads.forEach((l, i) => { if (l.date >= firstActual) optimalMap.set(l.date, projected[i]); });
+  allLoads.forEach((l, i) => {
+    if (l.date >= firstActual) {
+      optimalMap.set(l.date, projected[i]);
+      fitnessOnlyMap.set(l.date, fitnessOnly[i]);
+    }
+  });
   const actualMap = new Map(actuals.map((a) => [String(a.date), Number(a.vo2max)]));
 
-  const trajectory: { date: string; optimal: number; actual: number | null }[] = [];
+  const trajectory: { date: string; optimal: number; fitnessOnly: number | null; actual: number | null }[] = [];
   for (let ms = start.getTime(); ms <= endMs; ms += 86400000) {
     const dateStr = new Date(ms).toISOString().split("T")[0];
     trajectory.push({
       date: dateStr,
       optimal: Math.round((optimalMap.get(dateStr) ?? currentVo2) * 10) / 10,
+      // The VDOT with fresh legs: the same loads without the fatigue term (#1286).
+      fitnessOnly: fitnessOnlyMap.has(dateStr) ? Math.round((fitnessOnlyMap.get(dateStr) as number) * 10) / 10 : null,
       actual: actualMap.has(dateStr) ? Math.round((actualMap.get(dateStr) as number) * 10) / 10 : null,
     });
   }
