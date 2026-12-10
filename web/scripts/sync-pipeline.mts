@@ -15,6 +15,7 @@ import { computeHevyLoads } from "../lib/training-load";
 import { drainCaptures, reviveStalled } from "../lib/meal-worker";
 import { backfillLoadFromHistory, computeAndStorePmc } from "../lib/pmc-stream";
 import { fitFromDb } from "../lib/banister";
+import { runReadinessCalibration } from "../lib/readiness-calibration";
 import { pushPlanToGarmin } from "../lib/garmin-workout-builder";
 import { getLivePlan } from "../lib/live-plan";
 import { enrichGarminRunActivities } from "../lib/garmin-run-enrich";
@@ -110,6 +111,18 @@ await step("hevy", async () => {
 // is under-determined, so feeding a personal tau into the daily curve would make it drift for
 // reasons that are not training. computeAndStorePmc keeps the classic 42/7 constants.
 await step("banister-fit", () => fitFromDb(sql));
+
+// 2c. Personal readiness weights (#1284). Pairs each morning's readiness with how that day's run
+// went (its speed per heartbeat against the 28 days before) and stores the weights the morning
+// score uses from then on. It runs after garmin-ingest, which brings the day's run and readiness,
+// so today's score was computed with the weights of the run before; the next morning uses these.
+// A few queries and no fit, so every sync runs it rather than once a day.
+await step("readiness-calibration", async () => {
+  const c = await runReadinessCalibration(sql);
+  // A sentence, not numbers: the run's record count adds up every number a step returns.
+  const w = Object.entries(c.weights).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(", ");
+  return `phase ${c.phase}, ${c.pairedDays} paired days, weights ${w}`;
+});
 
 // 2b. Meal captures. The capture route starts the worker without awaiting it, so a restart
 // mid-flight would otherwise stand a row in `running` for ever and nothing would look at it
