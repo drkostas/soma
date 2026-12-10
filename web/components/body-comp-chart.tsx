@@ -9,6 +9,8 @@ import {
   ReferenceLine, ComposedChart, Bar, Cell } from "recharts";
 
 interface BodyCompData {
+  /** What the profile lacks for a trajectory, in words, when that is why it is empty. */
+  missing?: string[];
   profile: {
     currentWeight: number;
     latestActualWeight: number;
@@ -20,12 +22,13 @@ interface BodyCompData {
     deficit: number;
     ffm: number;
     fatToLose: number;
-    weeklyRate: number;
+    /** The weekly loss the goal needs, or null once its date has passed. */
+    weeklyRate: number | null;
     daysRemaining: number;
     requiredDeficit: number;
     onTrack: boolean;
     targetDatePassed: boolean;
-    realisticDate: string;
+    realisticDate: string | null;
     trendTargetDate: string | null;
     trendSlope: number;
     trendAnchor: number;
@@ -68,6 +71,13 @@ export function BodyCompChart() {
   if (loading) return <div className="text-center text-muted-foreground py-8 animate-pulse">Loading trajectory...</div>;
   // An empty trajectory (no profile yet, or the nutrition tables missing on a fresh fork) renders
   // the empty state instead of destructuring a null profile.
+  if (data?.missing?.length) {
+    return (
+      <div className="text-center text-muted-foreground py-8" data-testid="trajectory-missing">
+        The trajectory needs {data.missing.join(", ")} in the nutrition profile.
+      </div>
+    );
+  }
   if (!data || !data.profile || !data.weights?.length) return <div className="text-center text-muted-foreground py-8">No data available</div>;
 
   const { profile, weights, goalLine, trendPrediction: _trendPrediction, calPredicted, dailyDeficits, goalDeficit } = data;
@@ -174,7 +184,7 @@ export function BodyCompChart() {
   // Trend-based "on track" assessment: compare actual rate to goal rate
   const actualRate = Math.abs(profile.trendSlope || 0);
   const goalRate = profile.weeklyRate;
-  const rateRatio = goalRate > 0 ? actualRate / goalRate : 0;
+  const rateRatio = goalRate != null && goalRate > 0 ? actualRate / goalRate : 0;
   const trendOnTrack = profile.trendSlope < 0 && rateRatio >= 0.8; // losing at >=80% of goal rate
   const trendBehind = profile.trendSlope < 0 && rateRatio >= 0.3 && rateRatio < 0.8;
   // Predicted target date at current pace
@@ -227,12 +237,16 @@ export function BodyCompChart() {
             </span>
             <span className="text-muted-foreground">&middot;</span>
             <span className="text-muted-foreground">{profile.fatToLose}kg to lose</span>
-            <span className="text-muted-foreground">&middot;</span>
-            <span className="text-muted-foreground">{profile.weeklyRate}kg/wk goal</span>
+            {profile.weeklyRate != null && (
+              <>
+                <span className="text-muted-foreground">&middot;</span>
+                <span className="text-muted-foreground">{profile.weeklyRate}kg/wk goal</span>
+              </>
+            )}
             {profile.trendSlope !== 0 && (
               <>
                 <span className="text-muted-foreground">&middot;</span>
-                <span className={profile.trendSlope < 0 && Math.abs(profile.trendSlope) >= profile.weeklyRate * 0.8 ? "text-green-500" : "text-amber-500"}>
+                <span className={profile.trendSlope < 0 && profile.weeklyRate != null && Math.abs(profile.trendSlope) >= profile.weeklyRate * 0.8 ? "text-green-500" : "text-amber-500"}>
                   {profile.trendSlope < 0 ? `${Math.abs(profile.trendSlope)}kg/wk losing` : `+${profile.trendSlope}kg/wk gaining`}
                 </span>
               </>

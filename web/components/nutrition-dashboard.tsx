@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { MealCard } from "@/components/meal-card";
 import { DrinkLogger } from "@/components/drink-logger";
 import { ActivitySelector } from "@/components/activity-selector";
+import { DietModeCard } from "@/components/diet-mode-card";
 import { PrepSummary } from "@/components/prep-summary";
 import type { SlotBudgets } from "@/lib/nutrition-types";
 import type { MealItem } from "@/lib/meal-types";
@@ -669,7 +670,7 @@ export function NutritionDashboard({
                       <div
                         className="absolute right-0 top-0 h-full bg-amber-500/10"
                         style={{ width: `${100 - goalPct}%` }}
-                        title={`Deficit goal: −${deficit} kcal\nTotal burn: ${totalBurn} kcal`}
+                        title={`${deficit < 0 ? `Surplus goal: +${-deficit}` : `Deficit goal: −${deficit}`} kcal\nTotal burn: ${totalBurn} kcal`}
                       />
                       {/* Zone 2: Room to goal (between eaten and goal) — transparent hover target */}
                       {eatPct < goalPct && (
@@ -691,13 +692,13 @@ export function NutritionDashboard({
                       <div
                         className="absolute top-0 h-full w-[2px] bg-amber-500"
                         style={{ left: `calc(${Math.min(goalPct, 99.5)}% - 1px)` }}
-                        title={`Ceiling: eat ≤ ${goalIntake} kcal${deficit > 0 ? ` (−${deficit} deficit)` : " (maintenance)"}`}
+                        title={`Ceiling: eat ≤ ${goalIntake} kcal${deficit > 0 ? ` (−${deficit} deficit)` : deficit < 0 ? ` (+${-deficit} surplus)` : " (maintenance)"}`}
                       />
                     </div>
                     {/* Labels under bar */}
                     <div className="flex justify-between text-[10px] text-muted-foreground">
                       <span>{Math.round(consumedCal)} eaten</span>
-                      <span>{goalIntake} goal{deficit > 0 && <span className="text-muted-foreground/50"> (&minus;{deficit})</span>}</span>
+                      <span>{goalIntake} goal{deficit > 0 && <span className="text-muted-foreground/50"> (&minus;{deficit})</span>}{deficit < 0 && <span className="text-muted-foreground/50"> (+{-deficit})</span>}</span>
                       <span>{totalBurn} burn</span>
                     </div>
                     {/* Current deficit — only a claim when today is actually
@@ -828,7 +829,34 @@ export function NutritionDashboard({
 
                         <span className="text-muted-foreground font-medium border-t pt-1">Total burn</span>
                         <span className="tabular-nums text-right font-bold border-t pt-1">{breakdown.totalBurn}</span>
+
+                        {breakdown.floor && breakdown.floor.breach !== "none" && (
+                          <>
+                            <span className="text-muted-foreground" data-testid="energy-floor-label">
+                              {breakdown.floor.breach === "hard" ? "Energy floor" : "Resting burn"}
+                              <span className="ml-1 text-[9px] text-amber-500">
+                                {breakdown.floor.breach === "hard" ? "target raised" : "target below"}
+                              </span>
+                            </span>
+                            <span className="tabular-nums text-right text-amber-500" data-testid="energy-floor-value">
+                              {breakdown.floor.breach === "hard" ? breakdown.floor.hardFloor : breakdown.floor.softFloor}
+                            </span>
+                          </>
+                        )}
                       </div>
+                      {breakdown.floor?.breach === "hard" && (
+                        <p className="text-[10px] text-muted-foreground mt-1" data-testid="energy-floor-note">
+                          The target would be {breakdown.floor.raisedFrom}, under the {breakdown.floor.mode} mode&apos;s floor of{" "}
+                          {breakdown.floor.hardFloor} kcal for {breakdown.floor.ffmKg} kg of fat-free mass, so it is raised and the
+                          day&apos;s deficit is {breakdown.deficit} instead of {breakdown.deficitPlanned}.
+                        </p>
+                      )}
+                      {breakdown.floor?.breach === "soft" && (
+                        <p className="text-[10px] text-muted-foreground mt-1" data-testid="energy-floor-note">
+                          The target is under the resting burn of {breakdown.floor.softFloor} kcal for {breakdown.floor.ffmKg} kg of
+                          fat-free mass. The aggressive mode allows it down to {breakdown.floor.hardFloor}.
+                        </p>
+                      )}
                     </div>
 
                     {/* Per-slot kcal pacing. P/C/F/Fi are intentionally not
@@ -1153,6 +1181,9 @@ export function NutritionDashboard({
           })()}
           disabledReason={isClosed ? "Day is closed" : "Activities finalized"}
         />
+
+        {/* Diet mode (#1289): the mode in force and the ones that can be chosen now. */}
+        <DietModeCard onChanged={refreshData} />
 
         <div className="hidden lg:block">
           <PrepSummary meals={meals} ingredients={ingredients} desktop />

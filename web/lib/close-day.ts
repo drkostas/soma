@@ -13,9 +13,11 @@
  * reconciled after that. This is its TypeScript port, shared by the close-day route (closed by
  * the user) and the sync pipeline (closed automatically).
  */
-import { computeActualTarget } from "macro-engine-core";
+import { applyModeFloor, computeActualTarget, isRefeedDay, type FloorBreachType, type Mode } from "macro-engine-core";
 import type { QueryFn } from "@/lib/db";
 import { athleteTz } from "@/lib/athlete-tz";
+import { bodyCompositionOn } from "@/lib/body-composition";
+import { modeOn, readModes } from "@/lib/diet-mode";
 import { latestWeighIn } from "@/lib/weigh-ins";
 
 /** Steps a run is assumed to take per km when Garmin's summary does not record them. */
@@ -23,6 +25,37 @@ export const RUN_STEPS_PER_KM = 1300;
 
 /** The Garmin activity types that count as a run for the day's burn. */
 export const RUN_TYPE_KEYS = ["running", "treadmill_running", "trail_running", "track_running"] as const;
+
+export interface EnergyFloor {
+  softFloor: number;
+  hardFloor: number;
+  breach: FloorBreachType;
+  ffmKg: number;
+  /** Which floor applied: aggressive, injured, or the standard one for every other mode. */
+  mode: "standard" | "aggressive" | "injured";
+  /** The target before the floor raised it, or null when it did not. */
+  raisedFrom: number | null;
+}
+
+/**
+ * macro-engine-core's energy floor for a day's target in its mode (applyModeFloor). The standard
+ * floor's hard line is the higher of the resting burn of the fat-free mass (Cunningham) and 25 kcal
+ * per kg of it plus the day's exercise; the aggressive floor's is only the second, with the resting
+ * burn a soft floor that warns; the injured floor's is 30 kcal per kg plus exercise, never below the
+ * resting burn. Reverse, maintenance and bulk use the standard floor. Null without a fat-free mass.
+ */
+export function energyFloor(targetKcal: number, ffmKg: number | null, exerciseKcal: number, mode: Mode): EnergyFloor | null {
+  if (ffmKg === null || !(ffmKg > 0)) return null;
+  const f = applyModeFloor(targetKcal, ffmKg, Math.max(0, exerciseKcal), mode);
+  return {
+    softFloor: f.softFloor,
+    hardFloor: f.hardFloor,
+    breach: f.breachType,
+    ffmKg,
+    mode: f.floor,
+    raisedFrom: f.breachType === "hard" ? targetKcal : null,
+  };
+}
 
 /** What the day really held, read from Garmin and Hevy. */
 export interface DayActivity {
@@ -59,6 +92,10 @@ export interface ReconcileInput {
   /** The day's planned protein and fat in grams; carbs take the calories left over. */
   targetProtein: number | null;
   targetFat: number | null;
+  /** The fat-free mass on the day, for the energy floor, or null when it is unknown. */
+  ffmKg?: number | null;
+  /** The diet mode on the day, for the energy floor. */
+  mode?: Mode;
 }
 
 export interface Reconciled {
@@ -70,6 +107,10 @@ export interface Reconciled {
   targetCarbs: number | null;
   /** Why the target was left alone, when it was. */
   keptBecause: "manual_override" | "no_bmr" | "no_weight" | "no_steps" | "no_deficit" | null;
+  /** The energy floor, when the fat-free mass is known and the target was recomputed. */
+  floor?: EnergyFloor | null;
+  /** The deficit the target leaves once the floor has acted, when the target was recomputed. */
+  deficit?: number | null;
 }
 
 /** The target and burn a finished day's actuals give. Pure, so every rule is testable. */
@@ -92,11 +133,15 @@ export function reconcile(input: ReconcileInput): Reconciled {
   });
   if (input.manualOverride) return { tdee, target: null, targetCarbs: null, keptBecause: "manual_override" };
   if (input.deficitUsed === null) return { tdee, target: null, targetCarbs: null, keptBecause: "no_deficit" };
+  const exercise = (input.runEnabled ? activity.runCalories : 0) + activity.gymCalories;
+  const floor = energyFloor(target, input.ffmKg ?? null, exercise, input.mode ?? "standard");
+  const floored = floor?.breach === "hard" ? floor.hardFloor : target;
   const carbs =
     input.targetProtein !== null && input.targetFat !== null
-      ? Math.max(0, Math.round((target - input.targetProtein * 4 - input.targetFat * 9) / 4))
+      ? Math.max(0, Math.round((floored - input.targetProtein * 4 - input.targetFat * 9) / 4))
       : null;
-  return { tdee, target, targetCarbs: carbs, keptBecause: null };
+  // Negative is a surplus: a bulk, or a floor above the day's burn.
+  return { tdee, target: floored, targetCarbs: carbs, keptBecause: null, floor, deficit: tdee - floored };
 }
 
 /** The day's steps, runs and gym work. */
@@ -190,11 +235,13 @@ export async function closeDay(sql: QueryFn, date: string, closedBy: "user" | "a
   const row = rows[0];
   if (!row || row.status === "closed") return null;
 
-  const [eaten, activity, bmr, weighIn] = await Promise.all([
+  const [eaten, activity, bmr, weighIn, body, modes] = await Promise.all([
     eatenOn(sql, date),
     readDayActivity(sql, date),
     fullDayBmr(sql, date),
     latestWeighIn(sql, date, "close-day"),
+    bodyCompositionOn(sql, date, "close-day"),
+    readModes(sql),
   ]);
   const reconciled = reconcile({
     activity,
@@ -205,7 +252,16 @@ export async function closeDay(sql: QueryFn, date: string, closedBy: "user" | "a
     manualOverride: row.manual_override === true,
     targetProtein: num(row.target_protein),
     targetFat: num(row.target_fat),
+    ffmKg: body?.ffmKg ?? null,
+    mode: modeOn(modes.profileMode, modes.log, date),
   });
+
+  // A day eaten at maintenance, high in carbohydrate and low in fat is a refeed (macro-engine-core's
+  // isRefeedDay), which the deficit-day counter credits. Judged only with a burn and a weight.
+  const weightKg = weighIn?.weightKg ?? null;
+  const refeed = reconciled.tdee !== null && reconciled.tdee > 0 && weightKg !== null && eaten.calories > 0
+    ? isRefeedDay({ kcal: eaten.calories, tdee: reconciled.tdee, carbsG: eaten.carbs, fatG: eaten.fat, weightKg })
+    : false;
 
   const selected: string[] = Array.isArray(row.selected_workouts) ? row.selected_workouts : [];
   const existing = (typeof row.plan === "string" ? JSON.parse(row.plan) : row.plan) ?? {};
@@ -222,6 +278,7 @@ export async function closeDay(sql: QueryFn, date: string, closedBy: "user" | "a
       old_target_calories: num(row.target_calories),
       new_target_calories: reconciled.target,
       target_kept_because: reconciled.keptBecause,
+      energy_floor: reconciled.floor ?? null,
       reconciled_at: new Date().toISOString(),
     },
   };
@@ -236,6 +293,8 @@ export async function closeDay(sql: QueryFn, date: string, closedBy: "user" | "a
       target_calories = COALESCE(${reconciled.target}, target_calories),
       target_carbs    = COALESCE(${reconciled.targetCarbs}, target_carbs),
       tdee_used       = COALESCE(${reconciled.tdee}, tdee_used),
+      deficit_used    = COALESCE(${reconciled.deficit ?? null}, deficit_used),
+      is_refeed       = ${refeed},
       plan            = ${JSON.stringify(plan)},
       status          = 'closed',
       closed_by       = ${closedBy}

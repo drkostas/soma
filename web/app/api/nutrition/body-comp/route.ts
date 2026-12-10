@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { KCAL_PER_KG_FAT, computeDeficitFromGoal, daysBetween } from "macro-engine-core";
+import { KCAL_PER_KG_FAT, computeDeficitFromGoal, daysBetween, modeSetting, type ModeCalorieSettings } from "macro-engine-core";
 import { computeWeightEma } from "banister";
 import { keepPlausible } from "@/lib/weigh-ins";
 import { getDb } from "@/lib/db";
@@ -8,11 +8,15 @@ import { isObservedDay } from "@/lib/observed-day";
 import { reconcile, type DayIn, type DaySource } from "@/lib/energy-reconcile";
 import { isMissingRelation, warnMissingRelationOnce } from "@/lib/missing-relation";
 import { todayForRequest } from "@/lib/request-tz";
+import { bodyCompositionOn } from "@/lib/body-composition";
+import { readModeSettings } from "@/lib/diet-mode";
 
 
 /** What the trajectory looks like before any nutrition table exists. */
 const EMPTY_TRAJECTORY = {
   profile: null,
+  /** What the profile lacks for a trajectory, in words, when that is why it is empty. */
+  missing: [] as string[],
   weights: [],
   goalLine: [],
   trendPrediction: [],
@@ -50,14 +54,33 @@ async function trajectory() {
   const profile = profileRows[0];
   if (!profile) return NextResponse.json({ error: "No profile" }, { status: 404 });
 
-  const currentBf = Number(profile.estimated_bf_pct) || 23.5;
-  const targetBf = Number(profile.target_bf_pct) || 15;
+  // ⛔ These used to fall back to one person's numbers (23.5% body fat, a 15% goal, an 800 kcal deficit
+  // and 60.6 kg of fat-free mass), so a profile without them silently got those (#1308). A missing value
+  // now gets an answer that names it. The fat-free mass is derived from the latest plausible weigh-in
+  // at the profile's body fat (lib/body-composition), the same one the floor and the tier read, never
+  // the stored estimated_ffm_kg, which had drifted from the profile's own weight and body fat.
+  const today = await todayForRequest();
+  const [body, modeSettings] = await Promise.all([
+    bodyCompositionOn(sql, today, "body-comp-route"),
+    readModeSettings(sql).catch(() => ({}) as ModeCalorieSettings),
+  ]);
+  const missing: string[] = [];
+  if (profile.estimated_bf_pct == null) missing.push("a body-fat estimate");
+  if (profile.target_bf_pct == null) missing.push("a body-fat goal");
+  if (profile.target_date == null) missing.push("a goal date");
+  if (!body) missing.push("a weigh-in");
+  if (missing.length || !body || body.bodyFatPct === null || body.ffmKg === null) {
+    return NextResponse.json({ ...EMPTY_TRAJECTORY, missing });
+  }
+  const currentBf = body.bodyFatPct;
+  const targetBf = Number(profile.target_bf_pct);
   const targetDate = profile.target_date instanceof Date
     ? profile.target_date.toISOString().slice(0, 10)
     : String(profile.target_date).slice(0, 10);
-  const deficit = Number(profile.daily_deficit) || 800;
+  // The standard cut's chosen deficit (daily_deficit), or the package's default when it is unset.
+  const deficit = modeSetting("standard", modeSettings);
   const goalDeficit = deficit;
-  const ffm = Number(profile.estimated_ffm_kg) || 60.6;
+  const ffm = body.ffmKg;
 
   // Process weight data with 5-day EMA smoothing + pull-forward to last actual
   const weights: { date: string; weight: number; smoothed: number; bf: number; smoothedBf: number }[] = [];
@@ -109,11 +132,12 @@ async function trajectory() {
   const targetWeight = Math.round((ffm / (1 - targetBf / 100)) * 10) / 10;
   const fatToLose = Math.max(0, currentFat - (targetWeight * targetBf / 100));
   const totalDeficitNeeded = fatToLose * KCAL_PER_KG_FAT;
-  const today = await todayForRequest();
   const daysRemaining = Math.max(1, daysBetween(today, targetDate));
   const weeksRemaining = Math.max(1, daysRemaining / 7);
-  const weeklyRate = Math.round((fatToLose / weeksRemaining) * 10) / 10;
   const targetDatePassed = targetDate < today;
+  // After the goal date there is no rate that reaches it, so none is stated (#1308): the page read
+  // "4.2kg/wk goal" next to "Target date passed".
+  const weeklyRate = targetDatePassed ? null : Math.round((fatToLose / weeksRemaining) * 10) / 10;
   // The fat-free mass here is the profile's, so the body fat handed over is the one it implies.
   // required_deficit is uncapped: "Need X kcal/day" has to say what the date really takes.
   const goal = computeDeficitFromGoal({
@@ -375,6 +399,7 @@ async function trajectory() {
   // On track assessment
   const onTrack = !targetDatePassed && requiredDeficit <= deficit * 1.1; // within 10% of current deficit
   const realisticDate = (() => {
+    if (!(deficit > 0)) return null;
     const days = totalDeficitNeeded / deficit;
     const d = new Date(today);
     d.setDate(d.getDate() + Math.round(days));

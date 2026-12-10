@@ -89,4 +89,44 @@ describe("reconcile", () => {
   it("counts a day of zero steps as zero steps", () => {
     expect(reconcile(input({ activity: activity({ steps: 0 }) })).tdee).toBe(1700);
   });
+
+  it("raises a target below the standard floor to it, and records the smaller deficit", () => {
+    // Fat-free mass 65.1 kg: resting burn 500 + 22 * 65.1 = 1932. The day burns 2017 less 800 = 1217.
+    const r = reconcile(input({ activity: activity({ steps: 10_000 }), ffmKg: 65.1, mode: "standard" }));
+    expect(r.tdee).toBe(2017);
+    expect(r.floor).toMatchObject({ breach: "hard", hardFloor: 1932, raisedFrom: 1217 });
+    expect(r.target).toBe(1932);
+    expect(r.deficit).toBe(2017 - 1932);
+  });
+
+  it("only warns in the aggressive mode while the target is above 25 kcal per kg of fat-free mass", () => {
+    // 25 * 65.1 is 1627.4999... in floating point, so 1627 with no exercise. The target 1700 + 317 - 300 = 1717
+    // is above it and under the resting burn.
+    const r = reconcile(input({ activity: activity({ steps: 10_000 }), deficitUsed: 300, ffmKg: 65.1, mode: "aggressive" }));
+    expect(r.floor).toMatchObject({ breach: "soft", hardFloor: 1627 });
+    expect(r.target).toBe(1717);
+    expect(r.deficit).toBe(300);
+  });
+
+  it("leaves the target alone without a fat-free mass", () => {
+    const r = reconcile(input({ ffmKg: null }));
+    expect(r.floor).toBeNull();
+    expect(r.target).toBe(r.tdee! - 800);
+  });
+
+  it("keeps a bulk's surplus as a negative deficit", () => {
+    const r = reconcile(input({ activity: activity({ steps: 10_000 }), deficitUsed: -300, ffmKg: 57, mode: "bulk" }));
+    expect(r.tdee).toBe(2017);
+    expect(r.target).toBe(2317);
+    expect(r.deficit).toBe(-300);
+  });
+
+  it("raises an injured day to the injured floor of 30 kcal per kg of fat-free mass plus exercise", () => {
+    // 1700 BMR + 317 walking + 320 gym = 2337 burn, less 800 is 1537; 30 * 57 + 320 = 2030.
+    const gym = activity({ steps: 10_000, gymCalories: 320, gymByTitle: { "Upper A": 320 } });
+    const r = reconcile(input({ activity: gym, ffmKg: 57, mode: "injured" }));
+    expect(r.floor).toMatchObject({ breach: "hard", hardFloor: 2030, mode: "injured" });
+    expect(r.target).toBe(2030);
+  });
 });
+

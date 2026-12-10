@@ -32,7 +32,7 @@
     "expo-task-manager": "~57.0.20",
     "expo-web-browser": "~57.0.1",
     "hevy2garmin": "^0.24.0",
-    "macro-engine-core": "https://github.com/drkostas/macro-engine/releases/download/core-v0.7.0/macro-engine-core-0.7.0.tgz",
+    "macro-engine-core": "https://github.com/drkostas/macro-engine/releases/download/core-v0.8.0/macro-engine-core-0.8.0.tgz",
     "nativewind": "^4.2.6",
     "react": "19.2.3",
     "react-dom": "19.2.3",
