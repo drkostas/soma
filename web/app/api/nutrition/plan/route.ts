@@ -12,7 +12,10 @@ import { reconcile, type DayIn } from "@/lib/energy-reconcile";
 import { nutritionEngagement, WEEK_ENGAGEMENT_FLOOR_DAYS } from "@/lib/engagement";
 import { getWeightTrend } from "@/lib/weight-trend";
 import { trendAte } from "@/lib/trend-ate";
-import { computeAlcoholDisplacement, computeMacroTargetsGPerKg, computeRunCalories, computeStepCalories, redistributeRemaining } from "macro-engine-core";
+import { KCAL_PER_STEP_PER_KG, computeAlcoholDisplacement, computeDeficitFromGoal, computeMacroTargetsGPerKg, computeRunCalories, computeStepCalories, neatSteps, pyRound, redistributeRemaining, type ModeCalorieSettings } from "macro-engine-core";
+import { RUN_STEPS_PER_KM, energyFloor, fullDayBmr, readDayActivity, type DayActivity } from "@/lib/close-day";
+import { bodyCompositionOn, type BodyComposition } from "@/lib/body-composition";
+import { dayDeficit, deficitBeforeReverse, modePhaseOn, readModeSettings, readModes, type ModePhase } from "@/lib/diet-mode";
 import { isMissingRelation, warnMissingRelationOnce } from "@/lib/missing-relation";
 import { num, rec } from "@/lib/json";
 import { todayForRequest } from "@/lib/request-tz";
@@ -181,35 +184,14 @@ async function planForDay(req: NextRequest) {
     let actualRunDistKm = 0;
     const actualGymByTitle: Record<string, number> = {};
 
+    // The day's runs and gym work, read the same way closing the day reads them (lib/close-day),
+    // so a past day here and its closed record agree.
+    let activity: DayActivity | null = null;
     try {
-      // Actual run calories from Garmin (summary endpoint, running type)
-      const runActualRows = await sql`
-        SELECT COALESCE(SUM((raw_json->>'calories')::float), 0) AS total_cal,
-               COALESCE(SUM((raw_json->>'distance')::float), 0) AS total_dist
-        FROM garmin_activity_raw
-        WHERE endpoint_name = 'summary'
-          AND raw_json->'activityType'->>'typeKey' = 'running'
-          AND (raw_json->>'startTimeLocal')::date = ${date}::date
-      `;
-      const runCal2 = Number(runActualRows[0]?.total_cal) || 0;
-      // NB: assign to the outer-scope `actualRunDistKm`, not a new const.
-      // Earlier this line was `const actualRunDistKm = ...` which shadowed
-      // the outer variable, so `breakdown.runActualDistKm` always rendered
-      // 0km in the dashboard even when a real run was completed.
-      actualRunDistKm = Math.round((Number(runActualRows[0]?.total_dist) || 0) / 1000 * 10) / 10;
-      if (runCal2 > 0) actualRunCalories = Math.round(runCal2);
-
-      // Actual gym calories from workout_enrichment for today
-      const gymActualRows = await sql`
-        SELECT hevy_title, calories
-        FROM workout_enrichment
-        WHERE workout_date = ${date}::date
-      `;
-      for (const r of gymActualRows) {
-        if (r.hevy_title) {
-          actualGymByTitle[r.hevy_title as string] = Math.round(Number(r.calories) || 0);
-        }
-      }
+      activity = await readDayActivity(sql, date);
+      actualRunDistKm = activity.runDistanceKm;
+      if (activity.runCalories > 0) actualRunCalories = activity.runCalories;
+      Object.assign(actualGymByTitle, activity.gymByTitle);
     } catch {
       // Graceful — tables may not exist in demo
     }
@@ -217,20 +199,19 @@ async function planForDay(req: NextRequest) {
     // Note: dayTargets.calories will be fully recomputed below from components
 
     // ── Dynamic step calories: recompute from weight + step formula ──
-    const profileRows = await sql`SELECT weight_kg, step_goal, daily_deficit, tdee_estimate, estimated_bf_pct, deficit_mode FROM nutrition_profile WHERE id = 1`;
+    const profileRows = await sql`SELECT weight_kg, step_goal, daily_deficit, tdee_estimate, estimated_bf_pct, target_bf_pct, target_date, deficit_mode FROM nutrition_profile WHERE id = 1`;
     let weightKg = Number(profileRows[0]?.weight_kg) || 79.2;
 
     // Use latest weight from weight_log (more current than profile)
     try {
       // ⛔ This was `ORDER BY date DESC LIMIT 1` with no date bound, so a mistyped weigh-in would
       // have set his calorie target until the next one arrived. Judged against its neighbours.
-      const latest = await latestWeighIn(sql, new Date().toISOString().slice(0, 10), "plan");
+      const latest = await latestWeighIn(sql, date < todayStr ? date : new Date().toISOString().slice(0, 10), "plan");
       if (latest) {
         const lw = latest.weightKg;
         if (lw > 0) weightKg = lw;
       }
     } catch {}
-    const defaultDeficit = profileRows[0]?.daily_deficit != null ? Number(profileRows[0].daily_deficit) : 500;
 
     let stepGoal = Number(plan.step_goal) || 0;
     if (!stepGoal || stepGoal === 10000) {
@@ -280,10 +261,17 @@ async function planForDay(req: NextRequest) {
       runDistanceKm = Number(planDay?.target_distance_km) || 0;
     }
 
-    if (runEnabled && runDistanceKm > 0) {
-      runStepEstimate = Math.round(runDistanceKm * 1300);
-      // The same steps as rawStepCalories (the day's real count once it is closed or past), less
-      // the run's. computeStepCalories keeps at least 3000 when a run is taken out.
+    // A finished day counts what it held: the steps its runs really took (Garmin's own count), and
+    // nothing for a planned run that did not happen. Its walking calories are worked out exactly as
+    // closing the day works them out (computeActualTarget), so the two never differ by a rounding.
+    const finished = (isClosed || isPast) && actualSteps !== null;
+    if (finished) {
+      runStepEstimate = runEnabled && activity ? activity.runSteps : 0;
+      adjustedStepCalories = pyRound(neatSteps(actualSteps!, runStepEstimate) * KCAL_PER_STEP_PER_KG * weightKg);
+    } else if (runEnabled && runDistanceKm > 0) {
+      runStepEstimate = Math.round(runDistanceKm * RUN_STEPS_PER_KM);
+      // The expected steps less the run's. computeStepCalories keeps at least 3000 when a run is
+      // taken out.
       adjustedStepCalories = Math.round(computeStepCalories(stepsForCalc, weightKg, runStepEstimate));
     }
 
@@ -302,6 +290,9 @@ async function planForDay(req: NextRequest) {
     // ── Reliable BMR: query most recent full-day from daily_health_summary ──
     let baseBmr = 0;
     try {
+      if (finished) baseBmr = (await fullDayBmr(sql, date)) ?? 0;
+    } catch {}
+    if (baseBmr === 0) try {
       const bmrRows = await sql`
         SELECT bmr_kilocalories FROM daily_health_summary
         WHERE date < ${date}::date AND bmr_kilocalories > 1500
@@ -315,45 +306,110 @@ async function planForDay(req: NextRequest) {
 
     // Effective calories: actual if completed, predicted if pending
     const effectiveRunCal = runEnabled
-      ? (actualRunCalories !== null ? actualRunCalories : runCal)
+      ? (actualRunCalories !== null ? actualRunCalories : finished ? 0 : runCal)
       : 0;
 
     let effectiveGymCal = 0;
     const gymBreakdownFinal: { title: string; calories: number; predicted: number; actual: boolean }[] = [];
+    if (finished) {
+      for (const [title, kcal] of Object.entries(actualGymByTitle)) {
+        if (selectedWorkouts.includes(title)) continue;
+        effectiveGymCal += kcal;
+        gymBreakdownFinal.push({ title, calories: kcal, predicted: 0, actual: true });
+      }
+    }
     for (const workout of selectedWorkouts) {
       const predictedEntry = gymBreakdown.find((g) => g.title === workout);
       const predCal = predictedEntry?.calories ?? 0;
       if (actualGymByTitle[workout] !== undefined) {
         effectiveGymCal += actualGymByTitle[workout];
         gymBreakdownFinal.push({ title: workout, calories: actualGymByTitle[workout], predicted: predCal, actual: true });
+      } else if (finished) {
+        // Selected but never recorded: the day is over, so it burned nothing.
+        gymBreakdownFinal.push({ title: workout, calories: 0, predicted: predCal, actual: false });
       } else {
         effectiveGymCal += predCal;
         gymBreakdownFinal.push({ title: workout, calories: predCal, predicted: predCal, actual: false });
       }
     }
 
-    // Use sleep-adjusted deficit from plan JSON if available, otherwise profile default
-    // The sync engine sets plan->deficit_used based on sleep quality (0 for severe, halved for moderate)
+    // The mode in force on the day and when its run began (lib/diet-mode), so a past day keeps the
+    // mode it was planned in and a reverse diet knows how far it has come.
+    const rawMode = String(profileRows[0]?.deficit_mode ?? "standard");
+    let phase: ModePhase = {
+      mode: (VALID_MODES as readonly string[]).includes(rawMode) ? (rawMode as Mode) : "standard",
+      since: null,
+      previous: null,
+    };
+    let modeSettings: ModeCalorieSettings = {};
+    try {
+      const [modes, settings] = await Promise.all([readModes(sql), readModeSettings(sql)]);
+      phase = modePhaseOn(modes.profileMode, modes.log, date);
+      modeSettings = settings;
+    } catch {}
+    const mode: Mode = phase.mode;
+
+    // The body on the day: weight, body fat and fat-free mass from the recent weigh-ins
+    // (lib/body-composition), so the floor, the tier and the macros all read one body fat.
+    let body: BodyComposition | null = null;
+    try {
+      body = await bodyCompositionOn(sql, date < todayStr ? date : todayStr, "plan");
+    } catch {}
+
+    const dayBurn = Math.round(baseBmr + adjustedStepCalories + effectiveRunCal + effectiveGymCal);
+
+    // The deficit the mode plans with the user's number for it (macro-engine-core's
+    // plannedDeficitForMode, #1289): a cut's chosen deficit, a reverse diet's step back each week,
+    // maintenance and injured near the burn, a bulk's surplus as a negative deficit. A standard cut
+    // with a body-fat goal still ahead plans no more than the goal needs.
+    let goal: { dailyDeficit: number; targetDate: string } | null = null;
+    const p0 = profileRows[0];
+    if (body && body.bodyFatPct !== null && p0?.target_bf_pct != null && p0?.target_date != null) {
+      const targetDate = p0.target_date instanceof Date ? p0.target_date.toISOString().slice(0, 10) : String(p0.target_date).slice(0, 10);
+      const g = computeDeficitFromGoal({
+        weightKg: body.weightKg,
+        currentBfPct: body.bodyFatPct,
+        targetBfPct: Number(p0.target_bf_pct),
+        targetDate,
+        today: date,
+      });
+      goal = { dailyDeficit: g.daily_deficit, targetDate };
+    }
+    let deficitAtEntry: number | null = null;
+    try {
+      deficitAtEntry = await deficitBeforeReverse(sql, phase, modeSettings);
+    } catch {}
+    const fromMode = dayDeficit({ phase, settings: modeSettings, date, tdee: dayBurn, deficitAtEntry, goal });
+
+    // A day the old Python engine planned (to 13 Jul 2026) kept its deficit in the plan JSON, and
+    // that stays its history. A hand-set day keeps its own.
     const planJsonDeficit = plan?.plan ? num(rec(plan.plan)?.deficit_used) : null;
     const effectiveDeficit = manualOverride
-      ? (plan.deficit_used != null ? Number(plan.deficit_used) : defaultDeficit)
-      : (planJsonDeficit != null ? planJsonDeficit : defaultDeficit);
-    dayTargets.calories = Math.round(baseBmr + adjustedStepCalories + effectiveRunCal + effectiveGymCal - effectiveDeficit);
+      ? (plan.deficit_used != null ? Number(plan.deficit_used) : fromMode.deficit)
+      : (planJsonDeficit != null ? planJsonDeficit : fromMode.deficit);
+    dayTargets.calories = Math.round(dayBurn - effectiveDeficit);
 
     // If manual_override, use stored target instead of computed
     if (manualOverride && Number(plan.target_calories) > 0) {
       dayTargets.calories = Number(plan.target_calories);
     }
 
+    // ── Energy floor (macro-engine-core applyModeFloor, #1289) ──
+    // The standard floor never sets a target below the resting burn of the fat-free mass; the
+    // aggressive one only below 25 kcal per kg of it plus the day's exercise, with the resting burn a
+    // warning; the injured one below 30 kcal per kg plus exercise. A hand-set target is left as it was.
+    const floor = manualOverride ? null : energyFloor(dayTargets.calories, body?.ffmKg ?? null, effectiveRunCal + effectiveGymCal, mode);
+    if (floor?.breach === "hard") dayTargets.calories = floor.hardFloor;
+    // The deficit the day plans once the floor has acted, which is what it records and closes with.
+    // Negative is a surplus.
+    const plannedDeficit = floor?.breach === "hard" ? dayBurn - dayTargets.calories : effectiveDeficit;
+
     // ── M4 5-band × tier × mode matrix (Nutrition Batch 2 #67) ──
     // Route to the macro-engine matrix when we have BF% context. Falls
     // back to the legacy flat 2.2 / 0.8 formula when BF% is missing so
     // existing users without a tier continue to see their old numbers.
-    const bfPct = profileRows[0]?.estimated_bf_pct != null
-      ? Number(profileRows[0].estimated_bf_pct) : null;
-    const rawMode = String(profileRows[0]?.deficit_mode ?? "standard");
-    const mode: Mode = (VALID_MODES as readonly string[]).includes(rawMode)
-      ? (rawMode as Mode) : "standard";
+    const bfPct = body?.bodyFatPct ?? (profileRows[0]?.estimated_bf_pct != null
+      ? Number(profileRows[0].estimated_bf_pct) : null);
     if (bfPct != null) {
       const matrix = computeMacroTargetsFromContext({
         weightKg, bfPct, mode,
@@ -440,7 +496,16 @@ async function planForDay(req: NextRequest) {
       gymBreakdown: gymBreakdownFinal,
       selectedWorkouts,
       drinkCalories,
-      deficit: effectiveDeficit,
+      deficit: plannedDeficit,
+      deficitPlanned: effectiveDeficit,
+      deficitSource: manualOverride ? "manual" : planJsonDeficit != null ? "history" : fromMode.source,
+      modeSetting: fromMode.setting,
+      reverseSteps: fromMode.reverseSteps,
+      floor,
+      bodyFatPct: body?.bodyFatPct ?? null,
+      bodyFatSource: body?.bodyFatSource ?? null,
+      ffmKg: body?.ffmKg ?? null,
+      mode,
       totalBurn: Math.round(baseBmr + adjustedStepCalories + effectiveRunCal + effectiveGymCal),
       targetIntake: dayTargets.calories,
       manualOverride,
@@ -469,8 +534,8 @@ async function planForDay(req: NextRequest) {
               target_protein = ${dayTargets.protein},
               target_carbs = ${dayTargets.carbs},
               target_fat = ${dayTargets.fat},
-              deficit_used = ${effectiveDeficit},
-              tdee_used = ${Math.round(baseBmr + adjustedStepCalories + effectiveRunCal + effectiveGymCal)}
+              deficit_used = ${plannedDeficit},
+              tdee_used = ${dayBurn}
             WHERE date = ${date} AND manual_override = FALSE
           `;
         } catch {}
@@ -554,7 +619,8 @@ async function planForDay(req: NextRequest) {
     if (isCurrentDay && breakdown) return num(rec(breakdown)?.totalBurn) ?? 0;
     // Reconstruct from stored values: burn = target + deficit
     const target = Number(r.target_calories) || 0;
-    const defUsed = Number(r.deficit_used) || goalDeficit;
+    // A deficit of 0 (maintenance) or below it (a bulk) is a real plan, not a missing one.
+    const defUsed = r.deficit_used != null ? Number(r.deficit_used) : goalDeficit;
     return target + defUsed;
   };
 

@@ -6,6 +6,7 @@ import type { ComputationGraph, GraphNode, GraphEdge, NodeColumn } from "@/lib/t
 import { GraphNodeComponent, NODE_W, NODE_H } from "@/components/graph-node";
 import { GraphTooltip } from "@/components/graph-tooltip";
 import { HM_KM, timeStr } from "banister";
+import { linksLine, weightsLine, type CalibrationView } from "@/lib/calibration-summary";
 
 
 // ── Layout constants ──────────────────────────────────────────
@@ -161,7 +162,7 @@ interface ComputationGraphProps {
   hoveredDate?: string | null;
   /** When true, override alert banners are suppressed (rendered externally). */
   hideOverrides?: boolean;
-  calibration?: { phase: number; dataDays: number; weights: Record<string, number>; forceEqual: boolean } | null;
+  calibration?: CalibrationView | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -481,14 +482,16 @@ export function ComputationGraphView({
       }}
     >
       {/* Model header — replaces model-params-panel */}
-      <div className="flex items-center justify-between px-1 pb-2 text-xs text-muted-foreground">
+      <div className="flex flex-col gap-1 px-1 pb-2 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <span className="font-medium text-foreground">
           Banister IR + Composite Readiness
         </span>
         {calibration && (
-          <span>
-            Phase {calibration.phase}/4 · {calibration.dataDays}d data ·{" "}
-            {calibration.forceEqual ? "Equal weights" : "Personal weights"}
+          <span className="sm:text-right" data-testid="calibration-summary">
+            {calibration.dataDays}d data · {weightsLine(calibration)}
+            {linksLine(calibration) && (
+              <span className="block text-[11px] text-muted-foreground/80">{linksLine(calibration)}</span>
+            )}
           </span>
         )}
       </div>

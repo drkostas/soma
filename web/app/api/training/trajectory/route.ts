@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getLivePlan } from "@/lib/live-plan";
-import { projectVdotSeries, projectFitnessOnlySeries, DEFAULT_BANISTER, type DatedLoad } from "banister";
+import { projectVdotSeries, projectFitnessOnlySeries, buildDatedLoads, addDays, DEFAULT_BANISTER } from "banister";
 import { vdotFromHmSeconds } from "banister";
 
 /**
@@ -61,43 +61,20 @@ export async function GET() {
       }
     : { ...DEFAULT_BANISTER, p0: currentVo2 };
 
-  const INTENSITY: Record<string, number> = { easy: 0.6, recovery: 0.5, tempo: 1.0, threshold: 1.0, intervals: 1.2, long: 0.8, race: 1.3, rest: 0 };
-
-  const historicalLoadMap = new Map<string, number>();
-  for (const r of pmcRows) {
-    const load = Number(r.daily_load) || 0;
-    if (load > 0) historicalLoadMap.set(String(r.date), load);
-  }
-  const recentActual = [...historicalLoadMap.values()].slice(-30).filter((v) => v > 0);
-  const avgActual = recentActual.length ? recentActual.reduce((s, v) => s + v, 0) / recentActual.length : 0;
-  const rawPlan = planDays.map((d) => (Number(d.target_distance_km) || 0) * (INTENSITY[String(d.run_type)] || 0.6)).filter((v) => v > 0);
-  const avgRawPlan = rawPlan.length ? rawPlan.reduce((s, v) => s + v, 0) / rawPlan.length : 1;
-  const scale = avgActual > 0 ? avgActual / avgRawPlan : 1;
-  const planLoadMap = new Map<string, number>();
-  for (const d of planDays) {
-    const raw = (Number(d.target_distance_km) || 0) * (INTENSITY[String(d.run_type)] || 0.6);
-    if (raw > 0) planLoadMap.set(String(d.day_date), raw * scale);
-  }
-
-  // UTC midnights, because each day's key below is read back with toISOString. Local midnights
-  // put every key one day early on a server east of UTC, so the curve began a day before the
-  // first reading and stopped a day before the race (#1286).
-  const start = new Date(String(actuals[0].date) + "T00:00:00Z");
-  const end = new Date(raceDate + "T00:00:00Z");
-  const lookbackDays = Math.ceil(5 * Math.max(params.tau1, params.tau2));
-  const seriesStartMs = start.getTime() - lookbackDays * 86400000;
-  const endMs = end.getTime();
-
-  const allLoads: DatedLoad[] = [];
-  for (let ms = seriesStartMs; ms <= endMs; ms += 86400000) {
-    const dateStr = new Date(ms).toISOString().split("T")[0];
-    allLoads.push({ date: dateStr, load: historicalLoadMap.get(dateStr) ?? planLoadMap.get(dateStr) ?? 0 });
-  }
+  // The same series the training page projects, built by banister (#1321). Dates are stepped as
+  // YYYY-MM-DD strings, so the series is the same on a server in any time zone (#1286).
+  const firstActual = String(actuals[0].date);
+  const allLoads = buildDatedLoads({
+    actual: pmcRows.map((r) => ({ date: String(r.date), load: Number(r.daily_load) || 0 })),
+    plan: planDays.map((d) => ({ date: String(d.day_date), runType: d.run_type == null ? null : String(d.run_type), distanceKm: Number(d.target_distance_km) })),
+    from: firstActual,
+    to: raceDate,
+    params,
+  });
   const projected = projectVdotSeries(allLoads, params);
   const fitnessOnly = projectFitnessOnlySeries(allLoads, params);
   const optimalMap = new Map<string, number>();
   const fitnessOnlyMap = new Map<string, number>();
-  const firstActual = String(actuals[0].date);
   allLoads.forEach((l, i) => {
     if (l.date >= firstActual) {
       optimalMap.set(l.date, projected[i]);
@@ -107,8 +84,7 @@ export async function GET() {
   const actualMap = new Map(actuals.map((a) => [String(a.date), Number(a.vo2max)]));
 
   const trajectory: { date: string; optimal: number; fitnessOnly: number | null; actual: number | null }[] = [];
-  for (let ms = start.getTime(); ms <= endMs; ms += 86400000) {
-    const dateStr = new Date(ms).toISOString().split("T")[0];
+  for (let dateStr = firstActual; dateStr <= raceDate; dateStr = addDays(dateStr, 1)) {
     trajectory.push({
       date: dateStr,
       optimal: Math.round((optimalMap.get(dateStr) ?? currentVo2) * 10) / 10,

@@ -15,7 +15,7 @@ import {
   Customized,
 } from "recharts";
 import type { ProjectedDay } from "banister";
-import { hmSecondsFromVdot, hmGoalPaces, HM_KM, paceStr, timeStr } from "banister";
+import { addDays, hmSecondsFromVdot, hmGoalPaces, HM_KM, paceStr, timeStr } from "banister";
 import type { ChartTooltipProps } from "@/lib/chart-types";
 
 interface TrajectoryEntry {
@@ -584,11 +584,10 @@ export function TrajectoryChart({
   const youAreHereDate = todayEntry?.actual != null ? today : currentActual?.date ?? null;
   const gapToGoal = youAreHereVdot != null ? (goalVdot - youAreHereVdot) : null;
 
-  // Compute taper start date: 12 days before race date. A UTC midnight, because the date is read
-  // back with toISOString, and a local one starts the taper a day early east of UTC.
+  // Compute taper start date: 12 days before race date, stepped as a date so it is the same in every
+  // time zone (#1286, #1321). raceMs is a UTC midnight for the same reason, and feeds the inflection.
   const raceMs = new Date(raceDate + "T00:00:00Z").getTime();
-  const taperStartMs = raceMs - 12 * 86400000;
-  const taperStartDate = new Date(taperStartMs).toISOString().split("T")[0];
+  const taperStartDate = addDays(raceDate, -12);
   // Only show taper region if it falls within chart range
   const chartDates = chartData.map((d) => d.date);
   const showTaper = chartDates.includes(raceDate) || chartDates[chartDates.length - 1] >= taperStartDate;

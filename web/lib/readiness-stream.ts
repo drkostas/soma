@@ -2,6 +2,7 @@
 import type { QueryFn } from "./db";
 import type { Readiness } from "banister";
 import { zScore, computeReadiness } from "banister";
+import { activeReadinessWeights } from "./readiness-calibration";
 export { zScore, computeReadiness } from "banister";
 export type { ReadinessSignals, TrafficLight, Readiness } from "banister";
 
@@ -49,10 +50,13 @@ export async function computeDailyReadiness(sql: QueryFn, targetDate: string): P
   // (the old 8.0 h stand-in produced a green light from resting HR alone; #647).
   const sleepHours = todaySleep !== null ? todaySleep / 3600.0 : null;
 
+  // The personal weights the calibration learned (#1284), or equal weights. They change only the
+  // composite score: the traffic light and its overrides are the same either way.
+  const weights = await activeReadinessWeights(sql);
   const result = computeReadiness({
     hrv_z: hrvZ, sleep_z: sleepZ, rhr_z: rhrZ, bb_z: bbZ,
     sleep_hours: sleepHours, body_battery_morning: todayBb,
-  });
+  }, weights);
 
   await sql`
     INSERT INTO daily_readiness
@@ -60,7 +64,7 @@ export async function computeDailyReadiness(sql: QueryFn, targetDate: string): P
        composite_score, traffic_light, flags, weight_method, computed_at)
     VALUES (${targetDate}, ${result.hrv_z_score}, ${result.sleep_z_score}, ${result.rhr_z_score},
             ${result.body_battery_z_score}, ${result.composite_score}, ${result.traffic_light},
-            ${JSON.stringify(result.flags)}, 'equal', NOW())
+            ${JSON.stringify(result.flags)}, ${weights ? "personal" : "equal"}, NOW())
     ON CONFLICT (date) DO UPDATE SET
       hrv_z_score = EXCLUDED.hrv_z_score, sleep_z_score = EXCLUDED.sleep_z_score,
       rhr_z_score = EXCLUDED.rhr_z_score, body_battery_z_score = EXCLUDED.body_battery_z_score,

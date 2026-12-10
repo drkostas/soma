@@ -31,13 +31,19 @@ export interface AdaptiveContext {
 // duration count; the adaptive-TDEE window itself is only the last 14.
 const LOOKBACK_DAYS = 130;
 
-export async function computeAdaptiveContext(sql: QueryFn, today: string = todayAthlete()): Promise<AdaptiveContext | null> {
-  // Coverage = (distinct slots with logged kcal ∪ explicitly skipped slots) / 4.
-  // Computed in SQL so every consumer of these rows sees the same number.
-  // Only the four canonical slots count; a slot both logged and skipped
-  // counts once (the UNION dedupes).
-  const rows = (await sql`
-    SELECT n.date::text AS date, n.actual_calories, n.tdee_used, n.target_calories,
+/**
+ * The nutrition days of the `lookbackDays` before `today` (today included), oldest first, each with
+ * its logging coverage: (distinct slots with logged kcal, together with the explicitly skipped
+ * slots) / 4. Computed in SQL so every consumer of these rows sees the same number. Only the four
+ * canonical slots count, and a slot both logged and skipped counts once (the UNION dedupes).
+ */
+export async function readNutritionDayRows(
+  sql: QueryFn,
+  today: string,
+  lookbackDays: number,
+): Promise<(DayRow & { actual_protein: number | null })[]> {
+  return (await sql`
+    SELECT n.date::text AS date, n.actual_calories, n.actual_protein, n.tdee_used, n.target_calories,
            n.deficit_used, n.is_diet_break, n.is_refeed, n.status,
            (
              SELECT COUNT(DISTINCT s)::float / 4
@@ -50,9 +56,13 @@ export async function computeAdaptiveContext(sql: QueryFn, today: string = today
              WHERE u.s IN ('breakfast', 'lunch', 'dinner', 'pre_sleep')
            ) AS coverage
     FROM nutrition_day n
-    WHERE n.date >= ${today}::date - ${`${LOOKBACK_DAYS} days`}::interval
+    WHERE n.date >= ${today}::date - ${`${lookbackDays} days`}::interval
     ORDER BY n.date
-  `) as unknown as DayRow[];
+  `) as unknown as (DayRow & { actual_protein: number | null })[];
+}
+
+export async function computeAdaptiveContext(sql: QueryFn, today: string = todayAthlete()): Promise<AdaptiveContext | null> {
+  const rows = await readNutritionDayRows(sql, today, LOOKBACK_DAYS);
   if (!rows.length) return null;
 
   const weightRows = (await sql`

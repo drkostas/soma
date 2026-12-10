@@ -407,6 +407,44 @@ export async function createPlan(raceDate: string, raceDistanceKm: number, goalT
   return { ok: res.ok, days: j.days, error: j.error };
 }
 
+/** A race result entered by hand (#1285), with the VDOT its distance and time imply. */
+export interface RaceResult {
+  id: number; date: string; distanceM: number; distanceLabel: string; timeSeconds: number; name: string | null; vdot: number;
+}
+/** The race results, newest first. Null while loading; an empty list when the server has none or cannot be reached. */
+export function useRaceResults() {
+  const [data, setData] = useState<RaceResult[] | null>(null);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    fetchJson<{ results?: RaceResult[] }>("/api/training/race-results")
+      .then((d) => alive && setData(d.results ?? []))
+      .catch(() => alive && setData([]));
+    return () => { alive = false; };
+  }, [reload]);
+  return { data, refetch: () => setReload((n) => n + 1) };
+}
+/** Add a race result. The server checks it with banister's checkRaceResult and answers its refusal in `error`. */
+export async function addRaceResult(body: { date: string; distance?: string; distanceKm?: string; time: string; name?: string }): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/api/training/race-results`, { method: "POST", headers: { ...AUTH_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await res.json().catch(() => ({}));
+    return { ok: res.ok, error: j.error };
+  } catch {
+    return { ok: false, error: "The race was not saved. Check the connection and try again." };
+  }
+}
+/** Remove a race result by its id. */
+export async function removeRaceResult(id: number): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/api/training/race-results?id=${id}`, { method: "DELETE", headers: AUTH_HEADERS });
+    const j = await res.json().catch(() => ({}));
+    return { ok: res.ok, error: j.error };
+  } catch {
+    return { ok: false, error: "The race was not removed. Check the connection and try again." };
+  }
+}
+
 export function useForwardSim(date: string) {
   const [data, setData] = useState<ForwardSim | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -427,7 +465,13 @@ export function useForwardSim(date: string) {
 }
 
 // ---- Optimal-vs-actual VDOT trajectory (banister projection to race date) ----
-export interface TrajectoryPoint { date: string; optimal: number; actual: number | null }
+export interface TrajectoryPoint {
+  date: string;
+  optimal: number;
+  /** The Banister VDOT with the fatigue term left out, the VDOT with fresh legs (#1320). Absent from an older server. */
+  fitnessOnly?: number | null;
+  actual: number | null;
+}
 export interface TrajectoryData { trajectory: TrajectoryPoint[]; raceDate: string | null; goalVdot: number | null }
 
 /** Banister-projected optimal VDOT curve to the race date vs actual, + goal VDOT. */
