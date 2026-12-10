@@ -16,7 +16,8 @@ import { drainCaptures, reviveStalled } from "../lib/meal-worker";
 import { backfillLoadFromHistory, computeAndStorePmc } from "../lib/pmc-stream";
 import { fitFromDb } from "../lib/banister";
 import { pushPlanToGarmin } from "../lib/garmin-workout-builder";
-import { getLivePlan } from "../lib/live-plan";
+import { getLivePlan, todayLocal } from "../lib/live-plan";
+import { closePastDays } from "../lib/close-day";
 import { enrichGarminRunActivities } from "../lib/garmin-run-enrich";
 import { uploadEnrichedToGarmin, type UploadRunResult } from "../lib/hevy-upload";
 import { enrichGarminGymActivities } from "../lib/garmin-gym-enrich";
@@ -169,6 +170,12 @@ if (garminClient) {
 }
 
 // 5. Telegram + push notifications for workouts now on Garmin.
+// Close every past nutrition day whose data has settled: what was eaten, and the target and burn
+// worked out again from the steps, runs and workouts the day really held (soma#116). The Python
+// pipeline's close_yesterday did this until it was deleted with the Python engine on 13 Jul 2026.
+// It runs after the Garmin and Hevy steps, so a day closes on their latest numbers.
+await step("close-past-days", () => closePastDays(sql, todayLocal()));
+
 await step("notify", () => notifyPendingWorkouts(sql));
 
 await recordRun();
