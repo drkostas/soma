@@ -18,9 +18,10 @@ import type { QueryFn } from "./db";
  * I got this wrong first, with `MANUAL` in the list, and a check script then pushed 29 of his own
  * March-to-May weigh-ins back into Garmin as duplicates beside the originals. Removed by comparing
  * `samplePk` ages. The rule is therefore narrower than "not from Garmin": only what soma itself
- * originates goes out, which today is Health Connect and nothing else.
+ * originates goes out: Health Connect, and a weigh-in typed into soma itself (`SOMA_TYPED`, #1293),
+ * which is a name Garmin never uses.
  */
-export const PUSHABLE_SOURCES = ["HEALTH_CONNECT"] as const;
+export const PUSHABLE_SOURCES = ["HEALTH_CONNECT", "SOMA_TYPED"] as const;
 
 export interface PushableWeight {
   id: number;

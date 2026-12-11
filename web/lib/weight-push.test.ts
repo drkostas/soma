@@ -65,7 +65,7 @@ describe("pushWeightsToGarmin", () => {
   it("⛔ pushes ONLY what soma originates, because every other source is Garmin's own", () => {
     // I had MANUAL in this list, which reads as "typed into soma" and means "typed into Garmin".
     // A check run then duplicated 29 of his March-to-May weigh-ins back into his account.
-    expect([...PUSHABLE_SOURCES]).toEqual(["HEALTH_CONNECT"]);
+    expect([...PUSHABLE_SOURCES]).toEqual(["HEALTH_CONNECT", "SOMA_TYPED"]);
     for (const garminOwned of ["MANUAL", "manual", "USER_SETTING", "INDEX_SCALE", "MFP"]) {
       expect(PUSHABLE_SOURCES as readonly string[]).not.toContain(garminOwned);
     }

@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { deficitWindow, windowLabel } from "@/lib/deficit-window";
 import { isObservedDay } from "@/lib/observed-day";
 import { reconcile, type DayIn, type DaySource } from "@/lib/energy-reconcile";
+import { readDayEstimates } from "@/lib/day-estimate";
 import { isMissingRelation, warnMissingRelationOnce } from "@/lib/missing-relation";
 import { todayForRequest } from "@/lib/request-tz";
 import { bodyCompositionOn } from "@/lib/body-composition";
@@ -297,7 +298,7 @@ async function trajectory() {
     gymCal: number; gymTitle: string; totalBurn: number; consumed: number;
     deficit: number; cumulative: number | null; goalPace: number | null; closed: boolean; isToday: boolean;
     coverage: number | null; counted: boolean; inWindow: boolean;
-    /** observed | partial | extrapolated | unknown, and the weigh-in interval an estimate came from. */
+    /** observed | estimated | partial | extrapolated | unknown, and the weigh-in interval an estimate came from. */
     source: DaySource; intervalStart: string | null; intervalEnd: string | null;
   }[] = [];
 
@@ -343,7 +344,9 @@ async function trajectory() {
     dayIns.push({ date: dateStr, observed, loggedKcal, loggedShare: observed ? 1 : Math.min(1, coverage ?? 0), burn: Math.round(totalBurn) });
   }
   const weighIns = weightRows.map((w: Record<string, unknown>) => ({ date: String(w.date).slice(0, 10), weightKg: Number(w.weight_kg) }));
-  const reconciled = reconcile(weighIns, dayIns);
+  // A day the person estimated themselves keeps that estimate instead of the spread rate (#1293).
+  const estimates = dayIns.length ? await readDayEstimates(sql, dayIns[0].date, dayIns[dayIns.length - 1].date) : new Map<string, number>();
+  const reconciled = reconcile(weighIns, dayIns.map((d) => ({ ...d, estimatedKcal: estimates.get(d.date) ?? null })));
   for (let i = 0; i < prepared.length; i++) {
     const p = prepared[i];
     const o = reconciled[i];
