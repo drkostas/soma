@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install "claude-ops @ git+https://github.com/drkostas/claude-ops@8112121f17d876712320d8d348925352b0445f9c"
+      - run: pip install "claude-ops @ git+https://github.com/drkostas/claude-ops@ca83c7b05e6fbaefc6a058030f6db05aa0643b05"
       - name: Compare the pins with the newest versions
         id: compare
         env:
