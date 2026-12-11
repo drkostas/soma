@@ -32,7 +32,7 @@ export interface AdaptiveContext {
 const LOOKBACK_DAYS = 130;
 
 /** A nutrition_day row as the readers below return it, with its logging coverage. */
-export type NutritionDayRow = DayRow & { actual_protein: number | null; closed_by: string | null };
+export type NutritionDayRow = DayRow & { actual_protein: number | null; actual_carbs: number | null; closed_by: string | null };
 
 /**
  * Nutrition days matching `where`, oldest first, each with its logging coverage: (distinct slots
@@ -42,7 +42,7 @@ export type NutritionDayRow = DayRow & { actual_protein: number | null; closed_b
  */
 async function readNutritionDaysWhere(sql: QueryFn, where: unknown): Promise<NutritionDayRow[]> {
   return (await sql`
-    SELECT n.date::text AS date, n.actual_calories, n.actual_protein, n.tdee_used, n.target_calories,
+    SELECT n.date::text AS date, n.actual_calories, n.actual_protein, n.actual_carbs, n.tdee_used, n.target_calories,
            n.deficit_used, n.is_diet_break, n.is_refeed, n.status, n.closed_by,
            (
              SELECT COUNT(DISTINCT s)::float / 4
@@ -82,7 +82,7 @@ export async function computeAdaptiveContext(sql: QueryFn, today: string = today
     ORDER BY date
   `) as unknown as { date: string; weight_kg: number }[];
   // A mistyped weigh-in moves the TDEE, because the TDEE is computed FROM the weight change, so a
-  // typo reads as a real gain or loss and changes his calorie target. Judged against neighbours.
+  // typo reads as a real gain or loss and changes the calorie target. Judged against neighbours.
   const weights: WeighIn[] = keepPlausible(
     weightRows.map((w) => ({ date: w.date, weightKg: Number(w.weight_kg) })),
     "adaptive-tdee",

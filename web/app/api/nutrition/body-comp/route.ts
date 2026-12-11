@@ -65,7 +65,7 @@ async function trajectory() {
     readModeSettings(sql).catch(() => ({}) as ModeCalorieSettings),
   ]);
   const missing: string[] = [];
-  if (profile.estimated_bf_pct == null) missing.push("a body-fat estimate");
+  if (profile.estimated_bf_pct == null && body?.bodyFatSource !== "measured") missing.push("a body-fat estimate or measurement");
   if (profile.target_bf_pct == null) missing.push("a body-fat goal");
   if (profile.target_date == null) missing.push("a goal date");
   if (!body) missing.push("a weigh-in");

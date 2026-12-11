@@ -13,7 +13,9 @@ import { Button } from "@/components/ui/button";
 import { MealCard } from "@/components/meal-card";
 import { DrinkLogger } from "@/components/drink-logger";
 import { ActivitySelector } from "@/components/activity-selector";
+import { CheckinCard } from "@/components/checkin-card";
 import { DietModeCard } from "@/components/diet-mode-card";
+import { BodyFatCard } from "@/components/body-fat-card";
 import { ReviewsCard } from "@/components/reviews-card";
 import { HydrationCard } from "@/components/hydration-card";
 import { InjuryCard } from "@/components/injury-card";
@@ -1186,8 +1188,14 @@ export function NutritionDashboard({
           disabledReason={isClosed ? "Day is closed" : "Activities finalized"}
         />
 
+        {/* Morning check-in (#1291): four sliders, yesterday's training effort, and the monthly screening. */}
+        <CheckinCard date={date} />
+
         {/* Diet mode (#1289): the mode in force and the ones that can be chosen now. */}
         <DietModeCard onChanged={refreshData} />
+
+        {/* Body fat and water (#1291): measurements, Forbes's rule between them, and the water in the weight. */}
+        <BodyFatCard today={date} />
 
         {/* Injury (#1290): guidance in the injured mode, or while an injury is open. */}
         <InjuryCard today={date} />
