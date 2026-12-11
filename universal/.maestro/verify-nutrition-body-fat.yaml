@@ -40,10 +40,13 @@ tags:
 - takeScreenshot: verify-nutrition-body-fat-form
 - tapOn:
     id: "body-fat-save"
-- extendedWaitUntil:
-    visible:
+# Saving closes the form, so the card shrinks and the saved row ends up above the screen. Scroll up to it.
+- scrollUntilVisible:
+    element:
       text: "(?s).*19\\.4% by DEXA scan at 80\\.6 kg.*"
+    direction: UP
     timeout: 20000
+    centerElement: true
 - scrollUntilVisible:
     element:
       id: "body-fat-card"
