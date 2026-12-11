@@ -29,7 +29,7 @@ function numberText(c: NonNullable<ModeOption["calories"]>): string {
 interface ModeResponse {
   state: { current: string; since: string | null; daysInMode: number | null; maxDurationDays: number | null; overLimitDays: number | null };
   tier: string | null;
-  body: { bodyFatPct: number | null; bodyFatSource: "profile" | null; weightKg: number; ffmKg: number | null } | null;
+  body: { bodyFatPct: number | null; bodyFatSource: "measured" | "profile" | null; weightKg: number; ffmKg: number | null } | null;
   options: ModeOption[] | null;
   rails?: {
     rate: { status: string; rate7DayPct: number | null; softCap: number | null; hardCap: number | null; cutStartKnown: boolean };
@@ -120,7 +120,7 @@ function durationText(s: ModeResponse["state"]): string | null {
 
 function bodyText(b: ModeResponse["body"], tier: string | null): string | null {
   if (!b || b.bodyFatPct === null) return null;
-  return `Body fat ${b.bodyFatPct}% (the profile's estimate) at ${b.weightKg} kg${b.ffmKg ? `, fat-free mass ${b.ffmKg} kg` : ""}${tier ? `, tier ${tier}` : ""}`;
+  return `Body fat ${b.bodyFatPct}% (${b.bodyFatSource === "measured" ? "from your last measurement" : "the profile's estimate"}) at ${b.weightKg} kg${b.ffmKg ? `, fat-free mass ${b.ffmKg} kg` : ""}${tier ? `, tier ${tier}` : ""}`;
 }
 
 /**
