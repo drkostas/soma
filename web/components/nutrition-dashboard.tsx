@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { MACRO_COLORS } from "soma-style/colors";
-import { deficitColor as macroDeficitColor } from "macro-engine-core";
+import { deficitColor as macroDeficitColor, isEstimate, type DaySource } from "macro-engine-core";
 import { Lock, Moon, Footprints, Dumbbell, ChevronLeft, ChevronRight } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { MealCaptureInput } from "@/components/meal-capture-input";
@@ -16,6 +16,8 @@ import { ActivitySelector } from "@/components/activity-selector";
 import { CheckinCard } from "@/components/checkin-card";
 import { DietModeCard } from "@/components/diet-mode-card";
 import { BodyFatCard } from "@/components/body-fat-card";
+import { DayEstimateInput } from "@/components/day-estimate-input";
+import { WeighInForm } from "@/components/weigh-in-form";
 import { ReviewsCard } from "@/components/reviews-card";
 import { HydrationCard } from "@/components/hydration-card";
 import { InjuryCard } from "@/components/injury-card";
@@ -726,23 +728,31 @@ export function NutritionDashboard({
                       }
                       // Not observed, but the scale knows the rate: say the estimate,
                       // marked as one, and between which weigh-ins it comes from (soma#891).
-                      const est = deficitEstimate && (deficitEstimate.source === "partial" || deficitEstimate.source === "extrapolated") ? deficitEstimate : null;
+                      const est = deficitEstimate && isEstimate(deficitEstimate.source as DaySource) ? deficitEstimate : null;
+                      // A day that is not fully logged can take the person's own estimate of what they ate (#1293).
+                      const estimateInput = <DayEstimateInput date={date} onChanged={refreshData} />;
                       if (est) {
                         return (
+                          <>
                           <div className="text-xs text-center text-muted-foreground" data-testid="hero-deficit-estimate">
                             <span className={est.deficit <= 0 ? "text-green-500/80" : "text-rose-500/80"}>~{est.deficit > 0 ? "+" : ""}{est.deficit} estimated deficit</span>
                             <span className="block text-[10px] text-muted-foreground/70">
-                              {loggedSlotCount === 0 ? "nothing logged yet" : `${loggedSlotCount} of 4 meals logged`} · rest extrapolated between {fmtShort(est.intervalStart)} and {fmtShort(est.intervalEnd)}
+                              {est.source === "estimated" ? `your own estimate of ${est.ate} kcal` : `${loggedSlotCount === 0 ? "nothing logged yet" : `${loggedSlotCount} of 4 meals logged`} · rest extrapolated between ${fmtShort(est.intervalStart)} and ${fmtShort(est.intervalEnd)}`}
                             </span>
                           </div>
+                          {estimateInput}
+                          </>
                         );
                       }
                       return (
+                        <>
                         <div className="text-xs text-center text-muted-foreground" data-testid="hero-not-observed">
                           {loggedSlotCount === 0
                             ? "nothing logged yet · deficit unknown"
                             : `${Math.round(consumedCal)} eaten so far · ${loggedSlotCount} of 4 meals logged · deficit unknown`}
                         </div>
+                        {estimateInput}
+                        </>
                       );
                     })()}
                     {/* The scale, at hero level, whenever logging is not
@@ -952,7 +962,7 @@ export function NutritionDashboard({
                             // the scale: "~" marks it and the row is greyed. Only a day nothing
                             // can be said about (no plan, or no scale) shows a dash.
                             const src: string = d.source ?? (d.counted ? "observed" : "unknown");
-                            const est = src === "extrapolated" || src === "partial";
+                            const est = isEstimate(src as DaySource);
                             const unobserved = src === "unknown" && (d.coverage ?? 0) === 0 && !(d.ate > 0);
                             // Colour is a verdict; only an observed, counted day earns one (#699).
                             const tone = est ? "text-muted-foreground" : d.counted ? deficitColor : "text-muted-foreground";
@@ -983,7 +993,7 @@ export function NutritionDashboard({
                             const goal = -(trend7d.closedDays * trend7d.goalDeficit); // negative target
                             return (
                               <React.Fragment key="trend-total">
-                                <span className="font-medium border-t pt-1">Total ({trend7d.closedDays}d{trend7d.days.some((d: any) => d.source === "extrapolated" || d.source === "partial") ? " ~" : ""})</span>
+                                <span className="font-medium border-t pt-1">Total ({trend7d.closedDays}d{trend7d.days.some((d: any) => isEstimate(d.source)) ? " ~" : ""})</span>
                                 <span className="border-t pt-1 hidden sm:block" />
                                 <span className={`tabular-nums text-right font-bold border-t pt-1 ${total <= goal ? "text-green-500" : "text-amber-500"}`}>
                                   {total > 0 ? "+" : ""}{Math.round(total)} / {goal}
@@ -1005,8 +1015,11 @@ export function NutritionDashboard({
                         })()}
                         {(() => {
                           const e = trend7d.days.find((d: any) => d.source === "extrapolated" || d.source === "partial");
+                          const typed = trend7d.days.some((d: any) => d.source === "estimated");
                           return e ? (
-                            <div className="text-[9px] text-muted-foreground/60" data-testid="trend-estimate-note">~ estimated from the scale between {fmtShort(e.intervalStart)} and {fmtShort(e.intervalEnd)}</div>
+                            <div className="text-[9px] text-muted-foreground/60" data-testid="trend-estimate-note">~ estimated from the scale between {fmtShort(e.intervalStart)} and {fmtShort(e.intervalEnd)}{typed ? ", or by you" : ""}</div>
+                          ) : typed ? (
+                            <div className="text-[9px] text-muted-foreground/60" data-testid="trend-estimate-note">~ a day you estimated yourself</div>
                           ) : null;
                         })()}
                         {trend7d.days.some((d: any) => d.manual) && (
@@ -1197,6 +1210,9 @@ export function NutritionDashboard({
         {/* Body fat and water (#1291): measurements, Forbes's rule between them, and the water in the weight. */}
         <BodyFatCard today={date} />
 
+        {/* A weigh-in typed by hand (#1293): stored like the scale's and sent to Garmin by the sync. */}
+        <WeighInForm today={date} onSaved={refreshData} />
+
         {/* Injury (#1290): guidance in the injured mode, or while an injury is open. */}
         <InjuryCard today={date} />
 
@@ -1208,6 +1224,13 @@ export function NutritionDashboard({
 
         {/* How it went (#1292): the week's grade, several weeks, the streak and milestones, the year. */}
         <ReviewsCard />
+
+        {/* Every logged meal as a spreadsheet file (#1293), from macro-engine-core's mealLogCsv. */}
+        <p className="text-center text-[11px] text-muted-foreground">
+          <a href="/api/nutrition/export" download className="underline" data-testid="meal-log-export">
+            Download the meal log (CSV)
+          </a>
+        </p>
 
         <div className="hidden lg:block">
           <PrepSummary meals={meals} ingredients={ingredients} desktop />

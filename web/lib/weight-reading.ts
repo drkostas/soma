@@ -8,6 +8,13 @@
  */
 
 /** What the phone sends for one Health Connect record. */
+/**
+ * The source of a weigh-in typed into soma (#1293). Garmin's own sources include MANUAL, which means
+ * typed into Garmin, so a soma-typed reading needs a name Garmin never uses: it decides whether the
+ * reading is sent to Garmin (lib/weight-push).
+ */
+export const TYPED_SOURCE = "SOMA_TYPED";
+
 export interface IncomingWeight {
   /** Health Connect's own record id. The key that makes a re-read a no-op. */
   externalId?: string | null;

@@ -39,7 +39,7 @@ export function IngredientResearchPanel({ initialQuery, initialPick, onConfirmed
   const [pick, setPick] = useState<Proposal | null>(initialPick ?? null);
   const [name, setName] = useState(initialPick ? (initialPick.brand ? `${initialPick.name} (${initialPick.brand})` : initialPick.name) : "");
   const [slug, setSlug] = useState(initialPick ? slugify(initialPick.name) : "");
-  const [category, setCategory] = useState<string>(initialPick ? guessCategory(initialPick.name) : "snack");
+  const [category, setCategory] = useState<string>(initialPick ? guessCategory(initialPick.name, initialPick) : "snack");
   const [isRaw, setIsRaw] = useState(false); const [unit, setUnit] = useState("g"); const [gramsPerUnit, setGramsPerUnit] = useState("");
   const [macros, setMacros] = useState<Record<MacroKey, string>>(() => {
     const m = { calories_per_100g: "", protein_per_100g: "", carbs_per_100g: "", fat_per_100g: "", fiber_per_100g: "" } as Record<MacroKey, string>;
@@ -47,21 +47,22 @@ export function IngredientResearchPanel({ initialQuery, initialPick, onConfirmed
     return m;
   });
   const [existing, setExisting] = useState<{ msg: string; presets: { id: string; name: string }[] } | null>(null);
+  const [known, setKnown] = useState<{ id: string; name: string } | null>(null);
 
   async function research() {
     const q = query.trim(); if (q.length < 2) return;
-    setBusy(true); setErr(null); setPick(null); setExisting(null);
+    setBusy(true); setErr(null); setPick(null); setExisting(null); setKnown(null);
     try {
       const r = await fetch("/api/nutrition/ingredients/research", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q }) });
-      const j = (await r.json()) as { error?: string; proposals?: Proposal[]; warnings?: string[] };
+      const j = (await r.json()) as { error?: string; proposals?: Proposal[]; warnings?: string[]; known?: { id: string; name: string } | null };
       if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
-      setProposals(j.proposals ?? []); setWarnings(j.warnings ?? []);
+      setProposals(j.proposals ?? []); setWarnings(j.warnings ?? []); setKnown(j.known ?? null);
     } catch (e) { setErr(String((e as Error).message ?? e)); }
     finally { setBusy(false); }
   }
   function choose(p: Proposal) {
     setPick(p); setExisting(null); setErr(null);
-    setName(p.brand ? `${p.name} (${p.brand})` : p.name); setSlug(slugify(p.name)); setCategory(guessCategory(p.name)); setIsRaw(false); setUnit("g"); setGramsPerUnit("");
+    setName(p.brand ? `${p.name} (${p.brand})` : p.name); setSlug(slugify(p.name)); setCategory(guessCategory(p.name, p)); setIsRaw(false); setUnit("g"); setGramsPerUnit("");
     const m = {} as Record<MacroKey, string>; for (const [k] of MACROS) { const v = p[k]; m[k] = v == null ? "" : String(v); } setMacros(m);
   }
   async function confirm(updateExisting = false) {
@@ -89,15 +90,16 @@ export function IngredientResearchPanel({ initialQuery, initialPick, onConfirmed
         <span className="text-xs font-medium">Research an ingredient</span>
         <button className="text-xs text-muted-foreground" onClick={onClose}>close</button>
       </div>
-      <p className="text-xs text-muted-foreground">Proposals come from USDA (local table) and Open Food Facts with a source and a confidence. Nothing enters your catalog until you confirm it.</p>
+      <p className="text-xs text-muted-foreground">Proposals come from USDA (local table) and Open Food Facts with a source and a confidence. Type a barcode to look that product up. Nothing enters your catalog until you confirm it.</p>
       <div className="flex gap-2">
-        <input data-testid="research-query" className={`flex-1 ${input}`} placeholder="e.g. kefir" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && research()} />
+        <input data-testid="research-query" className={`flex-1 ${input}`} placeholder="e.g. kefir, or a barcode" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && research()} />
         <Button size="sm" data-testid="research-go" disabled={busy || query.trim().length < 2} onClick={research}>{busy && !pick ? "…" : "Research"}</Button>
       </div>
       {err ? <div className="text-xs text-red-500">{err}</div> : null}
       {warnings.map((w) => <div key={w} className="text-xs text-amber-500">{w}</div>)}
+      {known ? <div data-testid="research-known" className="text-xs text-muted-foreground">This barcode is already in your ingredients as {known.name}.</div> : null}
 
-      {proposals && !pick ? (proposals.length === 0 ? <div className="text-xs text-muted-foreground">No candidates for “{query}”. Try another spelling or the brand name.</div> : (
+      {proposals && !pick ? (proposals.length === 0 ? (warnings.length ? null : <div className="text-xs text-muted-foreground">No candidates for “{query}”. Try another spelling or the brand name.</div>) : (
         <div className="space-y-1.5">
           {proposals.map((p, i) => (
             <button key={p.id} data-testid={`proposal-${i}`} className="w-full rounded-md border p-2 text-left hover:bg-muted" onClick={() => choose(p)}>

@@ -10,7 +10,7 @@
 import type { QueryFn } from "./db";
 import { num, sanityFlags, type Proposal } from "macro-engine-core/ingredient-research";
 
-export { CATEGORIES, SHRINK_BY_CATEGORY, sanityFlags, searchOpenFoodFacts } from "macro-engine-core/ingredient-research";
+export { CATEGORIES, SHRINK_BY_CATEGORY, cleanBarcode, lookupBarcode, sanityFlags, searchOpenFoodFacts } from "macro-engine-core/ingredient-research";
 export type { Proposal } from "macro-engine-core/ingredient-research";
 
 const USDA_CONF: Record<string, number> = { foundation: 0.9, sr_legacy: 0.85, survey_fndds: 0.7, branded: 0.6 };
@@ -47,4 +47,17 @@ export async function searchUsda(sql: QueryFn, query: string, limit = 8): Promis
       flags: sanityFlags(p),
     };
   });
+}
+
+/**
+ * A confirmed ingredient that came from Open Food Facts with this barcode, or null. The codes are
+ * compared without their leading zeros, because a scanner and Open Food Facts can disagree on how
+ * many there are.
+ */
+export async function ingredientByBarcode(sql: QueryFn, code: string): Promise<{ id: string; name: string } | null> {
+  const rows = (await sql`
+    SELECT id, name FROM ingredients
+    WHERE source = 'off' AND status = 'confirmed' AND ltrim(source_id, '0') = ltrim(${code}, '0')
+    ORDER BY created_at LIMIT 1`) as { id: string; name: string }[];
+  return rows[0] ?? null;
 }

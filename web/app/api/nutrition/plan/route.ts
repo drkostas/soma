@@ -9,6 +9,7 @@ import { computeWeeklyAdherence } from "@/lib/adherence";
 import { isObservedDay } from "@/lib/observed-day";
 import { getLivePlan } from "@/lib/live-plan";
 import { reconcile, type DayIn } from "@/lib/energy-reconcile";
+import { readDayEstimates } from "@/lib/day-estimate";
 import { nutritionEngagement, WEEK_ENGAGEMENT_FLOOR_DAYS } from "@/lib/engagement";
 import { getWeightTrend } from "@/lib/weight-trend";
 import { trendAte } from "@/lib/trend-ate";
@@ -656,7 +657,11 @@ async function planForDay(req: NextRequest) {
       burn: Math.round(computeBurn(r, isCurrentDay)),
     };
   });
-  const reconciled = new Map(reconcile(weighIns, spanDays).map((o) => [o.date, o]));
+  // A day the person estimated themselves keeps that estimate instead of the spread rate (#1293).
+  const estimates = await readDayEstimates(sql, spanStart, date);
+  const reconciled = new Map(
+    reconcile(weighIns, spanDays.map((d) => ({ ...d, estimatedKcal: estimates.get(d.date) ?? null }))).map((o) => [o.date, o]),
+  );
   const windowOut = trendRows.map((r: Record<string, unknown>) => {
     const o = reconciled.get(String(r.date));
     if (o) return o;
