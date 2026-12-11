@@ -1,0 +1,42 @@
+name: Package exports
+
+# Fail a pull request when one of soma's own packages exports something soma neither uses nor lists
+# in .package-coverage.json with a reason, or when a listed export is gone or now used. The check
+# reads the type files of the installed packages, so each app installs exactly what its lockfile
+# names, without install scripts. The check is claude-ops' package-coverage.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  exports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      # Node 24 brings npm 11, whose npm ci accepts universal's lockfile as it is (npm 10, with
+      # Node 22, asks for a typescript entry the lockfile leaves out). Nothing from the packages
+      # runs here, only their type files are read, so the Node version changes no result.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            universal/package-lock.json
+            bridge/package-lock.json
+      - name: Install the three apps' packages
+        run: |
+          for app in web universal bridge; do
+            (cd "$app" && npm ci --ignore-scripts --no-audit --no-fund)
+          done
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install "claude-ops @ git+https://github.com/drkostas/claude-ops@ca83c7b05e6fbaefc6a058030f6db05aa0643b05"
+      - run: claude-ops package-coverage exports
