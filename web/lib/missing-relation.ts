@@ -21,3 +21,18 @@ export function warnMissingRelationOnce(route: string, err: unknown): void {
   const msg = err instanceof Error ? err.message : String(err);
   console.warn(`[${route}] nutrition tables missing, answering an empty day: ${msg}`);
 }
+
+/**
+ * The query's result, or `empty` when a table it reads is missing (logged once per route). Every
+ * other error is thrown. For a table a migration adds, which a fork or the demo can lack until the
+ * migration runs there, so a page shows the empty state rather than an error.
+ */
+export async function orEmptyIfMissing<T>(route: string, query: PromiseLike<T>, empty: T): Promise<T> {
+  try {
+    return await query;
+  } catch (err) {
+    if (!isMissingRelation(err)) throw err;
+    warnMissingRelationOnce(route, err);
+    return empty;
+  }
+}
