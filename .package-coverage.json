@@ -180,23 +180,18 @@
     },
     "macro-engine-core": {
       "adherenceGrade": "used inside computeWeeklyWrapup, which soma uses",
-      "ALL_INJURY_TYPES": "not in soma yet (#1290)",
       "ALL_METHODS": "not in soma yet (#1291)",
       "applyAlcoholOffset": "the simple offset that takes a drink's calories from carbs first. soma takes them from fat first with computeAlcoholDisplacement (web/app/api/nutrition/plan/route.ts)",
       "autoCategorizeFood": "not in soma yet (#1293)",
       "biaCreatineCorrection": "not in soma yet (#1291)",
       "CARB_TARGETS_G_PER_KG": "used inside computeMacroTargetsGPerKg, which soma uses",
-      "classifyInjuryPhase": "not in soma yet (#1290)",
       "classifySleepQuality": "not in soma yet (#1291)",
-      "classifyTaperPhase": "not in soma yet (#1290)",
       "climateAdjust": "the heat and altitude adjustment, which soma leaves out by choice (the rest of #1290 is planned)",
       "computeExerciseCalories": "part of the planned-workout calorie model, which was measured against soma's runs and not adopted (#1289, macro-engine#334)",
       "computeHooperAlert": "not in soma yet (#1291)",
       "computeHooperScore": "not in soma yet (#1291)",
       "computeSlotTargets": "splits every macro across meals by fixed shares. soma splits only the calories left with redistributeRemaining (web/app/api/nutrition/plan/route.ts)",
-      "computeSodiumTarget": "not in soma yet (#1290)",
       "computeTdee": "adds BMR, steps, runs and gym. soma adds the same parts itself with its own adjustments (web/app/api/nutrition/plan/route.ts), and its deficit comes from the diet mode",
-      "computeWaterTarget": "not in soma yet (#1290)",
       "computeWeeklyStrain": "not in soma yet (#1291)",
       "contributes": "the same function as contributesToAdaptiveTdee, which soma uses, under its name in macro-engine-core/adaptive-input",
       "creatineWaterAdjustment": "not in soma yet (#1291)",
@@ -214,13 +209,11 @@
       "fatOxidationPauseHoursSimple": "the simple rule of alcohol grams over 7. soma uses the detailed fatOxidationPauseHours through computeDrinkEntry (web/app/api/nutrition/log-drink/route.ts)",
       "forbesEnergyDensityKcalPerKg": "not in soma yet (#1291)",
       "gateReasonCopy": "words for checkModeAvailability's reasons. soma's mode list asks checkTransition and words its reasons with transitionReasonCopy (web/lib/diet-mode.ts)",
-      "getInjuryModule": "not in soma yet (#1290)",
       "glycogenWaterOverlay": "not in soma yet (#1291)",
       "GYM_EPOC_FRACTION": "part of the planned-workout calorie model, which was measured against soma's runs and not adopted (#1289, macro-engine#334)",
       "GYM_KCAL_PER_MIN": "part of the planned-workout calorie model, which was measured against soma's runs and not adopted (#1289, macro-engine#334)",
       "HR_ZONE_MIDPOINTS": "part of the planned-workout calorie model, which was measured against soma's runs and not adopted (#1289, macro-engine#334)",
       "injuredEaHardFloor": "used inside applyModeFloor, which soma uses",
-      "injuryProteinGPerKg": "not in soma yet (#1290)",
       "isHyponatremiaRisk": "not in soma yet (#1290)",
       "keytelKcalPerMin": "part of the planned-workout calorie model, which was measured against soma's runs and not adopted (#1289, macro-engine#334)",
       "lastDays": "used inside checkRateCap, which soma uses",
@@ -248,9 +241,7 @@
       "SLOT_DISTRIBUTION": "used inside redistributeRemaining, which soma uses",
       "SLOT_KCAL_SHARES": "used inside slotBudgetByShare, which soma uses",
       "stalledDays": "used inside detectPlateau, which soma uses",
-      "STREAK_SLACK_KCAL": "used inside computeStreak, which soma uses",
-      "taperCarbGPerKg": "not in soma yet (#1290)",
-      "taperProteinGPerKg": "not in soma yet (#1290)"
+      "STREAK_SLACK_KCAL": "used inside computeStreak, which soma uses"
     }
   }
 }
