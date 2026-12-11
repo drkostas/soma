@@ -15,6 +15,9 @@ import { DrinkLogger } from "@/components/drink-logger";
 import { ActivitySelector } from "@/components/activity-selector";
 import { DietModeCard } from "@/components/diet-mode-card";
 import { ReviewsCard } from "@/components/reviews-card";
+import { HydrationCard } from "@/components/hydration-card";
+import { InjuryCard } from "@/components/injury-card";
+import { TaperCard } from "@/components/taper-card";
 import { PrepSummary } from "@/components/prep-summary";
 import type { SlotBudgets } from "@/lib/nutrition-types";
 import type { MealItem } from "@/lib/meal-types";
@@ -1185,6 +1188,15 @@ export function NutritionDashboard({
 
         {/* Diet mode (#1289): the mode in force and the ones that can be chosen now. */}
         <DietModeCard onChanged={refreshData} />
+
+        {/* Injury (#1290): guidance in the injured mode, or while an injury is open. */}
+        <InjuryCard today={date} />
+
+        {/* Race taper (#1290): guidance in the two weeks before the plan's race and the week after. */}
+        <TaperCard date={date} />
+
+        {/* Water and sodium (#1290): the day's drinks against the water and sodium targets. */}
+        <HydrationCard date={date} />
 
         {/* How it went (#1292): the week's grade, several weeks, the streak and milestones, the year. */}
         <ReviewsCard />
