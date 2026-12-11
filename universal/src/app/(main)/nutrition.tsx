@@ -20,6 +20,8 @@ import { MealDetailModal } from "../../components/meal-detail-modal";
 import { MacroGoalBar, buildMacroMarkers, ProteinQualityPill, type MacroMarker } from "../../components/macro-goal-bar";
 import { NutritionContextStrip } from "../../components/nutrition-context-strip";
 import { PrepSummary } from "../../components/prep-summary";
+import { DietModeCard } from "../../components/diet-mode-card";
+import { floorNote, goalDeficitText } from "../../lib/diet-mode";
 
 /** 14-day daily-calories series for the adherence trend sparkline. */
 function useCaloriesTrend() {
@@ -490,7 +492,7 @@ export default function NutritionScreen() {
                   <View className="absolute top-0 h-full" style={{ left: `${goalPct}%`, width: 2, backgroundColor: "#6ad4a0" }} />
                 </View>
                 <View className="flex-row justify-between">
-                  <Text variant="micro" className="text-text-muted">{goalIntake.toLocaleString()} goal{deficitGoal > 0 ? ` (−${deficitGoal})` : ""}</Text>
+                  <Text variant="micro" className="text-text-muted">{goalIntake.toLocaleString()} goal{goalDeficitText(deficitGoal)}</Text>
                   <Text variant="micro" className="text-text-muted">{totalBurn.toLocaleString()} burn</Text>
                 </View>
                 {/* A deficit is a claim about today; make it only when today is
@@ -615,8 +617,18 @@ export default function NutritionScreen() {
                 ) : burnRow("Gym", bd.gymCalories)}
                 {(bd.drinkCalories ?? 0) > 0 ? burnRow("Drinks", bd.drinkCalories, { amber: true }) : null}
                 {burnRow("Total burn", totalBurn, { bold: true })}
+                {/* The energy floor (#1334): the line and why, as on the web breakdown. */}
+                {bd.floor && bd.floor.breach !== "none" ? (
+                  <View testID="energy-floor">
+                    {burnRow(bd.floor.breach === "hard" ? "Energy floor (target raised)" : "Resting burn (target below)", bd.floor.breach === "hard" ? bd.floor.hardFloor : bd.floor.softFloor, { amber: true })}
+                    <Text variant="micro" className="text-text-muted">{floorNote(bd.floor, bd.deficit, bd.deficitPlanned)}</Text>
+                  </View>
+                ) : null}
               </Card>
             ) : null}
+
+            {/* Diet mode, each mode's number and the safety rails (#1334), as on the web page. */}
+            <DietModeCard onChanged={refetch} />
 
             {/* Engagement + the scale (#698/#714). When the week is not fully
                 logged the scale leads and the log-derived numbers are hidden
