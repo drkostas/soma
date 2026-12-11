@@ -1,0 +1,62 @@
+name: Package versions
+
+# Once a week, compare each pin of soma's own packages (.package-coverage.json) with the newest
+# published version, and keep one issue open, labelled package-versions, while a pin is behind.
+# The issue is edited while pins stay behind and closed once none is. Nothing here fails a pull
+# request. A comparison that could not be read fails this run instead of calling the pins current.
+
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  versions:
+    if: github.repository == 'drkostas/soma'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install "claude-ops @ git+https://github.com/drkostas/claude-ops@8112121f17d876712320d8d348925352b0445f9c"
+      - name: Compare the pins with the newest versions
+        id: compare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          rc=0
+          claude-ops package-coverage versions --markdown > versions.md || rc=$?
+          cat versions.md
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+      - name: Keep one issue open while a pin is behind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC: ${{ steps.compare.outputs.rc }}
+        run: |
+          open=$(gh issue list --state open --label package-versions --json number --jq '.[0].number // empty')
+          case "$RC" in
+            1)
+              if [ -n "$open" ]; then
+                gh issue edit "$open" --body-file versions.md
+              else
+                gh issue create --title "A package soma uses has a newer version" \
+                  --label package-versions --label modularization --label area:ci-tests \
+                  --assignee drkostas --body-file versions.md
+              fi
+              ;;
+            0)
+              if [ -n "$open" ]; then
+                gh issue close "$open" --comment "Every pin is on the newest published version now."
+              fi
+              ;;
+            *)
+              echo "::error::the comparison ended with exit $RC, so the pins were not compared"
+              exit 1
+              ;;
+          esac
