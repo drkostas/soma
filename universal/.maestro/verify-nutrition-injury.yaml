@@ -1,0 +1,57 @@
+# Injury guidance on the Nutrition tab (#1344), in the injured diet mode: mark the open injury
+# recovered, which brings up the form, then report a new one and read its guidance. This WRITES to
+# the database the build reads, so run it only on a test build that reads a scratch database
+# (app-test-build.sh) in the injured mode with an open injury, never against real data.
+#
+#   maestro --device <id> test .maestro/verify-nutrition-injury.yaml
+appId: dev.gkos.soma
+name: Soma verify nutrition injury
+tags:
+  - verify
+---
+- stopApp
+- openLink: universal://nutrition
+- waitForAnimationToEnd:
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "injury-recovered"
+    direction: DOWN
+    timeout: 60000
+    speed: 40
+    centerElement: true
+- takeScreenshot: verify-nutrition-injury-open
+- tapOn:
+    id: "injury-recovered"
+- extendedWaitUntil:
+    visible:
+      id: "injury-form"
+    timeout: 20000
+- tapOn:
+    id: "injury-type-tendon"
+- tapOn:
+    id: "injury-notes"
+- inputText: "right achilles"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "injury-save"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- takeScreenshot: verify-nutrition-injury-form
+- tapOn:
+    id: "injury-save"
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*Tendon or ligament.*"
+    timeout: 20000
+- assertVisible:
+    id: "injury-protein"
+- scrollUntilVisible:
+    element:
+      id: "injury-card"
+    direction: UP
+    timeout: 20000
+    centerElement: true
+- takeScreenshot: verify-nutrition-injury-reported

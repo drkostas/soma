@@ -21,6 +21,12 @@ import { MacroGoalBar, buildMacroMarkers, ProteinQualityPill, type MacroMarker }
 import { NutritionContextStrip } from "../../components/nutrition-context-strip";
 import { PrepSummary } from "../../components/prep-summary";
 import { DietModeCard } from "../../components/diet-mode-card";
+import { CheckinCard } from "../../components/checkin-card";
+import { BodyFatCard } from "../../components/body-fat-card";
+import { InjuryCard } from "../../components/injury-card";
+import { TaperCard } from "../../components/taper-card";
+import { HydrationCard } from "../../components/hydration-card";
+import { ReviewsCard } from "../../components/reviews-card";
 import { floorNote, goalDeficitText } from "../../lib/diet-mode";
 
 /** 14-day daily-calories series for the adherence trend sparkline. */
@@ -627,8 +633,19 @@ export default function NutritionScreen() {
               </Card>
             ) : null}
 
+            {/* Morning check-in (#1344): four answers, the day before's effort, and the monthly screening. */}
+            <CheckinCard date={DATE} />
+
             {/* Diet mode, each mode's number and the safety rails (#1334), as on the web page. */}
             <DietModeCard onChanged={refetch} />
+
+            {/* The rest of the web page's phase 6 cards (#1344), in its order: body fat and water,
+                injury, race taper, water and sodium, and how it went. */}
+            <BodyFatCard today={todayLocal()} />
+            <InjuryCard today={todayLocal()} />
+            <TaperCard date={DATE} />
+            <HydrationCard date={DATE} />
+            <ReviewsCard />
 
             {/* Engagement + the scale (#698/#714). When the week is not fully
                 logged the scale leads and the log-derived numbers are hidden

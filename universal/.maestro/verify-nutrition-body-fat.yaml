@@ -1,0 +1,56 @@
+# Body fat on the Nutrition tab (#1344): add a DEXA measurement and read it back in the card's
+# list. This WRITES to the database the build reads, so run it only on a test
+# build that reads a scratch database (app-test-build.sh), never against real data.
+#
+#   maestro --device <id> test .maestro/verify-nutrition-body-fat.yaml
+appId: dev.gkos.soma
+name: Soma verify nutrition body fat
+tags:
+  - verify
+---
+- stopApp
+- openLink: universal://nutrition
+- waitForAnimationToEnd:
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "body-fat-add"
+    direction: DOWN
+    timeout: 60000
+    speed: 40
+    centerElement: true
+- tapOn:
+    id: "body-fat-add"
+- tapOn:
+    id: "body-fat-method-dexa"
+- tapOn:
+    id: "body-fat-body_fat_pct"
+- inputText: "19.4"
+- hideKeyboard
+- tapOn:
+    id: "body-fat-weight_kg"
+- inputText: "80.6"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "body-fat-save"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- takeScreenshot: verify-nutrition-body-fat-form
+- tapOn:
+    id: "body-fat-save"
+# Saving closes the form, so the card shrinks and the saved row ends up above the screen. Scroll up to it.
+- scrollUntilVisible:
+    element:
+      text: "(?s).*19\\.4% by DEXA scan at 80\\.6 kg.*"
+    direction: UP
+    timeout: 20000
+    centerElement: true
+- scrollUntilVisible:
+    element:
+      id: "body-fat-card"
+    direction: UP
+    timeout: 20000
+    centerElement: true
+- takeScreenshot: verify-nutrition-body-fat-saved
