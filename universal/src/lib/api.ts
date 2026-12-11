@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { EnergyFloor, ModeResponse } from "./diet-mode";
+import type { DrinkKind, HydrationDay } from "./hydration";
+import type { InjuryState, InjuryType } from "./injury";
+import type { Taper } from "./taper";
+import type { CheckinAnswers, CheckinDay, ScoffKey, ScreeningResult } from "./checkin";
+import type { BodyFatAnswer } from "./body-fat";
+import type { Milestones, WeekReview, WindowDays, WindowReview, YearReview } from "./reviews";
 import { withDeviceTz } from "./device-tz";
 
 import { getStoredAuth } from "./auth-store";
@@ -1598,4 +1604,117 @@ export async function changeDietMode(
   } catch {
     return { ok: false, error: "Could not reach soma" };
   }
+}
+
+/** An answer, or the refusal in the server's words (or `failed`'s, when the server gave none). */
+export type Answer<T> = { ok: true; data: T } | { ok: false; error: string };
+
+/**
+ * One request to a nutrition route of the phase 6 cards (#1344). A refusal comes back in the
+ * server's own words, as on the web cards. A read is tried twice, like fetchJson, because a cold
+ * server can fail the first one.
+ */
+async function callJson<T>(path: string, init: RequestInit | undefined, failed: (status: number) => string, retries = init?.method ? 0 : 1): Promise<Answer<T>> {
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...AUTH_HEADERS },
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: unknown };
+    if (res.ok) return { ok: true, data: body as T };
+    if (res.status >= 500 && retries > 0) return callJson<T>(path, init, failed, retries - 1);
+    return { ok: false, error: typeof body.error === "string" ? body.error : failed(res.status) };
+  } catch {
+    if (retries > 0) {
+      await new Promise((r) => setTimeout(r, 600));
+      return callJson<T>(path, init, failed, retries - 1);
+    }
+    return { ok: false, error: "Could not reach soma" };
+  }
+}
+
+const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+
+/** The day's water and sodium (/api/nutrition/hydration). */
+export function getWaterDay(date: string): Promise<Answer<HydrationDay>> {
+  return callJson(`/api/nutrition/hydration?date=${date}`, undefined, (s) => `Could not read the water log (${s})`);
+}
+
+/** Log one drink of water, coffee or tea, with any sodium added to it. */
+export function logWater(drink: { kind: DrinkKind; volume_ml: number; sodium_mg: number; date: string }): Promise<Answer<unknown>> {
+  return callJson("/api/nutrition/hydration", post(drink), (s) => `Could not log the drink (${s})`);
+}
+
+export function removeWater(id: number): Promise<Answer<unknown>> {
+  return callJson(`/api/nutrition/hydration?id=${id}`, { method: "DELETE" }, (s) => `Could not remove the drink (${s})`);
+}
+
+/** The diet mode and the open injury's guidance (/api/nutrition/injury). */
+export function getInjury(): Promise<Answer<InjuryState>> {
+  return callJson("/api/nutrition/injury", undefined, (s) => `Could not read the injury (${s})`);
+}
+
+/** Log an injury. Any open one is marked recovered. */
+export function reportInjury(injury: { type: InjuryType; injury_date: string; notes: string }): Promise<Answer<unknown>> {
+  return callJson("/api/nutrition/injury", post(injury), (s) => `Could not save (${s})`);
+}
+
+export function markInjuryRecovered(): Promise<Answer<unknown>> {
+  return callJson("/api/nutrition/injury", { method: "DELETE" }, (s) => `Could not save (${s})`);
+}
+
+/** The race taper's guidance for a day, null outside the taper and the week after the race. */
+export async function getTaper(date: string): Promise<Taper | null> {
+  const r = await callJson<{ taper: Taper | null }>(`/api/nutrition/taper?date=${date}`, undefined, (s) => `Could not read the taper (${s})`);
+  return r.ok ? r.data.taper : null;
+}
+
+/** The morning check-in for a day (/api/nutrition/checkin). */
+export function getCheckin(date: string): Promise<Answer<CheckinDay>> {
+  return callJson(`/api/nutrition/checkin?date=${date}`, undefined, (s) => `Could not reach the check-in (${s})`);
+}
+
+/** Save the morning's four answers, and the day before's effort when given. The answer is the day. */
+export function saveCheckin(answers: CheckinAnswers & { rpe: number | null; date: string }): Promise<Answer<CheckinDay>> {
+  return callJson("/api/nutrition/checkin", post(answers), (s) => `Could not reach the check-in (${s})`);
+}
+
+/** Save the monthly screening's answers, or skip it. Either way the next offer is a month later. */
+export function saveScreening(
+  body: { skipped: true } | { little_interest: number; feeling_down: number; scoff: Record<ScoffKey, boolean> },
+): Promise<Answer<ScreeningResult>> {
+  return callJson("/api/nutrition/screening", post(body), (s) => `Could not reach the check-in (${s})`);
+}
+
+/** The body composition, the last 10 measurements and the water in the weight (/api/nutrition/body-fat). */
+export function getBodyFat(): Promise<Answer<BodyFatAnswer>> {
+  return callJson("/api/nutrition/body-fat", undefined, (s) => `Could not reach body fat (${s})`);
+}
+
+export function addBodyFatMeasurement(body: Record<string, unknown>): Promise<Answer<{ id: number; bodyFatPct: number }>> {
+  return callJson("/api/nutrition/body-fat", post(body), (s) => `Could not reach body fat (${s})`);
+}
+
+export function removeBodyFatMeasurement(id: number): Promise<Answer<unknown>> {
+  return callJson(`/api/nutrition/body-fat?id=${id}`, { method: "DELETE" }, (s) => `Could not reach body fat (${s})`);
+}
+
+/** The last 7 days' wrap-up (/api/nutrition/wrapup). */
+export function getWeekReview(): Promise<Answer<WeekReview>> {
+  return callJson("/api/nutrition/wrapup", undefined, (s) => `Could not read wrapup (${s})`);
+}
+
+/** The last 30, 60 or 90 days (/api/nutrition/progression). */
+export function getWindowReview(days: WindowDays): Promise<Answer<WindowReview>> {
+  return callJson(`/api/nutrition/progression?window=${days}`, undefined, (s) => `Could not read progression (${s})`);
+}
+
+/** The deficit streak and the milestones (/api/nutrition/milestones). */
+export function getMilestones(): Promise<Answer<Milestones>> {
+  return callJson("/api/nutrition/milestones", undefined, (s) => `Could not read milestones (${s})`);
+}
+
+/** The year so far (/api/nutrition/year-review). */
+export function getYearReview(): Promise<Answer<YearReview>> {
+  return callJson("/api/nutrition/year-review", undefined, (s) => `Could not read year-review (${s})`);
 }
