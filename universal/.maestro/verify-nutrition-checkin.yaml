@@ -1,0 +1,165 @@
+# The morning check-in on the Nutrition tab (#1344): answer the four questions and the day before's
+# effort, save, and read the readiness score back; then answer the monthly screening and read what
+# it says. This WRITES a check-in and a screening, so run it only on a test build that reads a
+# scratch database (app-test-build.sh), never against real data.
+#
+#   maestro --device <id> test .maestro/verify-nutrition-checkin.yaml
+appId: dev.gkos.soma
+name: Soma verify nutrition check-in
+tags:
+  - verify
+---
+# No launchApp: Maestro's launch hangs on ColorOS, while a deep link starts the app everywhere.
+- stopApp
+- openLink: universal://nutrition
+- waitForAnimationToEnd:
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "checkin-card"
+    direction: DOWN
+    timeout: 60000
+    speed: 40
+    centerElement: true
+- extendedWaitUntil:
+    visible:
+      id: "checkin-fatigue"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "checkin-fatigue-2"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "checkin-fatigue-2"
+- scrollUntilVisible:
+    element:
+      id: "checkin-sleep-3"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "checkin-sleep-3"
+- scrollUntilVisible:
+    element:
+      id: "checkin-stress-5"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "checkin-stress-5"
+- scrollUntilVisible:
+    element:
+      id: "checkin-soreness-4"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "checkin-soreness-4"
+- scrollUntilVisible:
+    element:
+      id: "checkin-rpe-6"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "checkin-rpe-6"
+- assertVisible:
+    id: "checkin-rpe-value"
+    text: "6"
+- takeScreenshot: verify-nutrition-checkin-answers
+- scrollUntilVisible:
+    element:
+      id: "checkin-save"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "checkin-save"
+# 2 + 3 + 5 + 4 is 14, which macro-engine-core calls moderate.
+- extendedWaitUntil:
+    visible:
+      text: "14 (Moderate)"
+    timeout: 20000
+- assertVisible:
+    text: "(?s).*usual range.*"
+- takeScreenshot: verify-nutrition-checkin-saved
+- scrollUntilVisible:
+    element:
+      id: "screening-open"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn:
+    id: "screening-open"
+- scrollUntilVisible:
+    element:
+      id: "screening-phq-0-0"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "screening-phq-0-0"
+- scrollUntilVisible:
+    element:
+      id: "screening-phq-1-1"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "screening-phq-1-1"
+- scrollUntilVisible:
+    element:
+      id: "screening-sickAfterFull-no"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "screening-sickAfterFull-no"
+- scrollUntilVisible:
+    element:
+      id: "screening-worryControl-no"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "screening-worryControl-no"
+- scrollUntilVisible:
+    element:
+      id: "screening-oneStone3mo-no"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "screening-oneStone3mo-no"
+- scrollUntilVisible:
+    element:
+      id: "screening-fatWhenThin-no"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "screening-fatWhenThin-no"
+- scrollUntilVisible:
+    element:
+      id: "screening-foodDominates-no"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "screening-foodDominates-no"
+- takeScreenshot: verify-nutrition-screening-form
+- scrollUntilVisible:
+    element:
+      id: "screening-submit"
+    direction: DOWN
+    timeout: 20000
+    visibilityPercentage: 100
+- tapOn:
+    id: "screening-submit"
+- extendedWaitUntil:
+    visible:
+      text: "Saved. Nothing in the answers needs following up. The questions come back in 30 days."
+    timeout: 20000
+- takeScreenshot: verify-nutrition-screening-saved

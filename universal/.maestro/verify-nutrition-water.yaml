@@ -1,0 +1,41 @@
+# Water and sodium on the Nutrition tab (#1344): log a glass of water with 300 mg of sodium added,
+# read it back in the day's drinks and in the sodium note. This WRITES to the
+# database the build reads, so run it only on a test build that reads a scratch database
+# (app-test-build.sh), never against real data.
+#
+#   maestro --device <id> test .maestro/verify-nutrition-water.yaml
+appId: dev.gkos.soma
+name: Soma verify nutrition water
+tags:
+  - verify
+---
+- stopApp
+- openLink: universal://nutrition
+- waitForAnimationToEnd:
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "hydration-sodium"
+    direction: DOWN
+    timeout: 60000
+    speed: 40
+    centerElement: true
+- tapOn:
+    id: "hydration-sodium"
+- inputText: "300"
+- hideKeyboard
+- tapOn:
+    id: "hydration-add-water-250"
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*Water 250 mL, 300 mg sodium.*"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "hydration-sodium-target"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- assertVisible:
+    text: "(?s).*\\(300 mg so far\\).*"
+- takeScreenshot: verify-nutrition-water-logged
