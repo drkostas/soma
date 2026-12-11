@@ -19,6 +19,7 @@ import {
   ResponsiveContainer } from "recharts";
 import { Trophy, TrendingUp, Dumbbell, Heart } from "lucide-react";
 import type { ChartTooltipProps } from "@/lib/chart-types";
+import { monthDayUnlessThisYear } from "@/lib/short-date";
 
 interface ExerciseData {
   name: string;
@@ -58,12 +59,7 @@ const METRIC_LABELS: Record<ChartMetric, string> = {
 
 function formatDate(dateStr: string): string {
   const d = new Date(dateStr + "T00:00:00");
-  const now = new Date();
-  const sameYear = d.getFullYear() === now.getFullYear();
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "2-digit" }) });
+  return monthDayUnlessThisYear(d);
 }
 
 function RecordCard({ label, value, unit, context, icon }: {

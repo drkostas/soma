@@ -29,6 +29,7 @@ import {
 import { cutoffIso } from "@/lib/date-range";
 import { durationStr } from "banister";
 import type { Numeric } from "@/lib/json";
+import { metres, monthDayYear } from "@/lib/short-date";
 
 export const revalidate = 300;
 
@@ -872,7 +873,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                           )}
                           {k.tempC !== null && <span>{k.tempC}°C</span>}
                           <span className="w-20 text-right">
-                            {new Date(k.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" })}
+                            {monthDayYear(k.date)}
                           </span>
                         </div>
                       </div>
@@ -987,7 +988,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                         <div className="text-right">
                           <div className="font-medium">
                             {d.elevGain > 0
-                              ? `${d.elevGain.toLocaleString()}m`
+                              ? metres(d.elevGain)
                               : `${d.distanceKm} km`}
                           </div>
                           <div className="text-xs text-muted-foreground">
@@ -1109,7 +1110,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                       <span>{Number(w.distance_km).toFixed(1)} km</span>
                       <span>{durationStr(Number(w.duration_min) * 60)}</span>
                       {Number(w.elev_gain) > 0 && <span>{Number(w.elev_gain).toFixed(0)}m ↑</span>}
-                      <span className="w-20 text-right">{new Date(w.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" })}</span>
+                      <span className="w-20 text-right">{monthDayYear(w.date)}</span>
                     </div>
                   </div>
                 ))}
@@ -1161,7 +1162,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                       <span>{Number(r.distance_km).toFixed(1)} km</span>
                       <span>{durationStr(Number(r.duration_min) * 60)}</span>
                       {Number(r.avg_speed_kmh) > 0 && <span>{Number(r.avg_speed_kmh).toFixed(0)} km/h</span>}
-                      <span className="w-20 text-right">{new Date(r.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" })}</span>
+                      <span className="w-20 text-right">{monthDayYear(r.date)}</span>
                     </div>
                   </div>
                 ))}

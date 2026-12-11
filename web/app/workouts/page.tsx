@@ -29,6 +29,7 @@ import {
   HeartPulse,
   Heart } from "lucide-react";
 import { cutoffIso } from "@/lib/date-range";
+import { monthDayUnlessThisYear } from "@/lib/short-date";
 
 export const revalidate = 300;
 
@@ -561,12 +562,7 @@ async function getTrainingCalendar(tz: string) {
 
 function formatDate(dateStr: string): string {
   const d = new Date(dateStr);
-  const now = new Date();
-  const sameYear = d.getFullYear() === now.getFullYear();
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "2-digit" }) });
+  return monthDayUnlessThisYear(d);
 }
 
 export default async function WorkoutsPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
