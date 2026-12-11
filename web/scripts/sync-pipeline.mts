@@ -19,6 +19,7 @@ import { runReadinessCalibration } from "../lib/readiness-calibration";
 import { pushPlanToGarmin } from "../lib/garmin-workout-builder";
 import { getLivePlan, todayLocal } from "../lib/live-plan";
 import { closePastDays } from "../lib/close-day";
+import { recordMilestones } from "../lib/reviews";
 import { enrichGarminRunActivities } from "../lib/garmin-run-enrich";
 import { uploadEnrichedToGarmin, type UploadRunResult } from "../lib/hevy-upload";
 import { enrichGarminGymActivities } from "../lib/garmin-gym-enrich";
@@ -188,6 +189,10 @@ if (garminClient) {
 // pipeline's close_yesterday did this until it was deleted with the Python engine on 13 Jul 2026.
 // It runs after the Garmin and Hevy steps, so a day closes on their latest numbers.
 await step("close-past-days", () => closePastDays(sql, todayLocal()));
+
+// Milestones (#1292): after the days are closed, so a day closed in this run counts. A milestone
+// reached since the last run is recorded and sends the milestone push, once.
+await step("milestones", () => recordMilestones(sql, todayLocal()));
 
 await step("notify", () => notifyPendingWorkouts(sql));
 

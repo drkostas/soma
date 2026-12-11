@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isMissingRelation } from "./missing-relation";
+import { isMissingRelation, orEmptyIfMissing } from "./missing-relation";
 
 describe("isMissingRelation", () => {
   it("recognises SQLSTATE 42P01 from the Neon HTTP driver (code on the error)", () => {
@@ -23,5 +23,21 @@ describe("isMissingRelation", () => {
     expect(isMissingRelation(new Error("getaddrinfo ENOTFOUND pg.gkos.dev"))).toBe(false);
     expect(isMissingRelation(null)).toBe(false);
     expect(isMissingRelation("42P01")).toBe(false);
+  });
+});
+
+describe("orEmptyIfMissing", () => {
+  it("passes the result through", async () => {
+    expect(await orEmptyIfMissing("test/through", Promise.resolve([1, 2]), [])).toEqual([1, 2]);
+  });
+
+  it("answers the empty value when the table is missing", async () => {
+    const err = Object.assign(new Error('relation "water_log" does not exist'), { code: "42P01" });
+    expect(await orEmptyIfMissing("test/missing", Promise.reject(err), [])).toEqual([]);
+  });
+
+  it("throws every other error", async () => {
+    const err = Object.assign(new Error("permission denied for table water_log"), { code: "42501" });
+    await expect(orEmptyIfMissing("test/other", Promise.reject(err), [])).rejects.toThrow("permission denied");
   });
 });

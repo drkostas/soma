@@ -14,6 +14,7 @@ import { MealCard } from "@/components/meal-card";
 import { DrinkLogger } from "@/components/drink-logger";
 import { ActivitySelector } from "@/components/activity-selector";
 import { DietModeCard } from "@/components/diet-mode-card";
+import { ReviewsCard } from "@/components/reviews-card";
 import { PrepSummary } from "@/components/prep-summary";
 import type { SlotBudgets } from "@/lib/nutrition-types";
 import type { MealItem } from "@/lib/meal-types";
@@ -1184,6 +1185,9 @@ export function NutritionDashboard({
 
         {/* Diet mode (#1289): the mode in force and the ones that can be chosen now. */}
         <DietModeCard onChanged={refreshData} />
+
+        {/* How it went (#1292): the week's grade, several weeks, the streak and milestones, the year. */}
+        <ReviewsCard />
 
         <div className="hidden lg:block">
           <PrepSummary meals={meals} ingredients={ingredients} desktop />

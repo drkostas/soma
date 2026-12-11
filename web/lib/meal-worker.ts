@@ -7,6 +7,10 @@
  * reason the capture is a row of its own.
  */
 import type { QueryFn } from "./db";
+import { dayBack } from "./calendar-days";
+
+/** The day a meal belongs to, counted back from the day he was talking (lib/calendar-days). */
+export { dayBack };
 import { claimNextCapture, finishCapture, getCapture, MAX_ATTEMPTS, saveMessages, type CaptureMessage, type CaptureRow, type CaptureStatus } from "./meal-capture";
 import { fastParse, type CatalogEntry } from "./meal-fast-path";
 import { buildAgentContext, renderContext } from "./nutrition-agent-context";
@@ -108,20 +112,6 @@ async function budgetForDay(
     // figure of speech. Unlike dayLeft this does not depend on a plan existing.
     consumed,
   };
-}
-
-/**
- * The day a meal belongs to, counted back from the day he was talking.
- *
- * Plain date arithmetic in UTC on purpose: these are calendar days from `todayAthlete`, not
- * instants, so constructing them as local dates would shift them across a timezone boundary.
- */
-export function dayBack(date: string, offset: number): string {
-  if (!offset) return date;
-  const d = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return date;
-  d.setUTCDate(d.getUTCDate() - offset);
-  return d.toISOString().slice(0, 10);
 }
 
 async function writeMeal(
