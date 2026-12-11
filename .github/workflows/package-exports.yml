@@ -19,9 +19,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      # Node 24 brings npm 11, whose npm ci accepts universal's lockfile as it is (npm 10, with
+      # Node 22, asks for a typescript entry the lockfile leaves out). Nothing from the packages
+      # runs here, only their type files are read, so the Node version changes no result.
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: |
             web/package-lock.json
