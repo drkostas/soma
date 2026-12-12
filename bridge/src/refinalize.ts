@@ -13,7 +13,7 @@ import { openDb, type Db, jsonValue } from "./db";
 import { stravaCreds, loadSession, saveSession, sessionValid, login, setActivityDetails } from "./strava-web";
 import { kiteActivityName, generateKiteStravaDescription } from "./kite-description";
 import { gymDescriptionFor } from "./gym-description";
-import { imagePathFor } from "./share-image";
+import { imagePathFor, recordPhoto } from "./share-image";
 
 
 async function stravaIdFor(db: Db, gid: number): Promise<number | null> {
@@ -80,6 +80,7 @@ async function main(): Promise<void> {
     for (const j of jobs) {
       try {
         await setActivityDetails(page, j.stravaId, { title: j.title, description: j.description, imagePath: j.imagePath, replacePhoto: true });
+        await recordPhoto(db, j.gid, !!j.imagePath, j.imagePath ? null : "no image at re-finalize");
         console.log(`  ${j.gid} -> strava/${j.stravaId}: re-finalized ("${j.title}")`);
         done += 1;
       } catch (e) {
