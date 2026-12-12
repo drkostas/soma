@@ -23,6 +23,7 @@ import { recordMilestones } from "../lib/reviews";
 import { enrichGarminRunActivities } from "../lib/garmin-run-enrich";
 import { uploadEnrichedToGarmin, type UploadRunResult } from "../lib/hevy-upload";
 import { enrichGarminGymActivities } from "../lib/garmin-gym-enrich";
+import { drawShareAssets } from "../lib/strava-share-assets";
 import { pushWeightsToGarmin } from "../lib/weight-push";
 import { notifyPendingWorkouts } from "../lib/notify";
 import { runPipelineGarminSteps } from "../lib/sync-lock";
@@ -195,6 +196,11 @@ await step("close-past-days", () => closePastDays(sql, todayLocal()));
 await step("milestones", () => recordMilestones(sql, todayLocal()));
 
 await step("notify", () => notifyPendingWorkouts(sql));
+
+// The picture and gym description the Strava bridge posts with each activity. The bridge runs on a
+// GitHub-hosted runner that cannot reach this host, so they are drawn here and stored in the
+// database for it. After the Garmin steps, so an activity that landed in this run is drawn too.
+await step("strava-share-assets", () => drawShareAssets(sql, webBaseUrl));
 
 await recordRun();
 

@@ -105,11 +105,16 @@ async function deleteExistingPhotos(page: Page): Promise<number> {
 /** Set title + description + attach an image on an activity's edit page, then Save. */
 export async function setActivityDetails(
   page: Page, activityId: number,
-  opts: { title?: string | null; description?: string | null; imagePath?: string | null; replacePhoto?: boolean } = {},
-): Promise<void> {
+  opts: { title?: string | null; description?: string | null; imagePath?: string | null; replacePhoto?: boolean; onlyIfNoPhoto?: boolean } = {},
+): Promise<{ alreadyHadPhoto: boolean }> {
   const replacePhoto = opts.replacePhoto ?? true;
   await page.goto(`https://www.strava.com/activities/${activityId}/edit`, { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForTimeout(3000);
+  // Adding a photo to an activity that already has one would put a second copy beside it, so a
+  // caller that does not know whether the photo landed asks for it only when Strava shows none.
+  if (opts.onlyIfNoPhoto && (await page.locator(`img[src*="${PHOTO_CDN}"]`).count()) > 0) {
+    return { alreadyHadPhoto: true };
+  }
   if (opts.title) {
     const t = page.locator("input#activity_name");
     if (await t.count()) await t.first().fill(opts.title);
@@ -129,6 +134,7 @@ export async function setActivityDetails(
   }
   await page.getByRole("button", { name: "Save" }).first().click();
   await page.waitForTimeout(5000);
+  return { alreadyHadPhoto: false };
 }
 
 /** Read the user's OWN Strava activity ids from the training log (not the social feed). */

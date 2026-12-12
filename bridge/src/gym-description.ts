@@ -42,6 +42,12 @@ export async function gymDescriptionFor(
   const hevyId = await hevyIdForActivity(db, gid);
   if (!hevyId) return { description: null, note: "not a synced Hevy workout" };
 
+  // The sync stores it beside the picture, because this runner cannot reach the host that writes
+  // it (see share-image.ts). The site is only the fallback for one the sync has not stored yet.
+  const stored = await db.query("SELECT description FROM strava_share_asset WHERE garmin_activity_id=$1", [gid]);
+  const kept = stored.rows[0]?.description;
+  if (typeof kept === "string" && kept.trim()) return { description: kept, note: "" };
+
   const url = `${SOMA}/api/workout/${hevyId}/description`;
   let note = "";
   for (let attempt = 1; attempt <= 2; attempt++) {

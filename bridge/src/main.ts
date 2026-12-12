@@ -17,7 +17,7 @@ import { findMissed, lookbackStart, type GarminActivitySummary } from "./dedup";
 import { mainGarminClient, getActivitiesByDate, getActivity, downloadFit } from "./garmin";
 import { parseGarthDump, serializeGarthDump, isOauth2Expired, refreshOauth2, uploadFit } from "./facterino";
 import { stravaCreds, loadSession, saveSession, sessionValid, login, ownActivityIds, setActivityDetails } from "./strava-web";
-import { imagePathFor } from "./share-image";
+import { imagePathFor, recordPhoto, photosOwed } from "./share-image";
 
 const FORWARD_POLL_MS = 15_000;
 const FORWARD_TRIES = 48; // ~12 min for Garmin→Strava forward
@@ -106,8 +106,9 @@ async function main(): Promise<void> {
   const acts = await getActivitiesByDate(garmin, start, today);
   const toPush = await missed(db, acts);
 
-  if (!toPush.length) { console.log("RESULT: nothing to push (all recent activities on Strava)"); await db.end(); return; }
-  console.log(`bridge: ${toPush.length} to push: ${toPush.map((a) => a.activityId).join(", ")} (live=${live})`);
+  const owed = await photosOwed(db);
+  if (!toPush.length && !owed.length) { console.log("RESULT: nothing to push (all recent activities on Strava)"); await db.end(); return; }
+  console.log(`bridge: ${toPush.length} to push: ${toPush.map((a) => a.activityId).join(", ")}; ${owed.length} owed a photo: ${owed.map((o) => o.gid).join(", ")} (live=${live})`);
 
   if (!live) {
     console.log("RESULT: DRY RUN — would push:", toPush.map((a) => `${a.activityName || "Workout"}(${a.activityId})`).join(" ;; "));
@@ -166,15 +167,33 @@ async function main(): Promise<void> {
       }
       await recordUpload(db, gid, Number(newId)); // resolve the claim BEFORE finalize
       await setActivityDetails(page, Number(newId), { title: name, description: desc, imagePath: img, replacePhoto: true });
+      await recordPhoto(db, gid, !!img, imgNote || "no image");
       pushed.push(`${name}->strava/${newId}${img ? "" : " NO_PHOTO"}`);
       if (!img) issues.push(`${name}: NO_PHOTO (${imgNote || "no image"}) — re-finalize with the refinalize-strava workflow`);
       console.log(`pushed ${name} (${gid}) -> strava/${newId}${img ? " with photo" : ` WITHOUT photo (${imgNote})`}`);
     } catch (e) { issues.push(`${name}: ${(e as Error).message.slice(0, 60)}`); }
   }
+  // Activities forwarded without their photo get it now that the sync has stored it. Only the
+  // photo is added: the title and description stay as they are on Strava, which the person may
+  // have edited, and no photo already there is removed.
+  const healed: string[] = [];
+  for (const o of owed) {
+    if (pushed.some((p) => p.includes(`strava/${o.stravaId}`))) continue;
+    try {
+      const { path } = await imagePathFor(db, o.gid, "heal");
+      if (!path) continue;
+      const { alreadyHadPhoto } = await setActivityDetails(page, o.stravaId, { imagePath: path, replacePhoto: false, onlyIfNoPhoto: true });
+      await recordPhoto(db, o.gid, true, null);
+      if (alreadyHadPhoto) { console.log(`strava/${o.stravaId} (${o.gid}) already has a photo, recorded it`); continue; }
+      healed.push(`${o.gid}->strava/${o.stravaId}`);
+      console.log(`added the missing photo to strava/${o.stravaId} (${o.gid})`);
+    } catch (e) { issues.push(`photo for strava/${o.stravaId}: ${(e as Error).message.slice(0, 60)}`); }
+  }
   await browser.close();
   await db.end();
 
   const parts: string[] = [];
+  if (healed.length) parts.push("PHOTO ADDED: " + healed.join(" ;; "));
   if (pushed.length) parts.push("PUSHED: " + pushed.join(" ;; "));
   if (issues.length) parts.push("ISSUES: " + issues.join(" ;; "));
   console.log("RESULT: " + (parts.length ? parts.join(" | ") : "nothing to push"));
