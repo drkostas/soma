@@ -1,5 +1,6 @@
 import withSerwistInit from "@serwist/next";
 import type { NextConfig } from "next";
+import { DEMO_API_CDN, DEMO_PAGE_CDN } from "./lib/demo-cdn";
 
 const withSerwist = withSerwistInit({
   swSrc: "app/sw.ts",
@@ -10,11 +11,16 @@ const withSerwist = withSerwistInit({
 /**
  * The public demo's data moves forward once a week, but every page view (crawlers included) ran
  * its queries, and the demo's database is billed for every minute it is awake after a request
- * (#1233). On a demo build the CDN serves pages for six hours instead, then refreshes them in the
- * background. `/api` is left alone, because the cron jobs in vercel.json must reach the function.
+ * (#1233). On a demo build the CDN serves pages for a day instead, then refreshes them in the
+ * background, so a page re-renders at most about once a day per URL and region.
+ *
+ * The demo's read-only API answers get the same treatment. Their header used to be set in the
+ * proxy, and Vercel's CDN never cached it: two identical GETs to /api/health/today both came back
+ * MISS. A header from these rules is read by the CDN, which is why the pages already came back HIT.
+ * The API paths that must reach the function every time stay out: the cron jobs in vercel.json,
+ * the chat, the sign-in routes and the webhooks.
  * Only Vercel's CDN reads `Vercel-CDN-Cache-Control`; outside the demo nothing changes.
  */
-const DEMO_PAGE_CDN = "max-age=21600, stale-while-revalidate=86400";
 
 const nextConfig: NextConfig = {
   turbopack: {},
@@ -25,6 +31,10 @@ const nextConfig: NextConfig = {
       {
         source: "/:path((?!api/|_next/).*)",
         headers: [{ key: "Vercel-CDN-Cache-Control", value: DEMO_PAGE_CDN }],
+      },
+      {
+        source: "/api/:path((?!cron/|chat|auth/|webhooks/).*)",
+        headers: [{ key: "Vercel-CDN-Cache-Control", value: DEMO_API_CDN }],
       },
     ];
   },

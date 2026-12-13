@@ -1,7 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import config from "../next.config";
-
-const DEMO_PAGE_CDN = "max-age=21600, stale-while-revalidate=86400";
+import { DEMO_PAGE_CDN, DEMO_API_CDN } from "./demo-cdn";
 
 const saved = process.env.DEMO_MODE;
 afterEach(() => {
@@ -14,7 +13,7 @@ const rules = async (): Promise<Rule[]> =>
   ((await (config as { headers?: () => Promise<Rule[]> }).headers?.()) ?? []) as Rule[];
 
 describe("CDN caching of the demo's pages (#1233)", () => {
-  it("lets Vercel's CDN keep the demo's pages for six hours", async () => {
+  it("lets Vercel's CDN keep the demo's pages for a day", async () => {
     process.env.DEMO_MODE = "true";
     const [rule] = await rules();
     expect(rule.headers).toEqual([{ key: "Vercel-CDN-Cache-Control", value: DEMO_PAGE_CDN }]);
@@ -30,6 +29,20 @@ describe("CDN caching of the demo's pages (#1233)", () => {
     expect(re.test("/api/cron/hevy-sync")).toBe(false);
     expect(re.test("/api/sync/status")).toBe(false);
     expect(re.test("/_next/static/chunks/a.js")).toBe(false);
+  });
+
+  it("caches the demo's read-only API answers, but never the cron, chat, sign-in or webhook routes", async () => {
+    process.env.DEMO_MODE = "true";
+    const [, rule] = await rules();
+    expect(rule.headers).toEqual([{ key: "Vercel-CDN-Cache-Control", value: DEMO_API_CDN }]);
+    const re = new RegExp("^/api/" + rule.source.replace("/api/:path(", "(") + "$");
+    expect(re.test("/api/health/today")).toBe(true);
+    expect(re.test("/api/sync/status")).toBe(true);
+    expect(re.test("/api/cron/hevy-sync")).toBe(false);
+    expect(re.test("/api/chat")).toBe(false);
+    expect(re.test("/api/chat/stream")).toBe(false);
+    expect(re.test("/api/auth/session")).toBe(false);
+    expect(re.test("/api/webhooks/hevy")).toBe(false);
   });
 
   it("adds nothing outside the demo", async () => {
