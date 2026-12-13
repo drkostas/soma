@@ -9,8 +9,6 @@ const isDev = process.env.NODE_ENV !== "production";
 // In the demo these read-only API answers are fixed, so Vercel's CDN can hold them
 // and a page view need not re-invoke a function. Cron, chat, auth and webhooks are
 // left out: they must run or must stay fresh.
-const DEMO_API_UNCACHED = ["/api/cron", "/api/chat", "/api/auth", "/api/webhooks"];
-const DEMO_API_CDN_SECONDS = 3600;
 
 /** Dev-only CORS so the universal Expo app can consume this API cross-origin. */
 function withDevCors(res: NextResponse, isApi: boolean): NextResponse {
@@ -85,11 +83,9 @@ const authProxy = auth((req) => {
         true,
       );
     }
-    const res = withDevCors(NextResponse.next(), isApi);
-    if (isApi && req.method === "GET" && !DEMO_API_UNCACHED.some((p) => pathname.startsWith(p))) {
-      res.headers.set("Vercel-CDN-Cache-Control", `max-age=${DEMO_API_CDN_SECONDS}`);
-    }
-    return res;
+    // The demo's read cache header lives in next.config.ts, because Vercel's CDN did not cache
+    // on a header set here.
+    return withDevCors(NextResponse.next(), isApi);
   }
 
   // Always allow auth routes, login page, and the share-card + description APIs, which the sync
