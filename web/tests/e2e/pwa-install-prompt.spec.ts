@@ -14,8 +14,11 @@ test.describe("PWA install prompt", () => {
   test("is absent on a desktop browser", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "desktop project only");
     await page.goto("/", { waitUntil: "networkidle" });
-    // Give the client effect a beat: if it were going to mount, it would by now.
-    await page.waitForTimeout(500);
+    // The prompt is a client-only component whose visibility is decided at render time
+    // by useSyncExternalStore, so once the home page has rendered the mount decision has
+    // already been made. Wait for the dashboard heading, a stable condition, rather than a
+    // fixed delay, then assert the prompt never mounted on a desktop browser.
+    await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
     await expect(page.locator(PROMPT)).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("pwa-desktop-absent.png") });
   });
