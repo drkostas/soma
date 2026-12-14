@@ -22,7 +22,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Cache node_modules
+        id: npm-cache
+        uses: actions/cache@v4
+        with:
+          path: universal/node_modules
+          key: ${{ runner.os }}-node22-universal-${{ hashFiles('universal/package-lock.json') }}
       - name: Install
+        if: steps.npm-cache.outputs.cache-hit != 'true'
         run: npm ci || npm install
       - name: Typecheck
         run: npm run typecheck
