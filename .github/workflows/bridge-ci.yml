@@ -22,7 +22,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Cache node_modules
+        id: npm-cache
+        uses: actions/cache@v4
+        with:
+          path: bridge/node_modules
+          key: ${{ runner.os }}-node22-bridge-${{ hashFiles('bridge/package-lock.json') }}
       - name: Install
+        if: steps.npm-cache.outputs.cache-hit != 'true'
         run: npm ci || npm install
       - name: Build (tsc)
         run: npm run build
