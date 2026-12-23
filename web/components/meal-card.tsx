@@ -4,52 +4,21 @@ import { useRouter } from "next/navigation";
 
 import { useState, useMemo } from "react";
 import { MACRO_COLORS } from "soma-style/colors";
+import { activeVariation, setActivePortions, startVariations, type VariationSet } from "macro-engine-core";
 import { Trash2, Plus, ChevronDown, ChevronUp, X } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/number-input";
 import { IngredientPicker } from "@/components/ingredient-picker";
 import { ComposeMealView } from "@/components/compose-meal-view";
+import { RecentMeals } from "@/components/recent-meals";
 import { MealDetailModal } from "@/components/meal-detail-modal";
 import { type Ingredient, type PortionResult, solvePortions, computeItemMacros } from "@/lib/portion-solver";
 import { ProteinQualityPill } from "@/lib/per-meal-protein";
 import type { SlotBudget } from "@/lib/nutrition-types";
+import type { RecentMealView } from "@/lib/recent-meals";
 import type { MealItem, PresetItems } from "@/lib/meal-types";
-
-/** Generate a readable name from meal items, e.g. "Salmon, Broccoli & Yogurt" */
-function autoMealName(items: MealItem[]): string {
-  if (!items || items.length === 0) return "Custom meal";
-  // Sort by food type priority (solids first, supplements last), then by calories
-  const namePriority = (id: string) => {
-    const s = (id || "").toLowerCase();
-    if (/whey|protein_powder|creatine|supplement|flax/.test(s)) return 3;
-    if (/milk|water|juice|yogurt/.test(s)) return 2;
-    return 1;
-  };
-  const sorted = [...items].sort((a, b) => {
-    const pa = namePriority(a.ingredient_id || a.name || "");
-    const pb = namePriority(b.ingredient_id || b.name || "");
-    if (pa !== pb) return pa - pb;
-    return (b.calories || 0) - (a.calories || 0);
-  });
-  const top = sorted.slice(0, 3);
-  const names = top.map((item) => {
-    // Use name field if present, otherwise prettify ingredient_id
-    const raw = item.name || item.ingredient_id || "";
-    return raw
-      .replace(/_raw$/, "")
-      .replace(/_(dry|whole)$/i, "")
-      .replace(/_\d+pct$/i, "")
-      .replace(/^protein_powder_whey$/, "whey")
-      .replace(/^greek_yogurt.*/, "yogurt")
-      .replace(/_/g, " ")
-      .replace(/\b\w/g, (c: string) => c.toUpperCase())
-      .trim();
-  });
-  if (names.length <= 1) return names[0] || "Custom meal";
-  if (names.length === 2) return `${names[0]} & ${names[1]}`;
-  return `${names[0]}, ${names[1]} & ${names[2]}`;
-}
+import { autoMealName } from "@/lib/meal-name";
 
 // ── Constants ─────────────────────────────────────────────────
 
@@ -116,6 +85,8 @@ interface MealCardProps {
   skipped?: boolean;
   slotBudget?: SlotBudget | null;
   ingredients?: Ingredient[];
+  /** The meals eaten lately in this slot, for logging one again (#1293). */
+  recentMeals?: RecentMealView[];
   /** Daily P/C/F/Fi/kcal targets — drives goalposts in compose view. */
   dayTargets?: { protein: number; carbs: number; fat: number; fiber: number; calories: number } | null;
   /** Daily P/C/F/Fi/kcal consumed today across all slots, raw (no live preview). */
@@ -163,6 +134,7 @@ export function MealCard({
   skipped,
   slotBudget,
   ingredients,
+  recentMeals = [],
   dayTargets,
   dayConsumed,
   weightKg,
@@ -184,7 +156,9 @@ export function MealCard({
   const [showCompose, setShowCompose] = useState(false);
   const [selectedIngredients, setSelectedIngredients] = useState<Set<string>>(new Set());
   const router = useRouter();   // T3a: refresh the server-loaded ingredient list after a confirm
-  const [composedPortions, setComposedPortions] = useState<PortionResult[] | null>(null);
+  // The meal being composed, in one version or several side by side (#1293). `showCompose` is the
+  // ingredient picker, which can be open over it to change the active version's foods.
+  const [variations, setVariations] = useState<VariationSet<PortionResult> | null>(null);
   const [showSavePrompt, setShowSavePrompt] = useState(false);
   const [savePresetName, setSavePresetName] = useState("");
   const [lastComposedItems, setLastComposedItems] = useState<MealItem[] | null>(null);
@@ -353,7 +327,8 @@ export function MealCard({
     // Carbs / fat / fiber emerge from ingredient selection.
     const kcal = slotBudget ? Number(slotBudget.calories) || 500 : 500;
     const portions = solvePortions(selected, { calories: kcal });
-    setComposedPortions(portions);
+    setVariations((v) => (v ? setActivePortions(v, portions) : startVariations(portions)));
+    setShowCompose(false);
   };
 
   const handleComposeLog = async (
@@ -362,12 +337,6 @@ export function MealCard({
   ) => {
     setLogging(true);
     try {
-      // If editing, delete the old meal first
-      if (editingMealId) {
-        await fetch(`/api/nutrition/log-meal?id=${editingMealId}`, { method: "DELETE" });
-        setEditingMealId(null);
-      }
-
       const res = await fetch("/api/nutrition/log-meal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -378,10 +347,16 @@ export function MealCard({
         }),
       });
       if (res.ok) {
+        // An edited meal's old row goes only once the new one is stored, so a failed save loses nothing.
+        if (editingMealId) {
+          await fetch(`/api/nutrition/log-meal?id=${editingMealId}`, { method: "DELETE" });
+          setEditingMealId(null);
+          setEditingMealMacros(null);
+        }
         // Store for potential save-as-preset
         setLastComposedItems(items);
         setLastComposedTotals(totals);
-        setComposedPortions(null);
+        setVariations(null);
         setSelectedIngredients(new Set());
         setShowCompose(false);
         onTotalsPreview?.(slot, null); // clear live preview before refresh
@@ -459,23 +434,25 @@ export function MealCard({
         };
       })
       .filter((p): p is PortionResult => p !== null);
-    setComposedPortions(portions);
+    setVariations(startVariations(portions));
     setSelectedPreset(null);
     setShowPicker(false);
   };
 
   const handleEditIngredients = () => {
-    // Go back to picker, pre-selecting current ingredients from the composed portions
-    if (composedPortions) {
-      const ids = new Set(composedPortions.map((p) => p.ingredient_id));
-      setSelectedIngredients(ids);
-    }
-    setComposedPortions(null);
+    // Open the picker with the active version's foods selected; the other versions wait behind it.
+    if (variations) setSelectedIngredients(new Set(activeVariation(variations).portions.map((p) => p.ingredient_id)));
     setShowCompose(true);
   };
 
+  /** Closing the picker opened from a meal being composed goes back to that meal. */
+  const handlePickerCancel = () => {
+    if (variations) setShowCompose(false);
+    else handleComposeCancel();
+  };
+
   const handleComposeCancel = () => {
-    setComposedPortions(null);
+    setVariations(null);
     setSelectedIngredients(new Set());
     setShowCompose(false);
     setEditingMealId(null);
@@ -634,7 +611,7 @@ export function MealCard({
           )}
 
           {/* Water preload reminder for unfilled slots */}
-          {!disabled && !skipped && meals.length === 0 && !showPicker && !selectedPreset && !showCompose && !composedPortions && (
+          {!disabled && !skipped && meals.length === 0 && !showPicker && !selectedPreset && !showCompose && !variations && (
             <div className="text-[10px] text-blue-400 text-center py-0.5">
               Drink 500ml water 30 min before eating
             </div>
@@ -662,8 +639,19 @@ export function MealCard({
             </div>
           )}
 
+          {/* The meals eaten lately in this slot, one tap to log one again (#1293) */}
+          {!disabled && !skipped && !selectedPreset && !showCompose && !variations && !showQuickAdd && (showPicker || meals.length === 0) && (
+            <RecentMeals
+              meals={recentMeals}
+              date={date}
+              slot={slot}
+              limit={showPicker ? 5 : 3}
+              onLogged={() => { setShowPicker(false); onMealLogged(slot); }}
+            />
+          )}
+
           {/* Empty slot — Add meal + Quick add + Skip side by side */}
-          {!disabled && !skipped && !showPicker && !selectedPreset && !showCompose && !composedPortions && !showQuickAdd && meals.length === 0 && (
+          {!disabled && !skipped && !showPicker && !selectedPreset && !showCompose && !variations && !showQuickAdd && meals.length === 0 && (
             <div className="flex gap-2">
               <Button variant="ghost" size="sm" className="flex-1 text-muted-foreground" onClick={() => setShowPicker(true)}>
                 <Plus className="h-3.5 w-3.5 mr-1" /> Add meal
@@ -679,7 +667,7 @@ export function MealCard({
           )}
 
           {/* Has meals — Add meal + Quick add buttons */}
-          {!disabled && !skipped && !showPicker && !selectedPreset && !showCompose && !composedPortions && !showQuickAdd && meals.length > 0 && (
+          {!disabled && !skipped && !showPicker && !selectedPreset && !showCompose && !variations && !showQuickAdd && meals.length > 0 && (
             <div className="flex gap-2">
               <Button variant="ghost" size="sm" className="flex-1 text-muted-foreground" onClick={() => setShowPicker(true)}>
                 <Plus className="h-3.5 w-3.5 mr-1" /> Add meal
@@ -875,19 +863,20 @@ export function MealCard({
           })()}
 
           {/* Ingredient picker (compose step 1) */}
-          {!disabled && showCompose && !composedPortions && (
+          {!disabled && showCompose && (
             <IngredientPicker
               ingredients={(ingredients ?? []) as Ingredient[]}
               selected={selectedIngredients}
               onToggle={handleToggleIngredient}
               onDone={handleIngredientsDone}
-              onCancel={handleComposeCancel}
+              onCancel={handlePickerCancel}
+              onFavouriteChanged={() => router.refresh()}
               onIngredientAdded={(ing) => { setSelectedIngredients((prev) => new Set(prev).add(ing.id)); router.refresh(); }}
             />
           )}
 
           {/* Compose meal view (compose step 2) */}
-          {!disabled && composedPortions && (() => {
+          {!disabled && variations && !showCompose && (() => {
             // Per-meal compose budget: only kcal is slot-derived. Subtract kcal
             // already consumed by other meals in this slot so the composer
             // pacing bar reflects remaining headroom.
@@ -910,7 +899,8 @@ export function MealCard({
               : dayConsumed;
             return (
             <ComposeMealView
-              portions={composedPortions}
+              variations={variations}
+              onVariationsChange={(change) => setVariations((v) => (v && typeof change === "function" ? change(v) : v))}
               ingredients={(ingredients ?? []) as Ingredient[]}
               budget={composeBudget ?? null}
               dayTargets={dayTargets ?? null}
@@ -995,7 +985,7 @@ export function MealCard({
                   };
                 })
                 .filter((p): p is PortionResult => p !== null);
-              setComposedPortions(portions);
+              setVariations(startVariations(portions));
               // Store original macros for delta preview
               setEditingMealMacros({
                 calories: Number(detailMeal.calories) || 0,

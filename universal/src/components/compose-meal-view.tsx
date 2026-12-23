@@ -5,10 +5,15 @@ import { Text, Button } from "soma-style";
 import {
   logComposedMeal, deleteMeal, savePreset,
   isCountBased, countToGrams, gramsToCount, rawToCooked, cookedToRaw, hasRawCookedToggle,
-  researchIngredient, estimateIngredient, confirmIngredient,
+  researchIngredient, estimateIngredient, confirmIngredient, setFavourite,
   type Ingredient, type ComposeItem, type IngredientProposal,
 } from "../lib/api";
-import { solvePortions, computeItemMacros, rankIngredients, recentlyUsed, quickAddDefaults, canQuickAdd, isEstimated, type Ingredient as MEIngredient } from "macro-engine-core";
+import {
+  solvePortions, computeItemMacros, rankIngredients, recentlyUsed, quickAddDefaults, canQuickAdd, isEstimated,
+  favouriteIngredients, withFavourite, startVariations, activeVariation, addVariation, setActivePortions, switchVariation, removeVariation,
+  type Ingredient as MEIngredient,
+} from "macro-engine-core";
+import { VariationStrip } from "./variation-strip";
 
 /** The app Ingredient is structurally the macro-engine-core Ingredient (only `unit`
  *  differs by null vs undefined); cast so the app shares web's solver + macro math. */
@@ -40,6 +45,11 @@ function autoMealName(items: { ingredient_id: string; name?: string }[]): string
   if (names.length === 2) return `${names[0]} & ${names[1]}`;
   return `${names[0]}, ${names[1]} & ${names[2]}`;
 }
+
+/** One food of a version: its id and grams. The macros are worked out from the catalog when shown. */
+interface Portion { ingredient_id: string; grams: number }
+const toPortions = (g: Record<string, number>): Portion[] => Object.entries(g).map(([ingredient_id, grams]) => ({ ingredient_id, grams }));
+const toGrams = (ps: Portion[]): Record<string, number> => Object.fromEntries(ps.map((x) => [x.ingredient_id, x.grams]));
 
 /** Compose a meal from raw ingredients: search + category-grouped picker,
  *  per-ingredient editors (grams, or pieces for count-based, or cooked weight),
@@ -80,7 +90,14 @@ export function ComposeMealView({
   // The field is controlled with exactly the text the keyboard produced: rewriting the value while typing
   // (tried once, to replace the first keystroke in JS) makes Android move the caret and duplicate digits.
   // Selection on focus stays native; a person taps and then types, and the selection is in place by then.
-  const [grams, setGrams] = useState<Record<string, number>>(initialGrams ?? {});
+  // The meal in one version or several side by side (#1293). `grams` is the active one, and every
+  // editor below changes that one.
+  const [versions, setVersions] = useState(() => startVariations<Portion>(toPortions(initialGrams ?? {})));
+  const grams = useMemo(() => toGrams(activeVariation(versions).portions), [versions]);
+  const setGrams = (change: (g: Record<string, number>) => Record<string, number>) =>
+    setVersions((v) => setActivePortions(v, toPortions(change(toGrams(activeVariation(v).portions)))));
+  // Favourite marks changed here (#1293), shown at once and taken back if saving fails.
+  const [marks, setMarks] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [cookedMode, setCookedMode] = useState<Set<string>>(new Set());
   const [gramMode, setGramMode] = useState<Set<string>>(new Set());
@@ -91,14 +108,14 @@ export function ComposeMealView({
   const initKey = initialGrams ? Object.entries(initialGrams).map(([k, v]) => `${k}:${v}`).join(",") : "";
   // A new initial set replaces the grams: adjusted during render, not in an effect.
   const [seenInit, setSeenInit] = useState(initKey);
-  if (seenInit !== initKey) { setSeenInit(initKey); if (initialGrams) setGrams(initialGrams); }
+  if (seenInit !== initKey) { setSeenInit(initKey); if (initialGrams) setVersions(startVariations<Portion>(toPortions(initialGrams))); }
 
   // The catalog plus what was confirmed here this session (the parent's refetch replaces it).
   const catalog = useMemo(() => {
-    if (!added.length) return ingredients;
     const have = new Set(ingredients.map((i) => i.id));
-    return [...ingredients, ...added.filter((a) => !have.has(a.id))];
-  }, [ingredients, added]);
+    const all = added.length ? [...ingredients, ...added.filter((a) => !have.has(a.id))] : ingredients;
+    return Object.entries(marks).reduce((list, [id, on]) => withFavourite(list, id, on), all);
+  }, [ingredients, added, marks]);
   const byId = useMemo(() => new Map(catalog.map((i) => [i.id, i])), [catalog]);
   const selectedIds = Object.keys(grams).filter((id) => (grams[id] ?? 0) > 0 && byId.has(id));
 
@@ -106,6 +123,7 @@ export function ComposeMealView({
   // With a query: one ranked list, the ones already used first. Without: "Recently used", then the categories.
   const ranked = useMemo(() => (query ? rankIngredients(catalog, query) : []), [catalog, query]);
   const recent = useMemo(() => (query ? [] : recentlyUsed(catalog, 8)), [catalog, query]);
+  const favourites = useMemo(() => (query ? [] : favouriteIngredients(catalog)), [catalog, query]);
   const groups = useMemo(() => {
     const m = new Map<string, Ingredient[]>();
     for (const ing of query ? [] : catalog) {
@@ -116,6 +134,15 @@ export function ComposeMealView({
     const order = [...CATEGORY_ORDER, ...[...m.keys()].filter((c) => !CATEGORY_ORDER.includes(c))];
     return order.filter((c) => m.has(c)).map((c) => [c, m.get(c)!] as const);
   }, [catalog, query]);
+
+  // The versions with each food's macros, for the comparison.
+  const compared = useMemo(() => ({
+    ...versions,
+    variations: versions.variations.map((v) => ({
+      ...v,
+      portions: v.portions.filter((x) => x.grams > 0 && byId.has(x.ingredient_id)).map((x) => ({ ...x, ...im(byId.get(x.ingredient_id)!, x.grams) })),
+    })),
+  }), [versions, byId]);
 
   const totals = selectedIds.reduce(
     (a, id) => {
@@ -178,6 +205,15 @@ export function ComposeMealView({
   const toggleCooked = toggleSet(setCookedMode);
   const toggleGramMode = toggleSet(setGramMode);
 
+  async function markFavourite(ing: Ingredient) {
+    const was = Boolean(ing.is_favorite);
+    setMarks((m) => ({ ...m, [ing.id]: !was }));
+    setSourceErr(null);
+    if (await setFavourite(ing.id, !was)) return;
+    setMarks((m) => ({ ...m, [ing.id]: was }));
+    setSourceErr(`Could not save the favourite mark on ${ing.name}.`);
+  }
+
   // ── Beyond the catalog: search more (USDA + Open Food Facts), estimate with Claude, one-tap add ──
   async function searchMore() {
     if (query.length < 2) return;
@@ -227,14 +263,27 @@ export function ComposeMealView({
   const estBadge = <Text variant="micro" className="rounded-full border border-warm px-1 text-warm">est.</Text>;
   const renderRow = (ing: Ingredient) => {
     const on = (grams[ing.id] ?? 0) > 0;
+    const fav = Boolean(ing.is_favorite);
     return (
-      <Pressable key={ing.id} onPress={() => (on ? remove(ing.id) : add(ing.id))} className="flex-row items-center justify-between border-b border-border-subtle py-1.5">
-        <View className="flex-1 flex-row items-center gap-1.5 pr-2">
-          <Text variant="caption" className={on ? "text-teal" : "text-text"} numberOfLines={1}>{ing.name}</Text>
-          {isEstimated(ing) ? estBadge : null}
-        </View>
-        <Text variant="micro" className="text-text-muted tabular-nums">{on ? "✓ " : ""}{Math.round(ing.calories_per_100g)}/100g</Text>
-      </Pressable>
+      <View key={ing.id} className="flex-row items-center border-b border-border-subtle">
+        <Pressable
+          testID={`fav-${ing.id}`}
+          onPress={() => void markFavourite(ing)}
+          accessibilityRole="button"
+          accessibilityLabel={fav ? `Remove ${ing.name} from favourites` : `Add ${ing.name} to favourites`}
+          className="py-1.5 pr-2.5"
+          hitSlop={{ top: 4, bottom: 4, left: 8, right: 0 }}
+        >
+          <Text variant="caption" style={{ color: fav ? "#e0a458" : "#5a7a8a" }}>{fav ? "★" : "☆"}</Text>
+        </Pressable>
+        <Pressable testID={`ing-${ing.id}`} onPress={() => (on ? remove(ing.id) : add(ing.id))} className="flex-1 flex-row items-center justify-between py-1.5">
+          <View className="flex-1 flex-row items-center gap-1.5 pr-2">
+            <Text variant="caption" className={on ? "text-teal" : "text-text"} numberOfLines={1}>{ing.name}</Text>
+            {isEstimated(ing) ? estBadge : null}
+          </View>
+          <Text variant="micro" className="text-text-muted tabular-nums">{on ? "✓ " : ""}{Math.round(ing.calories_per_100g)}/100g</Text>
+        </Pressable>
+      </View>
     );
   };
   const sourceLabel = (p: IngredientProposal) => (p.source === "usda" ? "USDA" : p.source === "off" ? "Open Food Facts" : "Claude estimate");
@@ -295,7 +344,7 @@ export function ComposeMealView({
       const t = { calories: Math.round(totals.calories), protein: Math.round(totals.protein), carbs: Math.round(totals.carbs), fat: Math.round(totals.fat), fiber: Math.round(totals.fiber) };
       setSavePrompt({ items, totals: t, name: autoMealName(items) });
     } else {
-      setGrams({}); onLogged();
+      setVersions(startVariations<Portion>()); onLogged();
     }
   }
 
@@ -304,7 +353,7 @@ export function ComposeMealView({
     setSaving(true); setSaveErr(null);
     const ok = await savePreset(savePrompt.name.trim(), savePrompt.items, slot, savePrompt.totals);
     setSaving(false);
-    if (ok) { setSavePrompt(null); setGrams({}); onLogged(); }
+    if (ok) { setSavePrompt(null); setVersions(startVariations<Portion>()); onLogged(); }
     else setSaveErr("Couldn't save preset.");
   }
 
@@ -322,7 +371,7 @@ export function ComposeMealView({
         />
         {saveErr ? <Text variant="micro" className="text-danger">{saveErr}</Text> : null}
         <View className="flex-row justify-end gap-2">
-          <Button label="Skip" variant="ghost" size="sm" onPress={() => { setSavePrompt(null); setGrams({}); onLogged(); }} />
+          <Button label="Skip" variant="ghost" size="sm" onPress={() => { setSavePrompt(null); setVersions(startVariations<Portion>()); onLogged(); }} />
           <Button label={saving ? "…" : "Save preset"} variant="primary" size="sm" disabled={saving || !savePrompt.name.trim()} onPress={onSavePreset} />
         </View>
       </View>
@@ -332,8 +381,16 @@ export function ComposeMealView({
   return (
     <View className="gap-3">
       {/* Selected ingredients — grams / pieces / cooked-weight editors + live macros */}
-      {selectedIds.length ? (
+      {selectedIds.length || versions.variations.length > 1 ? (
         <View className="gap-2 rounded-lg border border-border-subtle p-3">
+          <VariationStrip
+            set={compared}
+            budgetKcal={slotBudget && slotBudget > 0 ? slotBudget : null}
+            nameOf={(x) => byId.get(x.ingredient_id)?.name ?? x.ingredient_id}
+            onSwitch={(id) => { setDraft({}); setVersions((v) => switchVariation(v, id)); }}
+            onAdd={() => { setDraft({}); setVersions((v) => addVariation(v)); }}
+            onRemove={(id) => { setDraft({}); setVersions((v) => removeVariation(v, id)); }}
+          />
           <Text variant="eyebrow" className="text-text-muted">In this meal</Text>
           {selectedIds.map((id) => {
             const ing = byId.get(id)!;
@@ -437,7 +494,7 @@ export function ComposeMealView({
             <Text variant="caption" className="font-semibold tabular-nums">
               {Math.round(totals.calories)} kcal · P{Math.round(totals.protein)} C{Math.round(totals.carbs)} F{Math.round(totals.fat)}
             </Text>
-            <Pressable testID="log-meal" onPress={onLog} disabled={busy || selectedIds.length === 0}><Button label={busy ? "…" : editMealId != null ? "Save changes" : "Log meal"} variant="primary" size="sm" disabled={busy || selectedIds.length === 0} onPress={onLog} /></Pressable>
+            <Pressable testID="log-meal" onPress={onLog} disabled={busy || selectedIds.length === 0}><Button label={busy ? "…" : editMealId != null ? "Save changes" : versions.variations.length > 1 ? "Log this version" : "Log meal"} variant="primary" size="sm" disabled={busy || selectedIds.length === 0} onPress={onLog} /></Pressable>
           </View>
         </View>
       ) : null}
@@ -451,11 +508,18 @@ export function ComposeMealView({
         onChangeText={setSearch}
         className="rounded-md border border-border-subtle px-3 py-2 text-text"
       />
+      {sourceErr ? <Text variant="micro" className="text-danger">{sourceErr}</Text> : null}
       <ScrollView className="max-h-72" keyboardShouldPersistTaps="handled">
         {query ? (
           ranked.length === 0 ? <Text variant="caption" className="text-text-muted">{"Nothing in your catalog matches \u201c" + query + "\u201d."}</Text> : ranked.map(renderRow)
         ) : (
           <>
+            {favourites.length ? (
+              <View className="mb-2" testID="favourites">
+                <Text variant="micro" className="mb-1 text-text-muted">Favourites</Text>
+                {favourites.map(renderRow)}
+              </View>
+            ) : null}
             {recent.length ? (
               <View className="mb-2">
                 <Text variant="micro" className="mb-1 text-text-muted">Recently used</Text>
@@ -500,7 +564,6 @@ export function ComposeMealView({
                 </Pressable>
               )
             ) : null}
-            {sourceErr ? <Text variant="micro" className="text-danger">{sourceErr}</Text> : null}
           </View>
         ) : null}
       </ScrollView>
