@@ -6,7 +6,7 @@ import type { LayerProps } from "react-map-gl/maplibre";
 import type { ExpressionSpecification } from "maplibre-gl";
 import type { FeatureCollection, Feature, LineString, Point } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
-import "@/lib/maplibre-worker";
+import { markMapDrawn } from "@/lib/maplibre-worker";
 
 export interface GpsPoint {
   lat: number;
@@ -155,6 +155,7 @@ export function RunMap({ points, height = 340 }: RunMapProps) {
         interactive={false}
         style={{ width: "100%", height: "100%" }}
         attributionControl={false}
+        onIdle={markMapDrawn}
       >
         <Source id="route" type="geojson" data={routeGeoJSON}>
           <Layer {...glowOuterLayer} />

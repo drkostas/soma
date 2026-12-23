@@ -18,6 +18,9 @@ for (const path of PAGES) {
     page.on("pageerror", (e) => failed.push(`script error: ${e.message}`));
     await page.goto(path);
     await page.waitForLoadState("networkidle");
+    // The maps ask another site for their tiles, so they can finish long after the page does.
+    const maps = page.locator(".maplibregl-map");
+    if (await maps.count()) await expect(page.locator(".maplibregl-map:not([data-drawn])")).toHaveCount(0, { timeout: 30_000 });
     // The charts draw themselves in for about a second and a half.
     await page.waitForTimeout(2000);
     // Kept from every run, passed or not, so a person can look at what the demo shows.
@@ -48,4 +51,18 @@ test("the water card warns of a lot of water with little sodium", { tag: "@live-
   await page.goto("/nutrition");
   await expect(page.getByTestId("hydration-low-sodium")).toContainText("You logged 1.2 L and 50 mg of sodium an hour");
   await page.getByTestId("hydration-card").screenshot({ path: "demo-pages/water-warning.png" });
+});
+
+test("the maps survive a change of the window's size", { tag: "@live-data" }, async ({ page }) => {
+  // maplibre-gl 6 took away map.transform, and an older react-map-gl read it on every resize (#1435).
+  const failed: string[] = [];
+  page.on("pageerror", (e) => failed.push(e.message));
+  await page.goto("/running");
+  await expect(page.locator("canvas.maplibregl-canvas").first()).toBeVisible();
+  const before = await page.locator("canvas.maplibregl-canvas").first().evaluate((c) => c.clientWidth);
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect.poll(() => page.locator("canvas.maplibregl-canvas").first().evaluate((c) => c.clientWidth)).not.toBe(before);
+  // The map sends its move events right after it takes the new size.
+  await page.waitForTimeout(500);
+  expect(failed).toEqual([]);
 });
