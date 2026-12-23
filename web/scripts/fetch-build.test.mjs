@@ -1,7 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   DEFAULTS,
@@ -11,6 +12,7 @@ import {
   manifestProblem,
   notFileOrFolder,
   parseArgs,
+  startedAs,
   unpackArchive,
   unsafePath,
 } from "./fetch-build.mjs";
@@ -262,4 +264,40 @@ describe("unpackArchive", () => {
     unpackArchive(archive({ commit: COMMIT, event: "push" }), target());
     expect(readdirSync(out()).sort()).toEqual([".next", "public", "web-build.json"]);
   });
+});
+
+describe("started as a command", () => {
+  let dir;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "fetch-build-test-"));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  // Node resolves links for a module's own address and leaves the typed path as it is.
+  it("knows the program that was started, also when its folder was reached through a link", () => {
+    mkdirSync(join(dir, "real"));
+    writeFileSync(join(dir, "real", "tool.mjs"), "");
+    writeFileSync(join(dir, "real", "other.mjs"), "");
+    symlinkSync(join(dir, "real"), join(dir, "linked"));
+    const url = pathToFileURL(realpathSync(join(dir, "real", "tool.mjs"))).href;
+    expect(startedAs(url, join(dir, "real", "tool.mjs"))).toBe(true);
+    expect(startedAs(url, join(dir, "linked", "tool.mjs"))).toBe(true);
+    expect(startedAs(url, join(dir, "linked", "other.mjs"))).toBe(false);
+    expect(startedAs(url, join(dir, "real", "absent.mjs"))).toBe(false);
+    expect(startedAs(url, undefined)).toBe(false);
+  });
+
+  // One start of Node, with no limit a busy machine could pass.
+  it(
+    "runs when its folder is reached through a link: no options is exit 1 with the usage line",
+    () => {
+      symlinkSync(dirname(fileURLToPath(import.meta.url)), join(dir, "scripts"));
+      const run = spawnSync(process.execPath, [join(dir, "scripts", "fetch-build.mjs")], { encoding: "utf8" });
+      expect(run.status).toBe(1);
+      expect(run.stderr).toMatch(/^fetch-build: usage/);
+    },
+    120_000,
+  );
 });

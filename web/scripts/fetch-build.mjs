@@ -24,10 +24,10 @@
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 export const DEFAULTS = { workflow: ".github/workflows/web-build.yml", branch: "main", artifact: "web-build" };
 export const MANIFEST = "web-build.json";
@@ -82,6 +82,21 @@ export function chooseArtifact(artifacts, want) {
 export function digestProblem(bytes, expected) {
   const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
   return digest === expected ? null : `the download has the digest ${digest}, GitHub reports ${expected}`;
+}
+
+/**
+ * Whether the module at `url` is the program that was started. Node resolves links for a
+ * module's own address and leaves the path on the command line as it was typed, so the two are
+ * compared by their real paths. Compared as written, a script reached through a linked folder
+ * ran nothing and ended with exit 0.
+ */
+export function startedAs(url, typed = process.argv[1]) {
+  if (!typed) return false;
+  try {
+    return realpathSync(typed) === realpathSync(fileURLToPath(url));
+  } catch {
+    return false;
+  }
 }
 
 /** A path inside the archive that would land outside the folder it is unpacked into. */
@@ -193,7 +208,7 @@ async function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (startedAs(import.meta.url)) {
   main().then(
     (code) => process.exit(code),
     (err) => {
