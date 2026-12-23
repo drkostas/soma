@@ -173,6 +173,9 @@ function StatusCard({ p }: { p: BodyComp["profile"] }) {
           {p.avgActualDeficit != null && (!p.window || p.window.active) ? ` · averaging ${Math.round(p.avgActualDeficit).toLocaleString()}` : ""}
         </Text>
       ) : null}
+      {p.energyDensity ? (
+        <Text variant="micro" className="text-text-muted" testID="bodycomp-energy-density">{p.energyDensity.text}</Text>
+      ) : null}
     </Card>
   );
 }

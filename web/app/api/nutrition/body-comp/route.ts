@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { KCAL_PER_KG_FAT, computeDeficitFromGoal, daysBetween, modeSetting, type ModeCalorieSettings } from "macro-engine-core";
+import { computeDeficitFromGoal, daysBetween, modeSetting, type ModeCalorieSettings } from "macro-engine-core";
 import { computeWeightEma } from "banister";
 import { keepPlausible } from "@/lib/weigh-ins";
 import { getDb } from "@/lib/db";
@@ -11,6 +11,7 @@ import { isMissingRelation, warnMissingRelationOnce } from "@/lib/missing-relati
 import { todayForRequest } from "@/lib/request-tz";
 import { bodyCompositionOn } from "@/lib/body-composition";
 import { readModeSettings } from "@/lib/diet-mode";
+import { energyDensityText, readEnergyDensity } from "@/lib/energy-density";
 
 
 /** What the trajectory looks like before any nutrition table exists. */
@@ -61,9 +62,11 @@ async function trajectory() {
   // at the profile's body fat (lib/body-composition), the same one the floor and the tier read, never
   // the stored estimated_ffm_kg, which had drifted from the profile's own weight and body fat.
   const today = await todayForRequest();
-  const [body, modeSettings] = await Promise.all([
+  const [body, modeSettings, density] = await Promise.all([
     bodyCompositionOn(sql, today, "body-comp-route"),
     readModeSettings(sql).catch(() => ({}) as ModeCalorieSettings),
+    // One number for every step from calories to kilograms below, the person's own once it is measured (#1343).
+    readEnergyDensity(sql, weightRows.map((w) => ({ date: w.date, weightKg: w.weight_kg })), today),
   ]);
   const missing: string[] = [];
   if (profile.estimated_bf_pct == null && body?.bodyFatSource !== "measured") missing.push("a body-fat estimate or measurement");
@@ -132,7 +135,7 @@ async function trajectory() {
   // Target calculations
   const targetWeight = Math.round((ffm / (1 - targetBf / 100)) * 10) / 10;
   const fatToLose = Math.max(0, currentFat - (targetWeight * targetBf / 100));
-  const totalDeficitNeeded = fatToLose * KCAL_PER_KG_FAT;
+  const totalDeficitNeeded = fatToLose * density.kcalPerKg;
   const daysRemaining = Math.max(1, daysBetween(today, targetDate));
   const weeksRemaining = Math.max(1, daysRemaining / 7);
   const targetDatePassed = targetDate < today;
@@ -147,10 +150,11 @@ async function trajectory() {
     targetBfPct: targetBf,
     targetDate,
     today,
+    kcalPerKg: density.kcalPerKg,
   });
   const requiredDeficit = targetDatePassed ? 0 : goal.required_deficit;
 
-  // Goal line: starts from first nutrition tracking day, loses at deficit/7700 kg/day
+  // Goal line: starts from first nutrition tracking day, loses the deficit over the calories in a kilogram each day
   const goalLine: { date: string; weight: number; bf: number }[] = [];
   const firstNutritionDay = await sql`SELECT MIN(date)::text AS d FROM nutrition_day`;
   const dietStartDate = firstNutritionDay[0]?.d || today;
@@ -159,7 +163,7 @@ async function trajectory() {
     || weights[weights.length - 1]?.weight || currentWeight;
   if (dietStartWeight > targetWeight) {
     const startDate = new Date(dietStartDate + "T12:00");
-    const dailyLossKg = deficit / KCAL_PER_KG_FAT;
+    const dailyLossKg = deficit / density.kcalPerKg;
     const daysToTarget = dailyLossKg > 0 ? Math.ceil((dietStartWeight - targetWeight) / dailyLossKg) : 365;
     const goalEndDate = new Date(startDate);
     goalEndDate.setDate(goalEndDate.getDate() + daysToTarget);
@@ -346,7 +350,7 @@ async function trajectory() {
   const weighIns = weightRows.map((w: Record<string, unknown>) => ({ date: String(w.date).slice(0, 10), weightKg: Number(w.weight_kg) }));
   // A day the person estimated themselves keeps that estimate instead of the spread rate (#1293).
   const estimates = dayIns.length ? await readDayEstimates(sql, dayIns[0].date, dayIns[dayIns.length - 1].date) : new Map<string, number>();
-  const reconciled = reconcile(weighIns, dayIns.map((d) => ({ ...d, estimatedKcal: estimates.get(d.date) ?? null })));
+  const reconciled = reconcile(weighIns, dayIns.map((d) => ({ ...d, estimatedKcal: estimates.get(d.date) ?? null })), { kcalPerKg: density.kcalPerKg });
   for (let i = 0; i < prepared.length; i++) {
     const p = prepared[i];
     const o = reconciled[i];
@@ -395,7 +399,7 @@ async function trajectory() {
     .filter(d => d.inWindow && d.cumulative != null)
     .map(d => ({
       date: d.date,
-      weight: Math.round((startWeightForPrediction + (d.cumulative as number) / KCAL_PER_KG_FAT) * 10) / 10, // cumulative is negative for deficit
+      weight: Math.round((startWeightForPrediction + (d.cumulative as number) / density.kcalPerKg) * 10) / 10, // cumulative is negative for deficit
       closed: d.closed,
     }));
 
@@ -422,6 +426,7 @@ async function trajectory() {
       deficit,
       ffm,
       fatToLose: Math.round(fatToLose * 10) / 10,
+      energyDensity: { kcalPerKg: density.kcalPerKg, source: density.source, text: energyDensityText(density) },
       daysRemaining,
       weeklyRate,
       requiredDeficit,

@@ -66,3 +66,8 @@ test("the maps survive a change of the window's size", { tag: "@live-data" }, as
   await page.waitForTimeout(500);
   expect(failed).toEqual([]);
 });
+
+test("the weight trajectory says how many calories one kilogram counts as", { tag: "@live-data" }, async ({ page }) => {
+  await page.goto("/nutrition");
+  await expect(page.getByTestId("bodycomp-energy-density")).toContainText(/1 kg (of your weight )?is counted as \d,\d{3} kcal/);
+});

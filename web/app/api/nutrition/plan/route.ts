@@ -8,6 +8,7 @@ import { computeAdaptiveContext } from "@/lib/adaptive-tdee";
 import { computeWeeklyAdherence } from "@/lib/adherence";
 import { isObservedDay } from "@/lib/observed-day";
 import { getLivePlan } from "@/lib/live-plan";
+import { readEnergyDensity } from "@/lib/energy-density";
 import { reconcile, type DayIn } from "@/lib/energy-reconcile";
 import { readDayEstimates } from "@/lib/day-estimate";
 import { nutritionEngagement, WEEK_ENGAGEMENT_FLOOR_DAYS } from "@/lib/engagement";
@@ -549,7 +550,7 @@ async function planForDay(req: NextRequest) {
   // the same definition lib/adaptive-tdee uses (#699). Since soma#891 a day is
   // OBSERVED when a person closed it or every slot was logged or skipped; any
   // other day is reconciled against the scale: the weight change between two
-  // weigh-ins, at 7700 kcal/kg, is spread over the unobserved share of the
+  // weigh-ins, at the calories a kilogram holds (lib/energy-density), is spread over the unobserved share of the
   // days between them (lib/energy-reconcile). For that the query spans back to
   // the last weigh-in before the window, not just seven days. lib/adaptive-tdee
   // stays on observed days only: an extrapolated day is derived from the scale,
@@ -659,8 +660,9 @@ async function planForDay(req: NextRequest) {
   });
   // A day the person estimated themselves keeps that estimate instead of the spread rate (#1293).
   const estimates = await readDayEstimates(sql, spanStart, date);
+  const density = await readEnergyDensity(sql, weighIns, date);
   const reconciled = new Map(
-    reconcile(weighIns, spanDays.map((d) => ({ ...d, estimatedKcal: estimates.get(d.date) ?? null }))).map((o) => [o.date, o]),
+    reconcile(weighIns, spanDays.map((d) => ({ ...d, estimatedKcal: estimates.get(d.date) ?? null })), { kcalPerKg: density.kcalPerKg }).map((o) => [o.date, o]),
   );
   const windowOut = trendRows.map((r: Record<string, unknown>) => {
     const o = reconciled.get(String(r.date));
