@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { toPath, athleteToday, getStaleDates, lateWeighInDates } from "./garmin-ingest";
+import {
+  toPath, athleteToday, getStaleDates, lateWeighInDates, lateActivityDates, listActivitiesBetween,
+} from "./garmin-ingest";
 import { buildRequest, DAILY_ENDPOINTS } from "garmin-auth/endpoints";
 import type { QueryFn } from "./db";
 
@@ -125,5 +127,117 @@ describe("lateWeighInDates", () => {
   it("takes the sample's own date when the summary has none", () => {
     const r = { dailyWeightSummaries: [{ allWeightMetrics: [{ calendarDate: "2026-09-21" }] }] };
     expect(lateWeighInDates(r, [])).toEqual(["2026-09-21"]);
+  });
+});
+
+/**
+ * ⛔ AN ACTIVITY THAT REACHES GARMIN LATE WAS NEVER COLLECTED. Activity discovery runs only for the days
+ * `getStaleDates` names, and it names a day by its heart rate and health summary. A run uploaded the next
+ * day, onto a day already complete by those measures, was never discovered, stored or bridged. One list over
+ * the window says which activities Garmin holds; the day of any soma has no summary for gets fetched again.
+ */
+describe("lateActivityDates", () => {
+  const entry = (id: number | string, start: string) => ({ activityId: id, startTimeLocal: start });
+
+  it("names the day of an activity Garmin lists and soma has not stored", () => {
+    const listed = [entry(21001, "2026-12-22 11:02:39"), entry(21000, "2026-12-20 08:33:43")];
+    expect(lateActivityDates(listed, [21000])).toEqual(["2026-12-22"]);
+  });
+
+  it("names nothing when every listed activity is stored", () => {
+    const listed = [entry(21001, "2026-12-22 11:02:39"), entry(21000, "2026-12-20 08:33:43")];
+    expect(lateActivityDates(listed, [21000, 21001])).toEqual([]);
+  });
+
+  it("matches a stored id that comes back from the database as text", () => {
+    expect(lateActivityDates([entry(23456789012, "2026-12-22 11:02:39")], ["23456789012"])).toEqual([]);
+    expect(lateActivityDates([entry("23456789012", "2026-12-22 11:02:39")], [23456789012])).toEqual([]);
+  });
+
+  it("names a day once when two of its activities are missing, newest day first", () => {
+    const listed = [
+      entry(3, "2026-12-14 18:00:00"), entry(2, "2026-12-14 07:00:00"), entry(1, "2026-12-09 07:00:00"),
+      entry(4, "2026-12-20 07:00:00"),
+    ];
+    expect(lateActivityDates(listed, [])).toEqual(["2026-12-20", "2026-12-14", "2026-12-09"]);
+  });
+
+  it("names a day that holds one stored and one missing activity", () => {
+    const listed = [entry(2, "2026-12-14 18:00:00"), entry(1, "2026-12-14 07:00:00")];
+    expect(lateActivityDates(listed, [1])).toEqual(["2026-12-14"]);
+  });
+
+  it("takes the local start date, not the GMT one, since Garmin files the activity under its local day", () => {
+    // 00:30 local time in a zone two hours ahead of GMT is still the day before in GMT.
+    const listed = [{ activityId: 9, startTimeLocal: "2026-12-22 00:30:00", startTimeGMT: "2026-12-21 22:30:00" }];
+    expect(lateActivityDates(listed, [])).toEqual(["2026-12-22"]);
+  });
+
+  it("leaves out an entry with no id or no start time, which names no day", () => {
+    const listed = [
+      { startTimeLocal: "2026-12-22 11:02:39" }, { activityId: 5 }, { activityId: 6, startTimeLocal: null },
+      { activityId: 7, startTimeLocal: "not a date" }, null,
+    ];
+    expect(lateActivityDates(listed, [])).toEqual([]);
+  });
+
+  it("copes with an empty or unexpected answer instead of throwing", () => {
+    expect(lateActivityDates([], [])).toEqual([]);
+    expect(lateActivityDates(null, [])).toEqual([]);
+    expect(lateActivityDates({ activities: [] }, [])).toEqual([]);
+  });
+});
+
+describe("listActivitiesBetween", () => {
+  /** A client that answers the activity list from `all`, by the start and limit each call asks for. */
+  function fakeClient(all: unknown[]) {
+    const paths: string[] = [];
+    const client = {
+      connectapi: async <T = unknown>(path: string): Promise<T> => {
+        paths.push(path);
+        const q = new URLSearchParams(path.split("?")[1]);
+        const start = Number(q.get("start"));
+        return all.slice(start, start + Number(q.get("limit"))) as T;
+      },
+    };
+    return { client, paths };
+  }
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ activityId: i + 1 }));
+
+  it("asks Garmin for the whole range in one call when it fits a page", async () => {
+    const { client, paths } = fakeClient(many(3));
+    const r = await listActivitiesBetween(client, "2026-12-09", "2026-12-23");
+    expect(r).toEqual({ activities: many(3), complete: true });
+    expect(paths).toEqual([
+      "/activitylist-service/activities/search/activities?startDate=2026-12-09&endDate=2026-12-23&start=0&limit=100",
+    ]);
+  });
+
+  it("reads further pages until one comes back short", async () => {
+    const { client, paths } = fakeClient(many(5));
+    const r = await listActivitiesBetween(client, "2026-12-09", "2026-12-23", 2);
+    expect(r.activities).toHaveLength(5);
+    expect(r.complete).toBe(true);
+    expect(paths.map((p) => new URLSearchParams(p.split("?")[1]).get("start"))).toEqual(["0", "2", "4"]);
+  });
+
+  it("stops on an empty page when the count is an exact multiple of the page size", async () => {
+    const { client, paths } = fakeClient(many(4));
+    const r = await listActivitiesBetween(client, "2026-12-09", "2026-12-23", 2);
+    expect(r).toEqual({ activities: many(4), complete: true });
+    expect(paths).toHaveLength(3);
+  });
+
+  it("says the list was cut when the last page allowed is still full", async () => {
+    const { client, paths } = fakeClient(many(9));
+    const r = await listActivitiesBetween(client, "2026-12-09", "2026-12-23", 2, 3);
+    expect(r.activities).toHaveLength(6);
+    expect(r.complete).toBe(false);
+    expect(paths).toHaveLength(3);
+  });
+
+  it("treats an answer that is not a list as no activities", async () => {
+    const client = { connectapi: async <T = unknown>(): Promise<T> => ({ error: "nope" }) as T };
+    expect(await listActivitiesBetween(client, "2026-12-09", "2026-12-23")).toEqual({ activities: [], complete: true });
   });
 });

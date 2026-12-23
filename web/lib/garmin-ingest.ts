@@ -57,6 +57,70 @@ export function lateWeighInDates(range: unknown, storedDates: Iterable<string>):
   return [...late].sort().reverse();
 }
 
+/** The fields the late-activity check reads off one entry of Garmin's activity list. */
+interface ListedActivity {
+  activityId?: number | string | null;
+  startTimeLocal?: string | null;
+}
+
+/**
+ * Days Garmin lists an activity for that soma has not stored.
+ *
+ * ⛔ Activity discovery runs only for the days `getStaleDates` names, and it names a day only while its heart
+ * rate is incomplete or its health summary looks partial. An activity that reaches Garmin after its day is
+ * already complete by those measures (a watch that syncs the next day, a manual entry, an upload from another
+ * app) was therefore never discovered, so it was never stored and never bridged to Strava. One list over the
+ * look-back window says which activities Garmin holds, and the day of any that is missing here is fetched again.
+ *
+ * The day is the activity's local start date, which is the day Garmin's per-day list files it under. An entry
+ * with no id or no start time names no day and is left out.
+ */
+export function lateActivityDates(listed: unknown, storedIds: Iterable<number | string>): string[] {
+  if (!Array.isArray(listed)) return [];
+  const stored = new Set<string>();
+  for (const id of storedIds) stored.add(String(id));
+  const late = new Set<string>();
+  for (const a of listed as Array<ListedActivity | null>) {
+    const id = a?.activityId;
+    const start = a?.startTimeLocal;
+    if (id === null || id === undefined || id === "") continue;
+    if (typeof start !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(start)) continue;
+    if (!stored.has(String(id))) late.add(start.slice(0, 10));
+  }
+  return [...late].sort().reverse();
+}
+
+/** Entries asked for per page of the activity list over a range, and the most pages one run reads. */
+const ACTIVITY_LIST_PAGE = 100;
+const ACTIVITY_LIST_MAX_PAGES = 10;
+
+/**
+ * Every activity Garmin lists between two dates (both included), read in pages, newest first.
+ *
+ * `complete` is false when the last page allowed was still full, so the list was cut and older entries
+ * may be missing from it. The caller is told, because a cut list would otherwise read as a whole one.
+ */
+export async function listActivitiesBetween(
+  client: Pick<GarminClient, "connectapi">,
+  from: string,
+  to: string,
+  pageSize = ACTIVITY_LIST_PAGE,
+  maxPages = ACTIVITY_LIST_MAX_PAGES,
+): Promise<{ activities: unknown[]; complete: boolean }> {
+  const activities: unknown[] = [];
+  for (let page = 0; page < maxPages; page++) {
+    const path = toPath({
+      url: DISCOVERY_ENDPOINTS.activities_list.url,
+      params: { startDate: from, endDate: to, start: String(page * pageSize), limit: String(pageSize) },
+    });
+    const batch = await client.connectapi(path);
+    if (!Array.isArray(batch) || batch.length === 0) return { activities, complete: true };
+    activities.push(...batch);
+    if (batch.length < pageSize) return { activities, complete: true };
+  }
+  return { activities, complete: false };
+}
+
 /** Serialize a GarminRequest into a connectapi path with an inline query string. */
 export function toPath(req: GarminRequest): string {
   if (!req.params) return req.url;
@@ -261,6 +325,32 @@ export async function runGarminIngest(databaseUrl: string, sql: QueryFn): Promis
     if (late.length) console.log(`  late weigh-ins to collect: ${late.join(", ")}`);
   } catch (e) {
     console.warn(`  late weigh-in check failed: ${(e as Error).message}`);
+  }
+  // Days with an activity Garmin holds and soma has not stored. Non-fatal: if the list call fails, the run
+  // goes on with the days it already has, as it did before this existed.
+  try {
+    const to = athleteToday();
+    const from = new Date(Date.parse(`${to}T00:00:00Z`) - 14 * 86_400_000).toISOString().slice(0, 10);
+    const { activities, complete } = await listActivitiesBetween(client, from, to);
+    if (!complete) {
+      console.warn(`  the activity list for ${from} to ${to} was cut at ${activities.length} entries; older ones are not compared`);
+    }
+    const listedIds = (activities as Array<ListedActivity | null>)
+      .map((a) => a?.activityId)
+      .filter((id): id is number | string => id !== null && id !== undefined && id !== "")
+      .map(String);
+    const stored = listedIds.length
+      ? ((await sql`
+          SELECT activity_id::text AS id FROM garmin_activity_raw
+          WHERE endpoint_name = 'summary' AND activity_id = ANY(${listedIds}::bigint[])
+        `) as unknown as { id: string }[])
+      : [];
+    const late = lateActivityDates(activities, stored.map((r) => r.id));
+    for (const d of late) if (!dates.includes(d)) dates.push(d);
+    dates.sort().reverse();
+    if (late.length) console.log(`  late activities to collect: ${late.join(", ")}`);
+  } catch (e) {
+    console.warn(`  late activity check failed: ${(e as Error).message}`);
   }
   let recordsSaved = 0;
   let activitiesFound = 0;
