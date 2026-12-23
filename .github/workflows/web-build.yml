@@ -11,6 +11,9 @@ name: web-build
 #   - the run was started by a push to main (a run started by a pull request is never served;
 #     that trigger exists only to try a change to this file)
 #   - the run's commit is the commit the server is about to serve
+#
+# web/scripts/fetch-build.mjs makes these checks and unpacks the build. It also compares the
+# download with the digest GitHub reports for the artifact.
 
 on:
   push:
