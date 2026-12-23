@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Ingredient } from "@/lib/portion-solver";
-import { canQuickAdd, isEstimated, quickAddDefaults, rankIngredients, recentlyUsed, type CatalogIngredient } from "macro-engine-core";
+import { canQuickAdd, favouriteIngredients, isEstimated, quickAddDefaults, rankIngredients, recentlyUsed, withFavourite, type CatalogIngredient } from "macro-engine-core";
 import { IngredientResearchPanel, sourceLabel, type Proposal } from "@/components/ingredient-research-panel";
 
 const CATEGORY_ORDER = ["protein", "carbs", "grain", "vegetable", "fat", "dairy", "fruit", "sauce", "supplement"];
@@ -26,6 +26,8 @@ interface IngredientPickerProps {
   onCancel: () => void;
   /** A researched or estimated ingredient was confirmed into the catalog: the parent selects it and refreshes its list. */
   onIngredientAdded?: (ing: Ingredient) => void;
+  /** A favourite mark was saved: the parent refreshes its list. */
+  onFavouriteChanged?: () => void;
 }
 
 const fmt = (v: number | null) => (v == null ? "?" : String(v));
@@ -37,7 +39,7 @@ const fmt = (v: number | null) => (v == null ? "?" : String(v));
  * Add and an edit path, and a second button asks Claude for an estimate, marked "est." wherever
  * that ingredient then appears.
  */
-export function IngredientPicker({ ingredients, selected, onToggle, onDone, onCancel, onIngredientAdded }: IngredientPickerProps) {
+export function IngredientPicker({ ingredients, selected, onToggle, onDone, onCancel, onIngredientAdded, onFavouriteChanged }: IngredientPickerProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [researchOpen, setResearchOpen] = useState(false);
@@ -48,13 +50,19 @@ export function IngredientPicker({ ingredients, selected, onToggle, onDone, onCa
   const [estimateBusy, setEstimateBusy] = useState(false);
   const [adding, setAdding] = useState<number | null>(null);
   const [sourceErr, setSourceErr] = useState<string | null>(null);
+  const [favouriteErr, setFavouriteErr] = useState<string | null>(null);
   // Confirmed in this session, shown before the parent's refresh lands.
   const [added, setAdded] = useState<PickerIngredient[]>([]);
 
+  // Favourite marks changed in this session (#1293), shown at once and taken back if saving fails.
+  const [marks, setMarks] = useState<Record<string, boolean>>({});
+
   const have = new Set(ingredients.map((i) => i.id));
-  const catalog: PickerIngredient[] = added.length ? [...ingredients, ...added.filter((a) => !have.has(a.id))] : ingredients;
+  const listed: PickerIngredient[] = added.length ? [...ingredients, ...added.filter((a) => !have.has(a.id))] : ingredients;
+  const catalog = Object.entries(marks).reduce((list, [id, on]) => withFavourite(list, id, on), listed);
   const query = search.trim();
   const ranked = query ? rankIngredients(catalog, query) : [];
+  const favourites = query ? [] : favouriteIngredients(catalog);
   const recent = query ? [] : recentlyUsed(catalog, 8);
   const grouped = new Map<string, PickerIngredient[]>();
   if (!query) for (const ing of catalog) { if (!grouped.has(ing.category)) grouped.set(ing.category, []); grouped.get(ing.category)!.push(ing); }
@@ -66,6 +74,16 @@ export function IngredientPicker({ ingredients, selected, onToggle, onDone, onCa
       return next;
     });
   };
+
+  async function markFavourite(ing: PickerIngredient) {
+    const was = Boolean(ing.is_favorite);
+    setMarks((m) => ({ ...m, [ing.id]: !was }));
+    setFavouriteErr(null);
+    const r = await fetch("/api/nutrition/ingredients/favourite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: ing.id, favourite: !was }) }).catch(() => null);
+    if (r?.ok) { onFavouriteChanged?.(); return; }
+    setMarks((m) => ({ ...m, [ing.id]: was }));
+    setFavouriteErr(`Could not save the favourite mark on ${ing.name}.`);
+  }
 
   async function searchMore() {
     if (query.length < 2) return;
@@ -118,11 +136,28 @@ export function IngredientPicker({ ingredients, selected, onToggle, onDone, onCa
   }
 
   const estBadge = <span className="ml-1 rounded-full border border-amber-500 px-1 text-[10px] leading-4 text-amber-500">est.</span>;
-  const chip = (ing: PickerIngredient) => (
-    <Button key={ing.id} variant={selected.has(ing.id) ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => onToggle(ing.id)} data-testid={`ing-${ing.id}`}>
-      {ing.name}{isEstimated(ing) ? estBadge : null}
-    </Button>
-  );
+  const chip = (ing: PickerIngredient) => {
+    const on = selected.has(ing.id);
+    const fav = Boolean(ing.is_favorite);
+    return (
+      <span key={ing.id} className={`inline-flex h-7 max-w-full items-center rounded-md border text-xs ${on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-accent"}`}>
+        <button type="button" className="h-full min-w-0 truncate pl-2.5 pr-1" aria-pressed={on} onClick={() => onToggle(ing.id)} data-testid={`ing-${ing.id}`}>
+          {ing.name}{isEstimated(ing) ? estBadge : null}
+        </button>
+        <button
+          type="button"
+          className="flex h-full shrink-0 items-center pl-1 pr-2"
+          aria-pressed={fav}
+          aria-label={fav ? `Remove ${ing.name} from favourites` : `Add ${ing.name} to favourites`}
+          title={fav ? "Remove from favourites" : "Add to favourites"}
+          onClick={() => void markFavourite(ing)}
+          data-testid={`fav-${ing.id}`}
+        >
+          <Star className={`h-3 w-3 ${fav ? "fill-amber-400 text-amber-400" : "opacity-40 hover:opacity-100"}`} />
+        </button>
+      </span>
+    );
+  };
   const candidate = (p: Proposal) => {
     const est = p.source === "claude";
     const flags = p.flags.filter((f) => f !== "estimated");
@@ -161,6 +196,8 @@ export function IngredientPicker({ ingredients, selected, onToggle, onDone, onCa
         autoFocus
       />
 
+      {favouriteErr ? <div className="text-xs text-red-500">{favouriteErr}</div> : null}
+
       {query ? (
         ranked.length === 0 ? (
           <div className="text-xs text-muted-foreground text-center py-2">Nothing in your catalog matches &ldquo;{query}&rdquo;</div>
@@ -169,6 +206,12 @@ export function IngredientPicker({ ingredients, selected, onToggle, onDone, onCa
         )
       ) : (
         <>
+          {favourites.length ? (
+            <div data-testid="favourites">
+              <div className="mb-1.5 text-xs font-medium text-muted-foreground">Favourites</div>
+              <div className="flex flex-wrap gap-1.5">{favourites.map(chip)}</div>
+            </div>
+          ) : null}
           {recent.length ? (
             <div>
               <div className="mb-1.5 text-xs font-medium text-muted-foreground">Recently used</div>

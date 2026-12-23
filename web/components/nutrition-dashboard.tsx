@@ -25,6 +25,7 @@ import { TaperCard } from "@/components/taper-card";
 import { PrepSummary } from "@/components/prep-summary";
 import type { SlotBudgets } from "@/lib/nutrition-types";
 import type { MealItem } from "@/lib/meal-types";
+import type { RecentMealView } from "@/lib/recent-meals";
 
 /** The 7-day trend's shades for the package's deficit verdicts. */
 const TREND_SHADE: Record<string, string> = {
@@ -345,6 +346,7 @@ export function NutritionDashboard({
   const [meals, setMeals] = useState<Meal[]>(initialMeals);
   const [drinks, setDrinks] = useState<Drink[]>(initialDrinks);
   const [presets, setPresets] = useState(initialPresets);
+  const [recentMeals, setRecentMeals] = useState<Record<string, RecentMealView[]>>({});
   const [closing, setClosing] = useState(false);
   const [copying, setCopying] = useState(false);
   // workoutEnabled removed — activity toggles now flow through API via ActivitySelector
@@ -374,9 +376,10 @@ export function NutritionDashboard({
 
   const refreshData = useCallback(async () => {
     try {
-      const [planRes, presetsRes] = await Promise.all([
+      const [planRes, presetsRes, recentRes] = await Promise.all([
         fetch(`/api/nutrition/plan?date=${date}`),
         fetch("/api/nutrition/presets"),
+        fetch("/api/nutrition/recent-meals"),
       ]);
       if (planRes.ok) {
         const data = await planRes.json();
@@ -400,6 +403,7 @@ export function NutritionDashboard({
         const presetsData = await presetsRes.json();
         if (presetsData.presets) setPresets(presetsData.presets);
       }
+      if (recentRes.ok) setRecentMeals((await recentRes.json()).slots ?? {});
       setDataReady(true);
     } catch {
       setDataReady(true);
@@ -1299,6 +1303,7 @@ export function NutritionDashboard({
               meals={meals.filter((m) => m.meal_slot === slot)}
               presets={presets}
               ingredients={ingredients}
+              recentMeals={recentMeals[slot]}
               slotBudget={slotBudgets?.[slot] ?? null}
               dayTargets={{ protein: targetProtein, carbs: targetCarbs, fat: targetFat, fiber: targetFiber, calories: targetCal }}
               dayConsumed={dayConsumedRaw}

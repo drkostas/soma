@@ -1219,6 +1219,51 @@ export async function logComposedMeal(date: string, slot: string, items: Compose
   }
 }
 
+/** A meal eaten lately in a slot (#1293): `id` is the logged meal to log again. */
+export interface RecentMeal {
+  id: number; slot: string; name: string; lastDate: string; count: number;
+  calories: number; protein: number; carbs: number; fat: number; fiber: number;
+}
+/** The recent meals per slot (web /api/nutrition/recent-meals). Read again whenever `version` changes. */
+export function useRecentMeals(version: unknown): Record<string, RecentMeal[]> {
+  const [slots, setSlots] = useState<Record<string, RecentMeal[]>>({});
+  useEffect(() => {
+    let alive = true;
+    fetchJson<{ slots?: Record<string, RecentMeal[]> }>("/api/nutrition/recent-meals")
+      .then((d) => alive && setSlots(d.slots ?? {}))
+      .catch(() => { /* the slot cards work without them */ });
+    return () => { alive = false; };
+  }, [version]);
+  return slots;
+}
+/** Log a meal again, the same foods and portions, on this date and slot. */
+export async function logMealAgain(id: number, date: string, slot: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/api/nutrition/recent-meals`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
+      body: JSON.stringify({ id, date, meal_slot: slot }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Mark an ingredient as a favourite, or take the mark off (#1293). */
+export async function setFavourite(id: string, favourite: boolean): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/api/nutrition/ingredients/favourite`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
+      body: JSON.stringify({ id, favourite }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Save a composed meal as a reusable preset (web /api/nutrition/presets POST). */
 export async function savePreset(
   name: string,

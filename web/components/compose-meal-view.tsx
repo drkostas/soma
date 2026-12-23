@@ -2,9 +2,10 @@
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { X } from "lucide-react";
-import { isEstimated } from "macro-engine-core";
+import { activeVariation, addVariation, isEstimated, removeVariation, setActivePortions, switchVariation, type VariationSet } from "macro-engine-core";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/number-input";
+import { VariationStrip } from "@/components/variation-strip";
 import { ProteinQualityPill } from "@/lib/per-meal-protein";
 import type { SlotBudget } from "@/lib/nutrition-types";
 import {
@@ -29,7 +30,10 @@ interface DayMacros {
 }
 
 interface ComposeMealViewProps {
-  portions: PortionResult[];
+  /** The versions of the meal being compared (#1293), one until a second is added. The parent keeps them,
+   *  so they are still there after a visit to the ingredient picker. */
+  variations: VariationSet<PortionResult>;
+  onVariationsChange: React.Dispatch<React.SetStateAction<VariationSet<PortionResult>>>;
   ingredients: Ingredient[];
   budget: SlotBudget | null;
   /** Daily P/C/F/Fi/kcal targets (the scalar daily target, not slot-pacing). */
@@ -79,9 +83,10 @@ interface Goalpost {
 }
 
 export function ComposeMealView({
-  portions: initialPortions,
+  variations,
+  onVariationsChange,
   ingredients,
-  budget: _budget,
+  budget,
   dayTargets,
   dayConsumed,
   weightKg,
@@ -92,7 +97,9 @@ export function ComposeMealView({
   logging = false,
   onTotalsChange,
 }: ComposeMealViewProps) {
-  const [portions, setPortions] = useState(initialPortions);
+  const { portions } = activeVariation(variations);
+  const setPortions = (change: (prev: PortionResult[]) => PortionResult[]) =>
+    onVariationsChange((v) => setActivePortions(v, change(activeVariation(v).portions)));
   const [maxYolks, setMaxYolks] = useState(1);
   // Track which ingredients are in "cooked" display mode (key = ingredient_id)
   const [cookedMode, setCookedMode] = useState<Set<string>>(new Set());
@@ -190,6 +197,15 @@ export function ComposeMealView({
         </Button>
       </div>
 
+      <VariationStrip
+        set={variations}
+        budgetKcal={budget ? budget.calories : null}
+        nameOf={(p) => ingMap.get(p.ingredient_id)?.name ?? p.ingredient_id}
+        onSwitch={(id) => onVariationsChange((v) => switchVariation(v, id))}
+        onAdd={() => onVariationsChange((v) => addVariation(v))}
+        onRemove={(id) => onVariationsChange((v) => removeVariation(v, id))}
+      />
+
       <div className="space-y-1.5">
         {[...portions].sort((a, b) => {
           const order: Record<string, number> = { vegetable: 0, protein: 1, carbs: 2, fruit: 3, dairy: 4, fat: 5, sauce: 6, supplement: 7 };
@@ -202,7 +218,7 @@ export function ComposeMealView({
           const isCooked = cookedMode.has(p.ingredient_id);
           const displayGrams = isCooked && ing ? rawToCooked(ing, p.grams) : p.grams;
           return (
-            <div key={p.ingredient_id} className="text-sm">
+            <div key={`${variations.activeId}-${p.ingredient_id}`} className="text-sm">
               <div className="flex items-center justify-between gap-2">
                 <button
                   onClick={() => setPortions(prev => prev.filter(pp => pp.ingredient_id !== p.ingredient_id))}
@@ -527,7 +543,7 @@ export function ComposeMealView({
         <Button variant="outline" size="sm" className="flex-1" onClick={onCancel}>Cancel</Button>
         <Button size="sm" className="flex-1" onClick={handleLog}
           disabled={logging || portions.every((p) => p.grams === 0)}>
-          {logging ? "Logging..." : "Log"}
+          {logging ? "Logging..." : variations.variations.length > 1 ? "Log this version" : "Log"}
         </Button>
       </div>
     </div>

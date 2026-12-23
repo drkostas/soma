@@ -4,7 +4,7 @@ import { Text, Card, Badge, SegmentedControl, ProgressBar, Button, Modal, Pill, 
 import { useLocalSearchParams } from "expo-router";
 import {
   useSomaPlan, usePresets, logPresetMeal, deleteMeal, quickAddMeal, skipSlot, useDrinks, logDrink, deleteDrink, closeDay,
-  reopenDay, copyDay, rebalanceMeals, presetItems, presetBaseMacros, useOnboard,
+  reopenDay, copyDay, rebalanceMeals, presetItems, presetBaseMacros, useOnboard, useRecentMeals,
   fetchJson, usePullRefresh, todayLocal, type Preset, type SomaMeal,
 } from "../../lib/api";
 import { MealCaptureInput } from "../../components/MealCaptureInput";
@@ -15,6 +15,7 @@ import { NutritionOnboarding } from "../../components/nutrition-onboarding";
 import { BodyCompChart } from "../../components/body-comp-chart";
 import { ActivitySelector } from "../../components/activity-selector";
 import { ComposeMealView } from "../../components/compose-meal-view";
+import { RecentMeals } from "../../components/recent-meals";
 import { PresetPanel } from "../../components/preset-panel";
 import { MealDetailModal } from "../../components/meal-detail-modal";
 import { MacroGoalBar, buildMacroMarkers, ProteinQualityPill, type MacroMarker } from "../../components/macro-goal-bar";
@@ -129,6 +130,8 @@ export default function NutritionScreen() {
   const { presets, ingredients, reload: reloadPresets } = usePresets();
   const { drinks } = useDrinks();
   const onboard = useOnboard();
+  // Read again each time the plan is, so a meal just logged counts.
+  const recentMeals = useRecentMeals(data);
   const [tab, setTab] = useState<"Day" | "Trend">("Day");
   const [logOpen, setLogOpen] = useState(false);
   const [slot, setSlot] = useState("lunch");
@@ -767,6 +770,9 @@ export default function NutritionScreen() {
                       {!dayClosed && slotMeals.length === 0 ? (
                         <Text variant="micro" className="text-center" style={{ color: "#60a5fa" }}>Drink 500ml water 30 min before eating</Text>
                       ) : null}
+                      {!dayClosed && slotMeals.length === 0 ? (
+                        <RecentMeals meals={recentMeals[s] ?? []} date={DATE} slot={s} limit={3} onLogged={() => { refetch(); void doRebalance(s); }} />
+                      ) : null}
                       {!dayClosed ? (
                         <View className="flex-row gap-2 self-start">
                           <Button label={`+ Log ${slotLabel(s)}`} variant="secondary" size="sm" onPress={() => openLog(s)} />
@@ -973,6 +979,11 @@ export default function NutritionScreen() {
           />
         ) : (
           <ScrollView className="max-h-80">
+            {(recentMeals[slot] ?? []).length ? (
+              <View className="mb-3">
+                <RecentMeals meals={recentMeals[slot] ?? []} date={DATE} slot={slot} limit={5} onLogged={() => { const s = slot; closeLog(); refetch(); void doRebalance(s); }} />
+              </View>
+            ) : null}
             {pickerPresets.map((p) => (
               <Pressable
                 key={p.id}
