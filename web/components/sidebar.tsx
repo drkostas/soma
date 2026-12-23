@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -17,6 +16,7 @@ import {
   Menu,
   X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { IntentLink } from "@/components/intent-link";
 import { SyncButton } from "@/components/sync-button";
 import { SomaLogo } from "@/components/soma-logo";
 
@@ -117,14 +117,14 @@ export function Sidebar() {
         {/* Logo + close area */}
         <div className="flex h-14 items-center gap-3 px-4 lg:justify-center lg:px-0 xl:justify-start xl:px-4 border-b border-border">
           <div className="w-8 lg:hidden xl:block" /> {/* spacer for hamburger */}
-          <Link
+          <IntentLink
             href="/"
             className="flex items-center gap-2"
             aria-label="Go to home"
           >
             <SomaLogo size={24} />
             <span className="text-[1rem] font-semibold lg:hidden xl:inline">Soma</span>
-          </Link>
+          </IntentLink>
         </div>
 
         {/* Nav items */}
@@ -135,7 +135,7 @@ export function Sidebar() {
             const Icon = item.icon;
 
             return (
-              <Link
+              <IntentLink
                 key={item.label}
                 href={item.href}
                 onClick={() => { if (!isActive) setNavigatingTo(item.href); }}
@@ -162,7 +162,7 @@ export function Sidebar() {
                 <span className="ml-auto text-xs tabular-nums text-muted-foreground/70 hidden xl:inline" aria-hidden="true">
                   ⌘{item.shortcut}
                 </span>
-              </Link>
+              </IntentLink>
             );
           })}
 

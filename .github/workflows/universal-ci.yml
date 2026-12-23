@@ -38,3 +38,12 @@ jobs:
         run: npx eslint . --max-warnings 0
       - name: Unit tests
         run: npm test
+      # The typecheck and the unit tests do not run Metro, so a package that does not bundle would
+      # first fail in a release build. The result is kept so a change can be looked at in a browser.
+      - name: Build for the browser
+        run: npx expo export --platform web --output-dir dist-web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-web
+          path: universal/dist-web
+          retention-days: 7

@@ -42,10 +42,10 @@ export function ReminderSettings() {
       <Text variant="micro" className="text-text-muted">
         {canRemind ? "Notifications from this phone. A meal that is already logged or skipped is not asked about." : "The phone app sends these as notifications. A meal that is already logged or skipped is not asked about."}
       </Text>
-      {error ? <Text variant="micro" className="!text-danger">{error}</Text> : null}
+      {error ? <Text variant="micro" className="text-danger">{error}</Text> : null}
       {anyOn && !allowed ? (
         <View className="flex-row items-center justify-between gap-3">
-          <Text variant="caption" className="flex-1 !text-danger">Notifications are off for soma on this phone.</Text>
+          <Text variant="caption" className="flex-1 text-danger">Notifications are off for soma on this phone.</Text>
           <Button label="Open settings" variant="secondary" size="sm" onPress={() => void Linking.openSettings()} />
         </View>
       ) : null}
