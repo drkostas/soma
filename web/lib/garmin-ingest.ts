@@ -121,6 +121,42 @@ export async function listActivitiesBetween(
   return { activities, complete: false };
 }
 
+/** How far back the late-activity check looks, in days. It matches the window of days the ingest can pull again. */
+const ACTIVITY_CHECK_DAYS = 14;
+
+export interface ActivityCheck {
+  /** Activities Garmin listed in the window. */
+  listed: number;
+  /** False when the list was cut before its end, so older activities were not compared. */
+  complete: boolean;
+  /** Days that hold a listed activity with no stored summary, newest first. */
+  late: string[];
+}
+
+/**
+ * Compare Garmin's list of activities for the last ACTIVITY_CHECK_DAYS days up to `to` with the
+ * summaries already stored, and answer the days that hold an activity soma has not collected.
+ */
+export async function checkLateActivities(
+  client: Pick<GarminClient, "connectapi">,
+  sql: QueryFn,
+  to: string,
+): Promise<ActivityCheck> {
+  const from = new Date(Date.parse(`${to}T00:00:00Z`) - ACTIVITY_CHECK_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const { activities, complete } = await listActivitiesBetween(client, from, to);
+  const listedIds = (activities as Array<ListedActivity | null>)
+    .map((a) => a?.activityId)
+    .filter((id): id is number | string => id !== null && id !== undefined && id !== "")
+    .map(String);
+  const stored = listedIds.length
+    ? ((await sql`
+        SELECT activity_id::text AS id FROM garmin_activity_raw
+        WHERE endpoint_name = 'summary' AND activity_id = ANY(${listedIds}::bigint[])
+      `) as unknown as { id: string }[])
+    : [];
+  return { listed: activities.length, complete, late: lateActivityDates(activities, stored.map((r) => r.id)) };
+}
+
 /** Serialize a GarminRequest into a connectapi path with an inline query string. */
 export function toPath(req: GarminRequest): string {
   if (!req.params) return req.url;
@@ -287,6 +323,11 @@ export interface IngestResult {
   daysParsed: number;
   fitnessUpdated: boolean;
   readiness: string | null;
+  /**
+   * What the late-activity check saw in this run. Null when the check itself failed, so a run that
+   * could not compare is told apart from a run that compared and found nothing.
+   */
+  activityCheck: ActivityCheck | null;
 }
 
 /** Top-level ingestion: auth, resolve stale dates, sync each. */
@@ -328,27 +369,15 @@ export async function runGarminIngest(databaseUrl: string, sql: QueryFn): Promis
   }
   // Days with an activity Garmin holds and soma has not stored. Non-fatal: if the list call fails, the run
   // goes on with the days it already has, as it did before this existed.
+  let activityCheck: ActivityCheck | null = null;
   try {
-    const to = athleteToday();
-    const from = new Date(Date.parse(`${to}T00:00:00Z`) - 14 * 86_400_000).toISOString().slice(0, 10);
-    const { activities, complete } = await listActivitiesBetween(client, from, to);
-    if (!complete) {
-      console.warn(`  the activity list for ${from} to ${to} was cut at ${activities.length} entries; older ones are not compared`);
+    activityCheck = await checkLateActivities(client, sql, athleteToday());
+    if (!activityCheck.complete) {
+      console.warn(`  the activity list was cut at ${activityCheck.listed} entries; older ones are not compared`);
     }
-    const listedIds = (activities as Array<ListedActivity | null>)
-      .map((a) => a?.activityId)
-      .filter((id): id is number | string => id !== null && id !== undefined && id !== "")
-      .map(String);
-    const stored = listedIds.length
-      ? ((await sql`
-          SELECT activity_id::text AS id FROM garmin_activity_raw
-          WHERE endpoint_name = 'summary' AND activity_id = ANY(${listedIds}::bigint[])
-        `) as unknown as { id: string }[])
-      : [];
-    const late = lateActivityDates(activities, stored.map((r) => r.id));
-    for (const d of late) if (!dates.includes(d)) dates.push(d);
+    for (const d of activityCheck.late) if (!dates.includes(d)) dates.push(d);
     dates.sort().reverse();
-    if (late.length) console.log(`  late activities to collect: ${late.join(", ")}`);
+    if (activityCheck.late.length) console.log(`  late activities to collect: ${activityCheck.late.join(", ")}`);
   } catch (e) {
     console.warn(`  late activity check failed: ${(e as Error).message}`);
   }
@@ -385,5 +414,5 @@ export async function runGarminIngest(databaseUrl: string, sql: QueryFn): Promis
     readiness = rd.traffic_light;
   } catch (e) { console.warn(`  readiness failed: ${(e as Error).message}`); }
 
-  return { displayName: display, dates, recordsSaved, activitiesFound, daysParsed, fitnessUpdated, readiness };
+  return { displayName: display, dates, recordsSaved, activitiesFound, daysParsed, fitnessUpdated, readiness, activityCheck };
 }

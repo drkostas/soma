@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  toPath, athleteToday, getStaleDates, lateWeighInDates, lateActivityDates, listActivitiesBetween,
+  toPath, athleteToday, getStaleDates, lateWeighInDates, lateActivityDates, listActivitiesBetween, checkLateActivities,
 } from "./garmin-ingest";
 import { buildRequest, DAILY_ENDPOINTS } from "garmin-auth/endpoints";
 import type { QueryFn } from "./db";
@@ -239,5 +239,53 @@ describe("listActivitiesBetween", () => {
   it("treats an answer that is not a list as no activities", async () => {
     const client = { connectapi: async <T = unknown>(): Promise<T> => ({ error: "nope" }) as T };
     expect(await listActivitiesBetween(client, "2026-12-09", "2026-12-23")).toEqual({ activities: [], complete: true });
+  });
+});
+
+describe("checkLateActivities", () => {
+  // A client that answers one page of activities, and a database that holds the given ids.
+  const clientWith = (listed: unknown[]) => {
+    const paths: string[] = [];
+    return { paths, connectapi: async (path: string) => { paths.push(path); return listed as never; } };
+  };
+  const dbHolding = (ids: string[]) => {
+    const asked: unknown[][] = [];
+    const sql = ((_strings: TemplateStringsArray, ...values: unknown[]) => {
+      asked.push(values);
+      const wanted = values[0] as string[];
+      return Promise.resolve(ids.filter((id) => wanted.includes(id)).map((id) => ({ id })));
+    }) as unknown as QueryFn;
+    return { sql, asked };
+  };
+  const run = { activityId: 101, startTimeLocal: "2026-12-20 08:00:00" };
+  const lift = { activityId: 102, startTimeLocal: "2026-12-22 18:30:00" };
+
+  it("asks for the 14 days up to the given day", async () => {
+    const client = clientWith([]);
+    await checkLateActivities(client, dbHolding([]).sql, "2026-12-23");
+    expect(client.paths[0]).toContain("startDate=2026-12-09&endDate=2026-12-23");
+  });
+
+  it("says how many were listed and names no day when every one is stored", async () => {
+    const check = await checkLateActivities(clientWith([run, lift]), dbHolding(["101", "102"]).sql, "2026-12-23");
+    expect(check).toEqual({ listed: 2, complete: true, late: [] });
+  });
+
+  it("names the day of a listed activity that is not stored", async () => {
+    const check = await checkLateActivities(clientWith([run, lift]), dbHolding(["101"]).sql, "2026-12-23");
+    expect(check).toEqual({ listed: 2, complete: true, late: ["2026-12-22"] });
+  });
+
+  it("asks the database only for the listed ids", async () => {
+    const db = dbHolding(["101", "999"]);
+    await checkLateActivities(clientWith([run, lift]), db.sql, "2026-12-23");
+    expect(db.asked).toEqual([[["101", "102"]]]);
+  });
+
+  it("does not ask the database when Garmin lists nothing", async () => {
+    const db = dbHolding(["101"]);
+    const check = await checkLateActivities(clientWith([]), db.sql, "2026-12-23");
+    expect(check).toEqual({ listed: 0, complete: true, late: [] });
+    expect(db.asked).toEqual([]);
   });
 });
