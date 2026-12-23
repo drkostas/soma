@@ -1,24 +1,32 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Smoke-test config for soma/web.
+ * Smoke-test config for soma/web. The specs can run against two kinds of target.
  *
- * These tests run against a LIVE deployment (default: the public soma-demo
- * deployment, which runs in DEMO_MODE with no login required), NOT a local
- * dev server. soma/web has no committed DB schema, so a hermetic seed is out
- * of scope — instead we validate that every main page renders without a 5xx
- * or an error boundary against real demo data.
+ * A local production build. With `E2E_LOCAL_PORT` set, Playwright starts `next start` on that port
+ * of 127.0.0.1 from the build already in `.next`, waits until it answers, runs the specs against
+ * it and stops it. The server reads its database and demo mode from the environment it is started
+ * in (`DATABASE_URL`, `DEMO_MODE`), so the caller decides both. This is what the pull request
+ * check uses (.github/workflows/web-e2e.yml), and no request leaves the machine.
  *
- * Override the target with BASE_URL (e.g. a preview URL) when needed.
+ * A deployment. Without `E2E_LOCAL_PORT` the specs run against `BASE_URL`, which defaults to the
+ * public demo (DEMO_MODE, no login). Every request of the run then loads that deployment, so this
+ * is for the check after a deploy and the daily check, not for pull requests.
+ *
+ * See tests/e2e/README.md for the commands.
  */
-const baseURL = process.env.BASE_URL || "https://soma-demo.gkos.dev";
+const localPort = process.env.E2E_LOCAL_PORT?.trim();
+const baseURL = localPort
+  ? `http://127.0.0.1:${localPort}`
+  : process.env.BASE_URL || "https://soma-demo.gkos.dev";
 
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  // The demo can cold-start, so one retry smooths over the first slow hit.
-  retries: 1,
+  // A deployment can cold-start, so one retry smooths over the first slow hit. A local server has
+  // no cold start, and a retry there would only hide a page that fails some of the time.
+  retries: localPort ? 0 : 1,
   workers: process.env.CI ? 2 : undefined,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   timeout: 60_000,
@@ -32,6 +40,20 @@ export default defineConfig({
     screenshot: "only-on-failure",
     ignoreHTTPSErrors: true,
   },
+  webServer: localPort
+    ? {
+        command: `npm run start -- --hostname 127.0.0.1 --port ${localPort}`,
+        // Answers without a database, so it says the server is up and nothing more.
+        url: `${baseURL}/api/version`,
+        // Never test a server that was already there: it may be another build. A taken port fails
+        // the run here, with the port named.
+        reuseExistingServer: false,
+        timeout: 60_000,
+        // The server's own log is where a failing page says why, so it goes into the run's output.
+        stdout: "pipe",
+        stderr: "pipe",
+      }
+    : undefined,
   projects: [
     {
       name: "desktop",

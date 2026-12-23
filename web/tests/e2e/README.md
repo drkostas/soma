@@ -3,6 +3,29 @@
 `npx playwright test` from `web/` runs the specs in this directory against
 `BASE_URL`, which defaults to the public demo (`https://soma-demo.gkos.dev`).
 
+## The pull request check runs a local build
+
+On a pull request the `web-e2e` workflow builds `web/` in demo mode, creates the tables from
+`lib/db/schema.sql` in a Postgres that lives in the job, and sets `E2E_LOCAL_PORT`. With that
+variable set, Playwright starts `next start` on that port of 127.0.0.1, waits until it answers,
+runs the specs against it and stops it (`playwright.config.ts`). The check then tests the pull
+request's own code, and no request reaches the public demo.
+
+The database has tables and no rows, so every page must render its empty state. The specs tagged
+`@live-data` judge readings, so the check leaves them out and they run against deployments only.
+
+The same run on your machine, against an empty database of your own:
+
+```bash
+export DATABASE_URL=postgresql://localhost/soma_e2e DEMO_MODE=true NEXT_PUBLIC_IS_DEMO=true
+export AUTH_SECRET=e2e-local-only AUTH_TRUST_HOST=true
+psql "$DATABASE_URL" -f lib/db/schema.sql
+npm run build
+E2E_LOCAL_PORT=3458 npm run e2e:desktop -- --grep-invert @live-data
+```
+
+The live demo is still checked on every push to main that touches `web/` and once a day.
+
 ## Where to point it
 
 | Target | `BASE_URL` | Database | Use |

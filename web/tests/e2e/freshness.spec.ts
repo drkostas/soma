@@ -27,7 +27,9 @@ function dayMs(d: string): number {
 }
 
 for (const path of PAGES) {
-  test(`freshness labels are honest on ${path}`, async ({ page }) => {
+  // Tagged so the pull request check, which runs on a database with no rows, leaves it out: with
+  // no readings there is nothing here to judge. It runs against deployments, which have data.
+  test(`freshness labels are honest on ${path}`, { tag: "@live-data" }, async ({ page }) => {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
     const els = page.locator("[data-observed][data-max-age-days]");
