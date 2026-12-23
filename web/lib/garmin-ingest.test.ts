@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   toPath, athleteToday, getStaleDates, lateWeighInDates, lateActivityDates, listActivitiesBetween, checkLateActivities,
+  pacedClient, syncDay, syncActivitiesForDate, type IngestClient,
 } from "./garmin-ingest";
-import { buildRequest, DAILY_ENDPOINTS } from "garmin-auth/endpoints";
+import { TooManyRequestsError } from "garmin-auth";
+import { buildRequest, DAILY_ENDPOINTS, RANGE_ENDPOINTS } from "garmin-auth/endpoints";
 import type { QueryFn } from "./db";
 
 describe("toPath — connectapi query serialization", () => {
