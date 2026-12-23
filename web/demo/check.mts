@@ -14,6 +14,7 @@ import { trainingEngagement } from "../lib/engagement";
 const ACCOUNT = "holds what a connected account or a signed-in device sends, and the demo has none";
 const DEMO_REFUSES = "is written only by an action the demo refuses";
 const EMPTY: Record<string, string> = {
+  analytics_weight_trend: "is read by no page",
   app_cache: "is a cache that the app fills itself",
   backfill_progress: ACCOUNT,
   capture_media: DEMO_REFUSES,
@@ -43,6 +44,7 @@ const EMPTY: Record<string, string> = {
   sync_rules: ACCOUNT,
   synced_routines: ACCOUNT,
   synced_workouts: ACCOUNT,
+  tdee_history: "is read by no page, and nothing writes it",
   track_exclude_counts: ACCOUNT,
   usda_foods: "is read only by the ingredient search, which the demo refuses",
   user_blacklist: ACCOUNT,
