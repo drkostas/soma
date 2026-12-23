@@ -460,6 +460,18 @@ export function MealCard({
     onTotalsPreview?.(slot, null); // clear live preview
   };
 
+  // The meals eaten lately in this slot, one tap to log one again (#1293). A collapsed empty slot
+  // still shows the most usual one, so logging it needs no other click.
+  const recent = (limit: number) => (
+    <RecentMeals
+      meals={recentMeals}
+      date={date}
+      slot={slot}
+      limit={limit}
+      onLogged={() => { setShowPicker(false); onMealLogged(slot); }}
+    />
+  );
+
   return (
     <Card>
       <button
@@ -505,6 +517,10 @@ export function MealCard({
           )}
         </div>
       </button>
+
+      {!expanded && !disabled && !skipped && meals.length === 0 && recentMeals.length > 0 && (
+        <CardContent className="pt-0">{recent(1)}</CardContent>
+      )}
 
       {expanded && (
         <CardContent className="pt-0 space-y-2">
@@ -639,16 +655,7 @@ export function MealCard({
             </div>
           )}
 
-          {/* The meals eaten lately in this slot, one tap to log one again (#1293) */}
-          {!disabled && !skipped && !selectedPreset && !showCompose && !variations && !showQuickAdd && (showPicker || meals.length === 0) && (
-            <RecentMeals
-              meals={recentMeals}
-              date={date}
-              slot={slot}
-              limit={showPicker ? 5 : 3}
-              onLogged={() => { setShowPicker(false); onMealLogged(slot); }}
-            />
-          )}
+          {!disabled && !skipped && !selectedPreset && !showCompose && !variations && !showQuickAdd && (showPicker || meals.length === 0) && recent(showPicker ? 5 : 3)}
 
           {/* Empty slot — Add meal + Quick add + Skip side by side */}
           {!disabled && !skipped && !showPicker && !selectedPreset && !showCompose && !variations && !showQuickAdd && meals.length === 0 && (
