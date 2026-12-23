@@ -18,6 +18,9 @@ for (const path of PAGES) {
     page.on("pageerror", (e) => failed.push(`script error: ${e.message}`));
     await page.goto(path);
     await page.waitForLoadState("networkidle");
+    // The maps ask another site for their tiles, so they can finish long after the page does.
+    const maps = page.locator(".maplibregl-map");
+    if (await maps.count()) await expect(page.locator(".maplibregl-map:not([data-drawn])")).toHaveCount(0, { timeout: 30_000 });
     // The charts draw themselves in for about a second and a half.
     await page.waitForTimeout(2000);
     // Kept from every run, passed or not, so a person can look at what the demo shows.

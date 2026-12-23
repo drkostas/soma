@@ -5,7 +5,7 @@ import Map, { Source, Layer } from "react-map-gl/maplibre";
 import type { LayerProps } from "react-map-gl/maplibre";
 import type { FeatureCollection, LineString } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
-import "@/lib/maplibre-worker";
+import { markMapDrawn } from "@/lib/maplibre-worker";
 
 interface Props {
   routes: Array<Array<[number, number]>>; // array of [lng, lat] arrays
@@ -85,6 +85,7 @@ export function RunHeatmap({ routes, height = 380 }: Props) {
         interactive={false}
         style={{ width: "100%", height: "100%" }}
         attributionControl={false}
+        onIdle={markMapDrawn}
       >
         <Source id="heatmap" type="geojson" data={geojson}>
           <Layer {...heatLineLayer} />
