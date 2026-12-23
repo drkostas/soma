@@ -18,6 +18,7 @@ import { mainGarminClient, getActivitiesByDate, getActivity, downloadFit } from 
 import { parseGarthDump, serializeGarthDump, isOauth2Expired, refreshOauth2, uploadFit } from "./facterino";
 import { stravaCreds, loadSession, saveSession, sessionValid, login, ownActivityIds, setActivityDetails } from "./strava-web";
 import { imagePathFor, recordPhoto, photosOwed } from "./share-image";
+import { finishRun, type RunTally } from "./outcome";
 
 const FORWARD_POLL_MS = 15_000;
 const FORWARD_TRIES = 48; // ~12 min for Garmin→Strava forward
@@ -95,6 +96,8 @@ async function releaseClaim(db: Db, gid: number): Promise<void> {
   await db.query("DELETE FROM strava_bridge_uploads WHERE garmin_activity_id=$1 AND strava_activity_id IS NULL", [gid]);
 }
 
+const NOTHING: RunTally = { pushed: [], healed: [], issues: [] };
+
 async function main(): Promise<void> {
   const live = process.env.BRIDGE_LIVE === "1";
   const databaseUrl = process.env.DATABASE_URL!;
@@ -107,7 +110,7 @@ async function main(): Promise<void> {
   const toPush = await missed(db, acts);
 
   const owed = await photosOwed(db);
-  if (!toPush.length && !owed.length) { console.log("RESULT: nothing to push (all recent activities on Strava)"); await db.end(); return; }
+  if (!toPush.length && !owed.length) { finishRun(NOTHING, "nothing to push (all recent activities on Strava)"); await db.end(); return; }
   console.log(`bridge: ${toPush.length} to push: ${toPush.map((a) => a.activityId).join(", ")}; ${owed.length} owed a photo: ${owed.map((o) => o.gid).join(", ")} (live=${live})`);
 
   if (!live) {
@@ -117,7 +120,7 @@ async function main(): Promise<void> {
   }
 
   const { email, password } = stravaCreds();
-  if (!email || !password) { console.log("RESULT: ISSUES: Strava web not configured"); await db.end(); return; }
+  if (!email || !password) { finishRun({ ...NOTHING, issues: ["Strava web not configured"] }); await db.end(); return; }
 
   const token = await facterinoAccessToken(db);
   const browser = await chromium.launch({ headless: false, channel: process.env.STRAVA_WEB_CHANNEL || undefined });
@@ -129,7 +132,7 @@ async function main(): Promise<void> {
   if (stored) { try { await ctx.addCookies(stored); authed = await sessionValid(page); } catch { authed = false; } }
   if (!authed) {
     try { await login(page, email, password); authed = true; try { await saveSession(db, await ctx.cookies()); } catch { /* ignore */ } }
-    catch (e) { console.log(`RESULT: ISSUES: Strava login failed: ${(e as Error).message.slice(0, 60)}`); await browser.close(); await db.end(); return; }
+    catch (e) { finishRun({ ...NOTHING, issues: [`Strava login failed: ${(e as Error).message.slice(0, 60)}`] }); await browser.close(); await db.end(); return; }
   }
 
   const pushed: string[] = [], issues: string[] = [];
@@ -192,11 +195,7 @@ async function main(): Promise<void> {
   await browser.close();
   await db.end();
 
-  const parts: string[] = [];
-  if (healed.length) parts.push("PHOTO ADDED: " + healed.join(" ;; "));
-  if (pushed.length) parts.push("PUSHED: " + pushed.join(" ;; "));
-  if (issues.length) parts.push("ISSUES: " + issues.join(" ;; "));
-  console.log("RESULT: " + (parts.length ? parts.join(" | ") : "nothing to push"));
+  finishRun({ pushed, healed, issues });
 }
 
 main().catch((e) => { console.error("bridge failed:", e); process.exit(1); });
