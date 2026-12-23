@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -8,7 +9,7 @@ import { SWRegister } from "@/components/sw-register";
 import { TzBeacon } from "@/components/tz-beacon";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { NavProgress } from "@/components/nav-progress";
-import { ChatWidget } from "@/components/chat-widget";
+import { SignedInChat } from "@/components/signed-in-chat";
 import { chatReachable } from "@/lib/chat-transport";
 import { clientErrorScript } from "@/lib/visit-counter";
 import "./globals.css";
@@ -71,8 +72,14 @@ export default function RootLayout({
         <TzBeacon />
         <SWRegister />
         <PWAInstallPrompt />
-        {/* Only where a chat can answer: on the public demo every /api/chat* call is a 410. */}
-        {chatReachable() && <ChatWidget />}
+        {/* Only where a chat can answer: on the public demo every /api/chat* call is a 410.
+            SignedInChat reads the session, so it stays behind this check: the demo's pages are
+            prerendered, and reading a request would make them dynamic. */}
+        {chatReachable() && (
+          <Suspense fallback={null}>
+            <SignedInChat />
+          </Suspense>
+        )}
       </body>
     </html>
   );
