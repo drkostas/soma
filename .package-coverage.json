@@ -207,7 +207,6 @@
       "HR_ZONE_MIDPOINTS": "part of the planned-workout calorie model, which was measured against soma's runs and not adopted (#1289, macro-engine#334)",
       "ingredientsText": "used inside mealLogCsv, which soma uses",
       "injuredEaHardFloor": "used inside applyModeFloor, which soma uses",
-      "isHyponatremiaRisk": "not in soma yet (#1343)",
       "keytelKcalPerMin": "part of the planned-workout calorie model, which was measured against soma's runs and not adopted (#1289, macro-engine#334)",
       "lastDays": "used inside checkRateCap, which soma uses",
       "MAX_DEFICIT": "used inside computeDeficitFromGoal, which soma uses",

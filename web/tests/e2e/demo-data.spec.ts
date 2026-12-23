@@ -39,3 +39,13 @@ test("Running shows the routes of the last runs", { tag: "@live-data" }, async (
   await page.goto("/running");
   await expect(page.getByText(/^\d+ routes$/)).toBeVisible();
 });
+
+test("the water card warns of a lot of water with little sodium", { tag: "@live-data" }, async ({ page }) => {
+  await page.route("**/api/nutrition/hydration*", async (route) => {
+    const day = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...day, lowSodium: { hours: 4.2, waterMlPerHour: 1200, sodiumMgPerHour: 50 } } });
+  });
+  await page.goto("/nutrition");
+  await expect(page.getByTestId("hydration-low-sodium")).toContainText("You logged 1.2 L and 50 mg of sodium an hour");
+  await page.getByTestId("hydration-card").screenshot({ path: "demo-pages/water-warning.png" });
+});

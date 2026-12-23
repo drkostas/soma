@@ -13,6 +13,10 @@
  *   with `sweatMl` null.
  * - ⛔ Food's sodium is not tracked (meal items carry no sodium), so the only sodium counted is what
  *   was added to drinks. It is never shown as the day's sodium intake.
+ * - On an activity of three hours or more, drinking a litre an hour or more with under 200 mg of sodium
+ *   an hour can thin the blood's sodium (`isHyponatremiaRisk`). The drinks counted are those logged from
+ *   its start to an hour after its end, because a drink carries the time it was logged. Sodium from food
+ *   is unknown, so the card says what was counted (#1343).
  */
 import {
   BEVERAGES,
@@ -20,6 +24,7 @@ import {
   computeSodiumTarget,
   computeWaterTarget,
   dayEffectiveHydration,
+  isHyponatremiaRisk,
   type BeverageKind,
   type DayHydration,
 } from "macro-engine-core";
@@ -62,6 +67,46 @@ export interface HydrationDay {
   /** From drinks and in all, null without a weigh-in. */
   water: { beverageMl: number; totalMl: number } | null;
   sodiumTargetMg: number;
+  /** The long activity on which a lot was drunk with little sodium, null on every other day. */
+  lowSodium: LowSodium | null;
+}
+
+export interface LongActivity {
+  startMs: number;
+  seconds: number;
+}
+
+export interface LowSodium {
+  hours: number;
+  waterMlPerHour: number;
+  sodiumMgPerHour: number;
+}
+
+/** The shortest activity that is read. The package decides from how many hours there is a risk. */
+const LONG_ACTIVITY_S = 2 * 3600;
+const LOGGED_AFTER_MS = 3600 * 1000;
+
+/** Pure: the activity with the most water an hour among those with a risk, or null. */
+export function lowSodiumRisk(entries: WaterEntry[], activities: LongActivity[]): LowSodium | null {
+  let worst: LowSodium | null = null;
+  for (const a of activities) {
+    const hours = a.seconds / 3600;
+    const end = a.startMs + a.seconds * 1000 + LOGGED_AFTER_MS;
+    const during = entries.filter((e) => {
+      const at = Date.parse(e.loggedAt);
+      return at >= a.startMs && at <= end;
+    });
+    const waterMlPerHour = during.reduce((s, e) => s + e.volumeMl, 0) / hours;
+    const sodiumMgPerHour = during.reduce((s, e) => s + e.sodiumMg, 0) / hours;
+    if (!isHyponatremiaRisk({ waterMlPerHour, hours, sodiumMgPerHour })) continue;
+    if (worst && worst.waterMlPerHour >= waterMlPerHour) continue;
+    worst = {
+      hours: Math.round(hours * 10) / 10,
+      waterMlPerHour: Math.round(waterMlPerHour),
+      sodiumMgPerHour: Math.round(sodiumMgPerHour),
+    };
+  }
+  return worst;
 }
 
 export function isBeverageKind(v: unknown): v is BeverageKind {
@@ -96,6 +141,7 @@ export function buildHydrationDay(input: {
   alcohol: AlcoholDrink[];
   sweatMl: number | null;
   weightKg: number | null;
+  longActivities?: LongActivity[];
 }): HydrationDay {
   const totals = dayEffectiveHydration([
     ...input.entries.map((e) => ({ volumeMl: e.volumeMl, caffeineMg: e.caffeineMg })),
@@ -112,6 +158,7 @@ export function buildHydrationDay(input: {
     weightKg: input.weightKg,
     water: input.weightKg !== null && input.weightKg > 0 ? computeWaterTarget(input.weightKg) : null,
     sodiumTargetMg: computeSodiumTarget({ sweatL }),
+    lowSodium: lowSodiumRisk(input.entries, input.longActivities ?? []),
   };
 }
 
@@ -128,8 +175,22 @@ export async function readSweatMl(sql: QueryFn, date: string): Promise<number | 
   return rows[0].sweat === null || !Number.isFinite(ml) || ml < 0 ? 0 : Math.round(ml);
 }
 
+/** The day's activities long enough to matter for sodium. Garmin gives the start as UTC text. */
+export async function readLongActivities(sql: QueryFn, date: string): Promise<LongActivity[]> {
+  const rows = (await sql`
+    SELECT raw_json->>'startTimeGMT' AS start, (raw_json->>'duration')::float AS seconds
+    FROM garmin_activity_raw
+    WHERE endpoint_name = 'summary'
+      AND (raw_json->>'startTimeLocal')::date = ${date}::date
+      AND (raw_json->>'duration')::float >= ${LONG_ACTIVITY_S}
+  `) as unknown as { start: string | null; seconds: number }[];
+  return rows
+    .map((r) => ({ startMs: Date.parse(`${String(r.start).slice(0, 19).replace(" ", "T")}Z`), seconds: Number(r.seconds) }))
+    .filter((a) => Number.isFinite(a.startMs));
+}
+
 export async function readHydrationDay(sql: QueryFn, date: string): Promise<HydrationDay> {
-  const [waterRows, alcoholRows, sweatMl, weighIn] = await Promise.all([
+  const [waterRows, alcoholRows, sweatMl, weighIn, longActivities] = await Promise.all([
     orEmptyIfMissing(
       "nutrition/hydration",
       sql`
@@ -148,6 +209,7 @@ export async function readHydrationDay(sql: QueryFn, date: string): Promise<Hydr
     ),
     readSweatMl(sql, date),
     latestWeighIn(sql, date, "hydration"),
+    readLongActivities(sql, date),
   ]);
   return buildHydrationDay({
     date,
@@ -159,6 +221,7 @@ export async function readHydrationDay(sql: QueryFn, date: string): Promise<Hydr
     })),
     sweatMl,
     weightKg: weighIn ? weighIn.weightKg : null,
+    longActivities,
   });
 }
 

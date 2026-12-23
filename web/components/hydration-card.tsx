@@ -32,6 +32,7 @@ interface Day {
   weightKg: number | null;
   water: { beverageMl: number; totalMl: number } | null;
   sodiumTargetMg: number;
+  lowSodium: { hours: number; waterMlPerHour: number; sodiumMgPerHour: number } | null;
 }
 
 const QUICK: { kind: Kind; ml: number; label: string }[] = [
@@ -212,6 +213,12 @@ export function HydrationCard({ date }: { date?: string }) {
                   </li>
                 ))}
               </ul>
+            )}
+
+            {day.lowSodium && (
+              <p className="text-[11px] text-amber-500" role="status" data-testid="hydration-low-sodium">
+                You logged {ml(day.lowSodium.waterMlPerHour)} and {day.lowSodium.sodiumMgPerHour} mg of sodium an hour during {day.lowSodium.hours} hours of activity. That much water with little salt can make the sodium in the blood too low. Drink less an hour or add salt. Sodium from food is not counted here.
+              </p>
             )}
 
             <div className="space-y-0.5 border-t border-border pt-2" data-testid="hydration-sodium-target">
