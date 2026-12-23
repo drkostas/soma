@@ -11,7 +11,7 @@ const insert = JSON.stringify({ query: "INSERT INTO t (n) VALUES ($1)", params: 
 describe("withDemoReadCache", () => {
   it("marks a read on the demo", () => {
     const init = withDemoReadCache({ method: "POST", body: select }, true);
-    expect(init?.next).toEqual({ revalidate: DEMO_READ_CACHE_S });
+    expect(init?.next).toEqual({ revalidate: DEMO_READ_CACHE_S, tags: ["demo-data"] });
     expect(init?.body).toBe(select);
   });
 
@@ -28,7 +28,7 @@ describe("withDemoReadCache", () => {
   // soma#1241: the home page's weekly summary is a WITH query.
   it("marks a WITH read on the demo", () => {
     const body = JSON.stringify({ query: "WITH w AS (SELECT date FROM daily_health_summary) SELECT * FROM w", params: [] });
-    expect(withDemoReadCache({ method: "POST", body }, true)?.next).toEqual({ revalidate: DEMO_READ_CACHE_S });
+    expect(withDemoReadCache({ method: "POST", body }, true)?.next).toEqual({ revalidate: DEMO_READ_CACHE_S, tags: ["demo-data"] });
   });
 
   it.each([
@@ -89,11 +89,11 @@ describe("the HTTP driver on the demo", () => {
   });
 
   it("sends a SELECT with the six-hour revalidate", async () => {
-    expect((await run("true", "select"))?.next).toEqual({ revalidate: DEMO_READ_CACHE_S });
+    expect((await run("true", "select"))?.next).toEqual({ revalidate: DEMO_READ_CACHE_S, tags: ["demo-data"] });
   });
 
   it("sends a WITH read with the six-hour revalidate", async () => {
-    expect((await run("true", "with"))?.next).toEqual({ revalidate: DEMO_READ_CACHE_S });
+    expect((await run("true", "with"))?.next).toEqual({ revalidate: DEMO_READ_CACHE_S, tags: ["demo-data"] });
   });
 
   it("sends a write to the database without it", async () => {

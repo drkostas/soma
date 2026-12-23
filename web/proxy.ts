@@ -76,7 +76,9 @@ function withoutSession(req: NextRequest): NextResponse | null {
   // mutating methods on /api/* at this single choke point.
   if (process.env.DEMO_MODE?.trim() === "true") {
     const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method);
-    if (isApi && isMutation) {
+    // The one exception drops the stored answers after new data is published, and checks its caller itself.
+    const isRefresh = req.method === "POST" && pathname === "/api/demo/refresh";
+    if (isApi && isMutation && !isRefresh) {
       return withDevCors(
         NextResponse.json({ error: "This is a read-only demo." }, { status: 403 }),
         true,

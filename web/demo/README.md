@@ -10,6 +10,8 @@ The [demo](https://soma-demo.gkos.dev) shows an invented athlete. Nothing in it 
 
 `.github/workflows/demo-data.yml` does all of it every day and after a release. A pull request builds and checks the data and opens the nine pages on it (`.github/workflows/web-e2e.yml`), and publishes nothing.
 
+The site keeps its answers for hours, so `publish.sh` ends by asking `POST /api/demo/refresh` to drop them. The publish leaves a random id as the comment of the schema, and the site accepts only that id. When the publish is over, `web-e2e.yml` opens every page of the live demo.
+
 To look at it on your own machine:
 
 ```bash

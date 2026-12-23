@@ -1,6 +1,8 @@
 import { describe, it, expect, afterEach } from "vitest";
 import config from "../next.config";
-import { DEMO_PAGE_CDN, DEMO_API_CDN } from "./demo-cdn";
+import { DEMO_PAGE_CDN, DEMO_API_CDN, DEMO_DATA_TAG } from "./demo-cdn";
+
+const TAG = { key: "Vercel-Cache-Tag", value: DEMO_DATA_TAG };
 
 const saved = process.env.DEMO_MODE;
 afterEach(() => {
@@ -16,7 +18,7 @@ describe("CDN caching of the demo's pages (#1233)", () => {
   it("lets Vercel's CDN keep the demo's pages for a day", async () => {
     process.env.DEMO_MODE = "true";
     const [rule] = await rules();
-    expect(rule.headers).toEqual([{ key: "Vercel-CDN-Cache-Control", value: DEMO_PAGE_CDN }]);
+    expect(rule.headers).toEqual([{ key: "Vercel-CDN-Cache-Control", value: DEMO_PAGE_CDN }, TAG]);
   });
 
   it("leaves /api and Next's own files alone, so the cron jobs still reach the function", async () => {
@@ -34,7 +36,7 @@ describe("CDN caching of the demo's pages (#1233)", () => {
   it("caches the demo's read-only API answers, but never the cron, chat, sign-in or webhook routes", async () => {
     process.env.DEMO_MODE = "true";
     const [, rule] = await rules();
-    expect(rule.headers).toEqual([{ key: "Vercel-CDN-Cache-Control", value: DEMO_API_CDN }]);
+    expect(rule.headers).toEqual([{ key: "Vercel-CDN-Cache-Control", value: DEMO_API_CDN }, TAG]);
     const re = new RegExp("^/api/" + rule.source.replace("/api/:path(", "(") + "$");
     expect(re.test("/api/health/today")).toBe(true);
     expect(re.test("/api/sync/status")).toBe(true);
