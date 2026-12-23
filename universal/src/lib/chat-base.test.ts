@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { chatBaseFrom, chatTransportFor } from "./chat-base";
 
-const MOUNT = "https://gkos-mac.taile2630d.ts.net:8448";
+const MOUNT = "https://chat.example.org:8448";
 
 describe("the app reaches the chat where the website does (soma#1136)", () => {
   it("⛔ uses the tailnet mount when configured, not the Vercel API host that answers 410", () => {

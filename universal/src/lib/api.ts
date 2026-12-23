@@ -20,7 +20,7 @@ export function hostOf(base: string): string {
 
 /** Daemon-class routes (Live DJ today, chat next) run on the Mac behind `tailscale serve`,
  *  never on Vercel: the DJ is a detached process with local status files. EXPO_PUBLIC_DAEMON_URL
- *  points the app there (e.g. https://gkos-mac.taile2630d.ts.net:8448); unset → same host as
+ *  points the app there (e.g. https://chat.example.org:8448); unset → same host as
  *  the API, which is right for local dev and honest for prod (the call then fails visibly). */
 export let DAEMON_BASE = process.env.EXPO_PUBLIC_DAEMON_URL ?? API_BASE;
 /** Host shown on the Live DJ screen so it is never a mystery where the DJ runs. */
