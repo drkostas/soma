@@ -370,12 +370,14 @@ describe("as a command", () => {
     () => {
       newBuild();
       write(web, OLD_APP);
-      const run = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
-      const placed = run("place", "--from", from, "--web", web, "--previous", previous);
+      const run = (script, ...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+      // The first start reaches the script through a linked folder, as a server with a linked app folder does.
+      symlinkSync(dirname(SCRIPT), join(root, "scripts"));
+      const placed = run(join(root, "scripts", "place-build.mjs"), "place", "--from", from, "--web", web, "--previous", previous);
       expect(placed.status).toBe(0);
       expect(JSON.parse(placed.stdout)).toMatchObject({ ok: true, commit: COMMIT, replaced: [".next", "public/sw.js"] });
       expect(tree(web)[".next/BUILD_ID"]).toBe("new");
-      const again = run("place", "--from", from, "--web", web, "--previous", previous);
+      const again = run(SCRIPT, "place", "--from", from, "--web", web, "--previous", previous);
       expect(again.status).toBe(1);
       expect(again.stderr).toMatch(/^place-build: .*is not empty/);
       expect(again.stdout).toBe("");

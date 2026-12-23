@@ -28,8 +28,7 @@
 
 import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
-import { MANIFEST, unsafePath } from "./fetch-build.mjs";
+import { MANIFEST, startedAs, unsafePath } from "./fetch-build.mjs";
 
 export const BUILD_FOLDER = ".next";
 export const JOURNAL = "place-build.json";
@@ -251,7 +250,7 @@ function main() {
   console.log(JSON.stringify({ place, restore, finish }[options.command](options)));
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (startedAs(import.meta.url)) {
   try {
     main();
   } catch (err) {
