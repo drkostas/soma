@@ -4,7 +4,7 @@ import { Text, Card, Badge, SegmentedControl, ProgressBar, Button, Modal, Pill, 
 import { useLocalSearchParams } from "expo-router";
 import {
   useSomaPlan, usePresets, logPresetMeal, deleteMeal, quickAddMeal, skipSlot, useDrinks, logDrink, deleteDrink, closeDay,
-  reopenDay, copyDay, rebalanceMeals, presetItems, presetBaseMacros, useOnboard,
+  reopenDay, copyDay, restoreLog, rebalanceMeals, presetItems, presetBaseMacros, useOnboard, useRecentMeals,
   fetchJson, usePullRefresh, todayLocal, type Preset, type SomaMeal,
 } from "../../lib/api";
 import { MealCaptureInput } from "../../components/MealCaptureInput";
@@ -16,6 +16,9 @@ import { NutritionOnboarding } from "../../components/nutrition-onboarding";
 import { BodyCompChart } from "../../components/body-comp-chart";
 import { ActivitySelector } from "../../components/activity-selector";
 import { ComposeMealView } from "../../components/compose-meal-view";
+import { RecentMeals } from "../../components/recent-meals";
+import { UndoBar } from "../../components/undo-bar";
+import { useUndo } from "../../lib/use-undo";
 import { PresetPanel } from "../../components/preset-panel";
 import { MealDetailModal } from "../../components/meal-detail-modal";
 import { MacroGoalBar, buildMacroMarkers, ProteinQualityPill, type MacroMarker } from "../../components/macro-goal-bar";
@@ -119,6 +122,8 @@ export default function NutritionScreen() {
   const { presets, ingredients, reload: reloadPresets } = usePresets();
   const { drinks } = useDrinks();
   const onboard = useOnboard();
+  // Read again each time the plan is, so a meal just logged counts.
+  const recentMeals = useRecentMeals(data);
   const [tab, setTab] = useState<"Day" | "Trend">("Day");
   const [logOpen, setLogOpen] = useState(false);
   const [slot, setSlot] = useState("lunch");
@@ -209,6 +214,12 @@ export default function NutritionScreen() {
   function closeLog() { setLogOpen(false); resetLogState(); }
   // Open the log modal for a slot from a clean Presets tab. Without this the modal reopened in
   // whatever mode the last log used, with the previous compose still in it (soma#858).
+  // Every change to the day can be taken back for a few seconds (#1375).
+  const undo = useUndo();
+  const offerUndo = (label: string, action: () => Promise<boolean>) =>
+    undo.offer(label, async () => { const ok = await action(); refetch(); return ok; });
+  const offerRemove = (name: string, id: number) => offerUndo(`${name} logged`, async () => (await deleteMeal(id)) != null);
+
   function openLog(s: string) { resetLogState(); setLogMode("preset"); setSlot(s); setLogOpen(true); }
   // Switch log mode from the tab buttons — clears any in-flight preview/preset.
   function setMode(m: "preset" | "quick" | "compose") { resetLogState(); setLogMode(m); }
@@ -217,9 +228,9 @@ export default function NutritionScreen() {
     if (!selectedPreset) return;
     const s = slot;
     setBusyId(selectedPreset.id);
-    const ok = await logPresetMeal(DATE, s, selectedPreset, presetMult);
+    const id = await logPresetMeal(DATE, s, selectedPreset, presetMult);
     setBusyId(null);
-    if (ok) { closeLog(); refetch(); doRebalance(s); }
+    if (id != null) { offerRemove(selectedPreset.name, id); closeLog(); refetch(); doRebalance(s); }
   }
   // "Customize" a preset — seed the compose view with its (scaled) grams.
   function onCustomizePreset() {
@@ -233,9 +244,14 @@ export default function NutritionScreen() {
   async function onDetailDelete() {
     if (!detailMeal) return;
     setDelId(detailMeal.id);
-    const ok = await deleteMeal(detailMeal.id);
+    const s = detailMeal.meal_slot;
+    const gone = await deleteMeal(detailMeal.id);
     setDelId(null);
-    if (ok) { setDetailMeal(null); refetch(); }
+    if (!gone) return;
+    const { row } = gone;
+    if (row) offerUndo(`${slotLabel(s)} meal deleted`, () => restoreLog({ meals: [row] }));
+    setDetailMeal(null);
+    refetch();
   }
   function onEditMeal(m: SomaMeal) {
     const g: Record<string, number> = {};
@@ -251,7 +267,7 @@ export default function NutritionScreen() {
   }
   async function onQuickAdd() {
     setQBusy(true);
-    const ok = await quickAddMeal(DATE, slot, {
+    const id = await quickAddMeal(DATE, slot, {
       name: qName.trim(),
       calories: Number(qCal) || 0,
       protein: Number(qP) || 0,
@@ -259,7 +275,8 @@ export default function NutritionScreen() {
       fat: Number(qF) || 0,
     });
     setQBusy(false);
-    if (ok) {
+    if (id != null) {
+      offerRemove(qName.trim() || "Custom food", id);
       // The preset and compose paths close the modal on success; quick add now does too (#859).
       closeLog();
       setQName(""); setQCal(""); setQP(""); setQC(""); setQF("");
@@ -269,9 +286,12 @@ export default function NutritionScreen() {
   }
   async function onSkip(s: string) {
     setSkipBusy(s);
-    const ok = await skipSlot(DATE, s);
+    const was = skippedSlots.includes(s);
+    const ok = await skipSlot(DATE, s, !was);
     setSkipBusy(null);
-    if (ok) refetch();
+    if (!ok) return;
+    offerUndo(was ? `${slotLabel(s)} no longer skipped` : `${slotLabel(s)} skipped`, () => skipSlot(DATE, s, was));
+    refetch();
   }
   async function onReopen() {
     setReopenBusy(true);
@@ -279,35 +299,39 @@ export default function NutritionScreen() {
     setReopenBusy(false);
     if (ok) { setCloseStatus(null); refetch(); }
   }
-  async function onCopyYesterday() {
+  async function copyFrom(day: string) {
     setCopyBusy(true);
-    const ok = await copyDay(shiftDate(DATE, -1), DATE);
+    const copied = await copyDay(day, DATE);
     setCopyBusy(false);
-    if (ok) refetch();
+    if (!copied) return;
+    if (copied.added.length) offerUndo("Meals copied", () => restoreLog({ meals: copied.replaced, remove_meals: copied.added }));
+    refetch();
   }
-  async function onCopyToday() {
-    setCopyBusy(true);
-    const ok = await copyDay(todayLocal(), DATE);
-    setCopyBusy(false);
-    if (ok) refetch();
-  }
+  const onCopyYesterday = () => copyFrom(shiftDate(DATE, -1));
+  const onCopyToday = () => copyFrom(todayLocal());
   async function onLogDrink(key: string) {
     setDrinkBusy(key);
-    const ok = await logDrink(DATE, key);
+    const id = await logDrink(DATE, key);
     setDrinkBusy(null);
-    if (ok) refetch();
+    if (id == null) return;
+    offerUndo(`${drinks.find((d) => d.key === key)?.name ?? "Drink"} logged`, async () => (await deleteDrink(id)) != null);
+    refetch();
   }
   async function onDeleteDrink(id: number) {
     setDelDrinkId(id);
-    const ok = await deleteDrink(id);
+    const gone = await deleteDrink(id);
     setDelDrinkId(null);
-    if (ok) refetch();
+    if (!gone) return;
+    const { row } = gone;
+    if (row) offerUndo(`${String(row.name)} deleted`, () => restoreLog({ drinks: [row] }));
+    refetch();
   }
   async function onCloseDay() {
     setClosing(true);
     const status = await closeDay(DATE);
     setClosing(false);
     setCloseStatus(status);
+    if (status === "closed") offerUndo("Day closed", async () => { const ok = await reopenDay(DATE); if (ok) setCloseStatus(null); return ok; });
     if (status) { setCloseOpen(false); refetch(); }
   }
 
@@ -401,6 +425,7 @@ export default function NutritionScreen() {
   }
 
   return (
+    <View className="flex-1 bg-base">
     <ScrollView
       className="flex-1 bg-base"
       contentContainerClassName="items-center px-5 py-6"
@@ -757,6 +782,9 @@ export default function NutritionScreen() {
                       {!dayClosed && slotMeals.length === 0 ? (
                         <Text variant="micro" className="text-center" style={{ color: "#60a5fa" }}>Drink 500ml water 30 min before eating</Text>
                       ) : null}
+                      {!dayClosed && slotMeals.length === 0 ? (
+                        <RecentMeals meals={recentMeals[s] ?? []} date={DATE} slot={s} limit={3} onLogged={(id, name) => { offerRemove(name, id); refetch(); void doRebalance(s); }} />
+                      ) : null}
                       {!dayClosed ? (
                         <View className="flex-row gap-2 self-start">
                           <Button label={`+ Log ${slotLabel(s)}`} variant="secondary" size="sm" onPress={() => openLog(s)} />
@@ -886,6 +914,7 @@ export default function NutritionScreen() {
 
       {/* Log-meal modal — preset picker, prefilled to the tapped slot */}
       <Modal visible={logOpen} onClose={closeLog} title={editMeal ? `Edit ${slotLabel(slot)}` : `Log ${slotLabel(slot)}`}>
+        <UndoBar undo={undo} inline />
         <PillGroup className="mb-3">
           {slots.map((s) => (
             <Pill key={s} label={slotLabel(s)} active={slot === s} onPress={() => setSlot(s)} />
@@ -925,6 +954,7 @@ export default function NutritionScreen() {
             initialGrams={editMeal?.grams ?? presetSeed ?? undefined}
             editMealId={editMeal?.id ?? null}
             onTotalsChange={setComposePreview}
+            onUndoable={offerUndo}
             onLogged={() => { closeLog(); refetch(); doRebalance(slot); }}
             onIngredientAdded={() => reloadPresets()}
           />
@@ -963,6 +993,11 @@ export default function NutritionScreen() {
           />
         ) : (
           <ScrollView className="max-h-80">
+            {(recentMeals[slot] ?? []).length ? (
+              <View className="mb-3">
+                <RecentMeals meals={recentMeals[slot] ?? []} date={DATE} slot={slot} limit={5} onLogged={(id, name) => { const s = slot; offerRemove(name, id); closeLog(); refetch(); void doRebalance(s); }} />
+              </View>
+            ) : null}
             {pickerPresets.map((p) => (
               <Pressable
                 key={p.id}
@@ -1000,6 +1035,7 @@ export default function NutritionScreen() {
 
       {/* Log-drink modal */}
       <Modal visible={drinkOpen} onClose={() => setDrinkOpen(false)} title="Log a drink">
+        <UndoBar undo={undo} inline />
         {loggedDrinks.length ? (
           <View className="mb-3 gap-1">
             <Text variant="eyebrow" className="text-text-muted">Logged today</Text>
@@ -1046,5 +1082,8 @@ export default function NutritionScreen() {
         </View>
       </Modal>
     </ScrollView>
+    {/* A dialog covers the screen, so the log and drink dialogs show the same buttons themselves. */}
+    {logOpen || drinkOpen ? null : <UndoBar undo={undo} />}
+    </View>
   );
 }

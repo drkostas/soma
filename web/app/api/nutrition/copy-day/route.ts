@@ -4,6 +4,10 @@ import { isPlannedDate } from "@/lib/planned-meal";
 import { todayForRequest } from "@/lib/request-tz";
 
 
+/**
+ * Copies one day's meals onto another. It answers the meals it replaced and the ids it added, so an
+ * undo can put the day back (/api/nutrition/restore, #1375).
+ */
 export async function POST(req: NextRequest) {
   const sql = getDb();
   const { from_date, to_date } = (await req.json()) as {
@@ -39,11 +43,11 @@ export async function POST(req: NextRequest) {
   }
 
   // Clear existing meals on target date to prevent duplicates
-  await sql`DELETE FROM meal_log WHERE date = ${to_date}`;
+  const replaced = await sql`DELETE FROM meal_log WHERE date = ${to_date} RETURNING to_jsonb(meal_log.*) AS row`;
 
-  let copied = 0;
+  const added: number[] = [];
   for (const m of sourceMeals) {
-    await sql`
+    const rows = await sql`
       INSERT INTO meal_log (date, meal_slot, source, preset_meal_id, portion_multiplier,
                             items, calories, protein, carbs, fat, fiber, notes, planned)
       VALUES (
@@ -61,9 +65,10 @@ export async function POST(req: NextRequest) {
         ${m.notes},
         ${isPlannedDate(to_date, await todayForRequest())}
       )
+      RETURNING id
     `;
-    copied++;
+    added.push(rows[0].id);
   }
 
-  return NextResponse.json({ copied });
+  return NextResponse.json({ copied: added.length, added, replaced: replaced.map((r) => r.row) });
 }

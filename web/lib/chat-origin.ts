@@ -9,7 +9,7 @@
  */
 export const CHAT_BASE = (process.env.NEXT_PUBLIC_SOMA_CHAT_BASE ?? "").replace(/\/+$/, "");
 
-/** `/api/chat/session` → `https://gkos-mac…:8448/api/chat/session` when a base is configured. */
+/** `/api/chat/session` → `https://chat.example.org:8448/api/chat/session` when a base is configured. */
 export function chatUrl(path: string, base: string = CHAT_BASE): string {
   if (!base) return path;
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
