@@ -11,20 +11,23 @@ variable set, Playwright starts `next start` on that port of 127.0.0.1, waits un
 runs the specs against it and stops it (`playwright.config.ts`). The check then tests the pull
 request's own code, and no request reaches the public demo.
 
-The database has tables and no rows, so every page must render its empty state. The specs tagged
-`@live-data` judge readings, so the check leaves them out and they run against deployments only.
+The database has every table and one row, an invented nutrition profile (`seed.sql`), because
+without a profile `/nutrition` is the setup form. There are no readings, so every page must render
+its empty state. The specs tagged `@live-data` judge readings, so the check leaves them out and they
+run against deployments only.
 
 The same run on your machine, against an empty database of your own:
 
 ```bash
 export DATABASE_URL=postgresql://localhost/soma_e2e DEMO_MODE=true NEXT_PUBLIC_IS_DEMO=true
 export AUTH_SECRET=e2e-local-only AUTH_TRUST_HOST=true
-psql "$DATABASE_URL" -f lib/db/schema.sql
+psql "$DATABASE_URL" -f lib/db/schema.sql -f tests/e2e/seed.sql
 npm run build
 E2E_LOCAL_PORT=3458 npm run e2e:desktop -- --grep-invert @live-data
 ```
 
-The live demo is still checked on every push to main that touches `web/` and once a day.
+The live demo is still checked on every push to main that touches `web/`, after the demo serves that
+commit, and once a day.
 
 ## Where to point it
 

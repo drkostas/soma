@@ -105,7 +105,7 @@ psql "$DATABASE_URL" -f web/lib/db/schema.sql
 
 `schema.sql` already includes everything in `web/lib/db/migrations/`, so a new install does not run
 those. They are for databases created before `schema.sql` existed. When you add a migration, add
-the same change to `schema.sql` too.
+its text to the end of `schema.sql` too (a test checks this).
 
 ### 2 — Web app
 

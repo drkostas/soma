@@ -97,8 +97,9 @@ jobs:
           echo "NEXT_PUBLIC_BASE_URL=http://127.0.0.1:$port" >> "$GITHUB_ENV"
           echo "DATABASE_URL=postgresql://soma:soma@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/soma" >> "$GITHUB_ENV"
       - name: Create the tables
-        # The same command a new install runs (see the README). No rows are loaded.
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f lib/db/schema.sql
+        # The same command a new install runs (see the README), then one invented nutrition profile,
+        # because without it /nutrition is the setup form. No readings are loaded.
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f lib/db/schema.sql -f tests/e2e/seed.sql
       - name: Cache Next.js build cache
         uses: actions/cache@v4
         with:
@@ -170,6 +171,27 @@ jobs:
       - name: Install Playwright OS deps (cache hit)
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
+      - name: Wait until the demo serves this commit
+        # A push starts this job and the demo's deploy together, so without the wait the suite would
+        # test the version before the push. A demo that already serves a newer commit is fine too. A
+        # deploy that never arrives fails here, with the commit the demo still serves.
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 1 24); do
+            live=$(curl -sf --max-time 15 -A soma-web-e2e "$BASE_URL/api/version" | jq -r '.commit // empty') || live=""
+            if [ -n "$live" ]; then
+              state=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$live" --jq .status) || state=unknown
+              if [ "$state" = identical ] || [ "$state" = ahead ]; then
+                echo "The demo serves $live ($state)."
+                exit 0
+              fi
+            fi
+            sleep 20
+          done
+          echo "::error::The demo still serves ${live:-no readable commit} after 8 minutes, not $GITHUB_SHA."
+          exit 1
       - name: Run smoke suite against the live demo (desktop)
         run: npm run e2e:desktop
       - name: Upload Playwright report
