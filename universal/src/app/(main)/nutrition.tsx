@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, View, RefreshControl, TextInput, Pressable } from "react-native";
 import { Text, Card, Badge, SegmentedControl, ProgressBar, Button, Modal, Pill, PillGroup, Sparkline } from "soma-style";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   useSomaPlan, usePresets, logPresetMeal, deleteMeal, quickAddMeal, skipSlot, useDrinks, logDrink, deleteDrink, closeDay,
   reopenDay, copyDay, restoreLog, rebalanceMeals, presetItems, presetBaseMacros, useOnboard, useRecentMeals,
@@ -12,6 +12,8 @@ import { MealCaptureStatus } from "../../components/MealCaptureStatus";
 import { slotForHour } from "../../lib/meal-capture";
 import { runKcal, runIsPlanned, runPredictionNote } from "../../lib/burn-row";
 import { NutritionOnboarding } from "../../components/nutrition-onboarding";
+import { NutritionTour, type TourTarget } from "../../components/nutrition-tour";
+import { syncReminders } from "../../lib/reminders";
 import { BodyCompChart } from "../../components/body-comp-chart";
 import { ActivitySelector } from "../../components/activity-selector";
 import { ComposeMealView } from "../../components/compose-meal-view";
@@ -122,7 +124,13 @@ export default function NutritionScreen() {
   // Bumped on every send so the status strip refetches at once. A counter, not a boolean,
   // because two sends in a row must both appear.
   const [captureVersion, setCaptureVersion] = useState(0);
-  const { capture } = useLocalSearchParams<{ capture?: string }>();
+  const { capture, tour } = useLocalSearchParams<{ capture?: string; tour?: string }>();
+  // The guided tour (#1376), after the setup or from the settings screen.
+  const router = useRouter();
+  const scrollRef = useRef<ScrollView>(null);
+  const tourTargets = useRef<Partial<Record<TourTarget, View | null>>>({});
+  // A change of the food log can make a reminder needless, or needed again.
+  useEffect(() => { if (data) void syncReminders(); }, [data]);
   useEffect(() => {
     if (capture === "1") {
       const t = setTimeout(() => captureRef.current?.focus(), 350);
@@ -134,7 +142,9 @@ export default function NutritionScreen() {
   const onboard = useOnboard();
   // Read again each time the plan is, so a meal just logged counts.
   const recentMeals = useRecentMeals(data);
-  const [tab, setTab] = useState<"Day" | "Trend">("Day");
+  const [chosenTab, setTab] = useState<"Day" | "Trend">("Day");
+  // The tour points at the Day tab.
+  const tab = tour === "1" ? "Day" : chosenTab;
   const [logOpen, setLogOpen] = useState(false);
   const [slot, setSlot] = useState("lunch");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -431,19 +441,22 @@ export default function NutritionScreen() {
 
   // No nutrition profile yet → run the setup wizard instead of the dashboard.
   if (!onboard.loading && !onboard.hasProfile && onboard.bootstrap) {
-    return <NutritionOnboarding bootstrap={onboard.bootstrap} onDone={() => { onboard.refetch(); refetch(); }} />;
+    return <NutritionOnboarding bootstrap={onboard.bootstrap} onDone={() => { onboard.refetch(); refetch(); router.setParams({ tour: "1" }); }} />;
   }
 
   return (
     <View className="flex-1 bg-base">
     <ScrollView
+      ref={scrollRef}
       className="flex-1 bg-base"
       contentContainerClassName="items-center px-5 py-6"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#77c8d1" colors={["#77c8d1"]} />}
     >
       <View className="w-full max-w-2xl gap-4">
         {/* Say what you ate. First thing on the screen, and the target of the widget's deep link. */}
+        <View ref={(v) => { tourTargets.current.capture = v; }} collapsable={false}>
         <MealCaptureInput ref={captureRef} slot={slotForHour(new Date().getHours())} onCaptured={() => { setCaptureVersion((v) => v + 1); void onRefresh(); }} />
+        </View>
         {/* Where those sentences got to. It matters more here than on the website, because a
             capture from the phone is processed later by the Mac rather than in the request. */}
         <MealCaptureStatus date={DATE} version={captureVersion} />
@@ -479,7 +492,7 @@ export default function NutritionScreen() {
 
         <Card variant="glow" className="gap-4">
           <SegmentedControl options={["Day", "Trend"] as const} value={tab} onChange={setTab} />
-          <View className="items-center gap-1">
+          <View ref={(v) => { tourTargets.current["day-total"] = v; }} collapsable={false} className="items-center gap-1">
             {plan ? (() => {
               const left = remaining?.calories ?? 0;
               const over = left < 0;
@@ -739,7 +752,7 @@ export default function NutritionScreen() {
             <PrepSummary meals={meals} ingredients={ingredients} />
 
             {/* Per-slot meal cards — logged meals + delete + quick-log + skip */}
-            {slots.map((s) => {
+            {slots.map((s, i) => {
               const slotMeals = meals.filter((m) => m.meal_slot === s);
               const budget = data?.slotBudgets?.[s]?.calories ?? 0;
               const eatenInSlot = slotMeals.reduce((sum, m) => sum + (m.calories ?? 0), 0);
@@ -747,7 +760,8 @@ export default function NutritionScreen() {
               // Every slot stays on screen: hiding a slot with no budget left meant its meal could not be
               // logged on the phone at all (soma#877). The web shows a zero budget instead.
               return (
-                <Card key={s} className="gap-2">
+                <View key={s} ref={i === 0 ? (v) => { tourTargets.current.meals = v; } : undefined} collapsable={false}>
+                <Card className="gap-2">
                   <View className="flex-row items-center justify-between">
                     <View className="flex-row items-center gap-2">
                       <Text variant="title">{SLOT_ICONS[s] ? `${SLOT_ICONS[s]} ` : ""}{slotLabel(s)}</Text>
@@ -806,6 +820,7 @@ export default function NutritionScreen() {
                     </>
                   )}
                 </Card>
+                </View>
               );
             })}
 
@@ -816,7 +831,7 @@ export default function NutritionScreen() {
             ) : null}
 
             {!dayClosed ? (
-              <View className="flex-row gap-3">
+              <View ref={(v) => { tourTargets.current["close-day"] = v; }} collapsable={false} className="flex-row gap-3">
                 <Button label="Log a drink" variant="secondary" className="flex-1" onPress={() => setDrinkOpen(true)} />
                 <Button label="Close day" variant="secondary" className="flex-1" onPress={() => setCloseOpen(true)} />
               </View>
@@ -1094,6 +1109,7 @@ export default function NutritionScreen() {
     </ScrollView>
     {/* A dialog covers the screen, so the log and drink dialogs show the same buttons themselves. */}
     {logOpen || drinkOpen ? null : <UndoBar undo={undo} />}
+    {tour === "1" && plan ? <NutritionTour scroll={scrollRef} targets={tourTargets} onDone={() => router.setParams({ tour: undefined })} /> : null}
     </View>
   );
 }

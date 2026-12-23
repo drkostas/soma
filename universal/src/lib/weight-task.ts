@@ -14,6 +14,7 @@ import * as TaskManager from "expo-task-manager";
 import { initialize } from "react-native-health-connect";
 import { grantedWeightAccess, requestWeightAccess, syncWeights, type SyncOutcome } from "./weight-sync";
 import { nextAsk } from "./health-connect-weight";
+import { syncReminders } from "./reminders";
 
 export const WEIGHT_TASK = "soma-weight-sync";
 
@@ -33,6 +34,8 @@ TaskManager.defineTask(WEIGHT_TASK, async () => {
   const r = await syncWeights();
   // The log is the only account of a headless run, so say what happened either way.
   console.log(describeOutcome("background", r));
+  // The same wake-up keeps the week of reminders full and drops one whose meal was logged elsewhere (#1376).
+  await syncReminders();
   // ⚠️ A MISSING PERMISSION IS NOT A FAILURE. Reporting Failed for it would have Android back off
   // and eventually stop scheduling, so the job would be dead by the time he grants it.
   return BackgroundTask.BackgroundTaskResult.Success;
