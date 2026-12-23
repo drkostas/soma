@@ -12,7 +12,8 @@ export function RecentMeals({ meals, date, slot, limit, onLogged }: {
   date: string;
   slot: string;
   limit: number;
-  onLogged: () => void;
+  /** The new meal's id and name. */
+  onLogged: (id: number, name: string) => void;
 }) {
   const [busy, setBusy] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
@@ -21,9 +22,9 @@ export function RecentMeals({ meals, date, slot, limit, onLogged }: {
   const again = async (m: RecentMeal) => {
     setBusy(m.id);
     setFailed(false);
-    const ok = await logMealAgain(m.id, date, slot);
+    const id = await logMealAgain(m.id, date, slot);
     setBusy(null);
-    if (ok) onLogged(); else setFailed(true);
+    if (id != null) onLogged(id, m.name); else setFailed(true);
   };
 
   return (

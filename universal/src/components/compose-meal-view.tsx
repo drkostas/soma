@@ -3,7 +3,7 @@ import { View, ScrollView, TextInput, Pressable, ActivityIndicator } from "react
 import { IngredientResearchSheet } from "./ingredient-research-sheet";
 import { Text, Button } from "soma-style";
 import {
-  logComposedMeal, deleteMeal, savePreset,
+  logComposedMeal, deleteMeal, restoreLog, savePreset,
   isCountBased, countToGrams, gramsToCount, rawToCooked, cookedToRaw, hasRawCookedToggle,
   researchIngredient, estimateIngredient, confirmIngredient, setFavourite,
   type Ingredient, type ComposeItem, type IngredientProposal,
@@ -56,9 +56,11 @@ const toGrams = (ps: Portion[]): Record<string, number> => Object.fromEntries(ps
  *  a max-yolks clamp, live macros + running totals + a volume-score hint, and
  *  a save-as-preset step after logging. Full parity with the web ComposeMealView. */
 export function ComposeMealView({
-  ingredients, date, slot, slotBudget, onLogged, initialGrams, editMealId, onTotalsChange, onIngredientAdded,
+  ingredients, date, slot, slotBudget, onLogged, onUndoable, initialGrams, editMealId, onTotalsChange, onIngredientAdded,
 }: {
   ingredients: Ingredient[]; date: string; slot: string; onLogged: () => void;
+  /** Called once the meal is stored, with what takes it back (#1375). */
+  onUndoable: (label: string, action: () => Promise<boolean>) => void;
   /** The slot's kcal budget — seeds the auto-solver so the preview ≈ budget (web parity). */
   slotBudget?: number;
   /** Pre-select ingredients (id -> grams) — used when editing a logged meal. */
@@ -335,10 +337,13 @@ export function ComposeMealView({
   async function onLog() {
     setBusy(true);
     const items = buildItems();
-    const ok = await logComposedMeal(date, slot, items);
-    if (ok && editMealId != null) await deleteMeal(editMealId);
+    const id = await logComposedMeal(date, slot, items);
+    const old = id != null && editMealId != null ? await deleteMeal(editMealId) : null;
     setBusy(false);
-    if (!ok) return;
+    if (id == null) return;
+    const row = old?.row;
+    if (row) onUndoable("Meal changed", () => restoreLog({ meals: [row], remove_meals: [id] }));
+    else if (editMealId == null) onUndoable(`${autoMealName(items)} logged`, async () => (await deleteMeal(id)) != null);
     if (editMealId == null) {
       // New meal — offer to save it as a preset before closing.
       const t = { calories: Math.round(totals.calories), protein: Math.round(totals.protein), carbs: Math.round(totals.carbs), fat: Math.round(totals.fat), fiber: Math.round(totals.fiber) };

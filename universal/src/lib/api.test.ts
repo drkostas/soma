@@ -17,8 +17,7 @@ const preset: Preset = {
 describe("soma universal api payload builders", () => {
   it("logPresetMeal posts the preset payload — including items:[] (regression guard)", async () => {
     const f = stubFetch({ id: 1 });
-    const ok = await logPresetMeal("2026-07-16", "lunch", preset);
-    expect(ok).toBe(true);
+    expect(await logPresetMeal("2026-07-16", "lunch", preset)).toBe(1);
     const [url, opts] = f.mock.calls[0] as [string, RequestInit];
     expect(url).toContain("/api/nutrition/log-meal");
     expect(opts.method).toBe("POST");

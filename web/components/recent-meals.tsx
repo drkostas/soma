@@ -13,7 +13,8 @@ export function RecentMeals({ meals, date, slot, limit, onLogged }: {
   date: string;
   slot: string;
   limit: number;
-  onLogged: () => void;
+  /** The new meal's id and name. */
+  onLogged: (id: number, name: string) => void;
 }) {
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,8 +29,8 @@ export function RecentMeals({ meals, date, slot, limit, onLogged }: {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: m.id, date, meal_slot: slot }),
       });
-      if (r.ok) return onLogged();
-      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      const j = (await r.json().catch(() => ({}))) as { id?: number; error?: string };
+      if (r.ok && j.id !== undefined) return onLogged(j.id, m.name);
       setError(j.error ?? `Could not log it (${r.status}).`);
     } catch {
       setError("Could not reach the server.");
