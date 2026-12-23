@@ -164,15 +164,17 @@ function buildReferenceMetrics(
     {
       id: "ef-trend",
       label: "Efficiency Factor",
+      // Stored as kilometres per second for each heartbeat a minute, which rounds to 0.00. Shown in
+      // the usual unit, metres a minute for each heartbeat a minute, which is between 1 and 2.
       value: latestFitness?.efficiency_factor != null
-        ? Number(latestFitness.efficiency_factor).toFixed(2)
+        ? (Number(latestFitness.efficiency_factor) * 60_000).toFixed(2)
         : "\u2014",
       sparkline: fitnessHistory
         .filter((d) => d.efficiency_factor != null)
         .map((d) => Number(d.efficiency_factor)),
       color: "oklch(65% 0.15 200)",
       tooltip:
-        "Speed / heart rate. Rising = improving running economy. Measures how fast you go per heartbeat." },
+        "Metres run for each heartbeat. Rising = improving running economy. Measures how fast you go per heartbeat." },
     {
       id: "weight-trend",
       label: "Weight Trend",

@@ -9,7 +9,7 @@ const withSerwist = withSerwistInit({
 });
 
 /**
- * The public demo's data moves forward once a week, but every page view (crawlers included) ran
+ * The public demo's data moves forward once a day, but every page view (crawlers included) ran
  * its queries, and the demo's database is billed for every minute it is awake after a request
  * (#1233). On a demo build the CDN serves pages for a day instead, then refreshes them in the
  * background, so a page re-renders at most about once a day per URL and region.

@@ -1,0 +1,82 @@
+name: demo-data
+
+# The public demo shows an invented athlete whose every day is a fixed function of the date
+# (web/demo/README.md). This builds that data in a database inside the job, checks it, and replaces
+# the demo's database with it. It runs every day, so the newest day is the current one, and after
+# each release, so the demo has every table the released code reads.
+#
+# Pull requests build and check the same data in web-e2e.yml and never publish it.
+
+on:
+  schedule:
+    # 05:40 UTC, when Europe, Africa and the east of America have the same calendar day, and before
+    # the daily check of the live demo at 06:00.
+    - cron: "40 5 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/demo-data.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time. A waiting run is replaced by a newer one, which holds all of it.
+concurrency:
+  group: demo-data
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build, check and publish the demo's data
+    if: github.repository == 'drkostas/soma'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: soma
+          POSTGRES_PASSWORD: soma
+          POSTGRES_DB: soma
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U soma -d soma"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Install the Postgres 17 client
+        # pg_dump refuses a server newer than itself, and the runner's own client is older.
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsS -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+          echo "DAY=$(date -u +%F)" >> "$GITHUB_ENV"
+          echo "DATABASE_URL=postgresql://soma:soma@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/soma" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f lib/db/schema.sql
+          npx tsx demo/build.mts "$DAY"
+      - name: Check
+        run: npx tsx demo/check.mts "$DAY"
+      - name: Publish
+        env:
+          DEMO_DATABASE_URL: ${{ secrets.SOMA_DEMO_DATABASE_URL }}
+        run: demo/publish.sh

@@ -4,6 +4,7 @@ import { pacesForVdot, paceStr, timeStr, hmPace, racePredictions } from "baniste
 
 /** VDOT → training paces, A/B/C half-marathon goals and race predictions, matching the web card. */
 export function TrainingPaces({ vdot }: { vdot: number | null | undefined }) {
+  if (vdot === undefined) return null; // still loading
   // 0 is what the server sends when no VDOT is fitted yet, and it has no paces (#1414).
   if (vdot == null || !isFinite(vdot) || vdot <= 0) {
     return (

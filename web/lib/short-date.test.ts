@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { metres, monthDay, monthDayUnlessThisYear, monthDayYear, monthYear } from "./short-date";
+import { dayLabel, metres, monthDay, monthDayUnlessThisYear, monthDayYear, monthYear } from "./short-date";
 
 // Noon, so the date is the same calendar day in every time zone the tests run in.
 const sep17 = new Date(2026, 8, 17, 12);
@@ -18,6 +18,21 @@ describe("short dates", () => {
 
   it("never prints the runtime's curly apostrophe", () => {
     for (const s of [monthDayYear(sep17), monthYear(sep17)]) expect(s).not.toContain("’");
+  });
+});
+
+describe("dayLabel", () => {
+  it("counts calendar days and not spans of 24 hours", () => {
+    const morning = new Date(2026, 8, 17, 8);
+    expect(dayLabel(new Date(2026, 8, 17, 18), morning)).toBe("Today");
+    expect(dayLabel(new Date(2026, 8, 17, 1), morning)).toBe("Today");
+    expect(dayLabel(new Date(2026, 8, 16, 21), morning)).toBe("Yesterday");
+    expect(dayLabel(new Date(2026, 8, 15, 21), morning)).toBe("2d ago");
+  });
+
+  it("gives the date from a week on", () => {
+    expect(dayLabel(new Date(2026, 8, 11, 23), sep17)).toBe("6d ago");
+    expect(dayLabel(new Date(2026, 8, 10, 1), sep17)).toBe("Sep 10");
   });
 });
 

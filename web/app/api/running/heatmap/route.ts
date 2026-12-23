@@ -4,7 +4,9 @@ import { getRouteSamples, thinSamples } from "@/lib/activity-routes";
 import { todayForRequest } from "@/lib/request-tz";
 
 export const runtime = "nodejs";
-export const revalidate = 300;
+// Never prepared at build time: a build has no database (#940), so it would store an empty answer
+// and hand it to the first visitors after every release.
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   // His calendar date on the device making this request, never the database's New York clock.
