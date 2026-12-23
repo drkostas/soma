@@ -1,14 +1,9 @@
-import { auth } from "@/auth";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { tailnetIdentityOk } from "@/lib/chat-transport";
 import { devSessionAllowed } from "@/lib/dev-session";
 import { countVisit } from "@/lib/visit-counter";
 
 const isDev = process.env.NODE_ENV !== "production";
-
-// In the demo these read-only API answers are fixed, so Vercel's CDN can hold them
-// and a page view need not re-invoke a function. Cron, chat, auth and webhooks are
-// left out: they must run or must stay fresh.
 
 /** Dev-only CORS so the universal Expo app can consume this API cross-origin. */
 function withDevCors(res: NextResponse, isApi: boolean): NextResponse {
@@ -48,7 +43,11 @@ function hasChatToken(req: { headers: Headers }): boolean {
   return req.headers.get("x-soma-chat-token") === token;
 }
 
-const authProxy = auth((req) => {
+/**
+ * The answer for every request that is settled without a session, or null for one that needs it.
+ * Only a request that gets null here loads next-auth and the database client (#1409).
+ */
+function withoutSession(req: NextRequest): NextResponse | null {
   const { pathname } = req.nextUrl;
   const isApi = pathname.startsWith("/api/");
 
@@ -103,30 +102,39 @@ const authProxy = auth((req) => {
     return NextResponse.next();
   }
 
-  // Require session for everything else. The local verification server may stand in for one
-  // (soma#854): SOMA_DEV_SESSION=1, loopback host, non-production build, all three.
-  if (!req.auth && !devSessionAllowed(req)) {
-    const loginUrl = new URL("/login", req.url);
-    return NextResponse.redirect(loginUrl);
-  }
+  return null;
+}
 
-  return NextResponse.next();
-});
+/** Everything else needs a session. The local verification server may stand in for one (soma#854):
+    SOMA_DEV_SESSION=1, loopback host, non-production build, all three. */
+async function requireSession(req: NextRequest, event: NextFetchEvent) {
+  // Loaded here and not at the top: next-auth and the database client are most of what a cold start
+  // of this file loads, and the demo and the app's own requests never need them. A failed load
+  // throws, so nothing is let through.
+  const { auth } = await import("@/auth");
+  const gate = auth((authed) => {
+    if (!authed.auth && !devSessionAllowed(authed)) return NextResponse.redirect(new URL("/login", authed.url));
+    return NextResponse.next();
+  });
+  // next-auth types its wrapper as a route handler; as the proxy it takes the fetch event and passes it on.
+  return gate(req, event as unknown as Parameters<typeof gate>[1]);
+}
 
 export default function proxy(req: NextRequest, event: NextFetchEvent) {
   // Optional visit counter: does nothing unless COLLECTOR_URL and COLLECTOR_TOKEN are set.
   countVisit(req, event);
   // The public demo serves static, public pages, so next-auth has nothing to do on
-  // them. Returning here keeps the proxy off the cached-page path it would otherwise
-  // run before the cache. /api still goes through authProxy (it guards mutations and
-  // sets the demo read cache header).
+  // them. /api still goes through withoutSession, which refuses every write in the demo.
   if (process.env.DEMO_MODE?.trim() === "true" && !req.nextUrl.pathname.startsWith("/api/")) {
     return NextResponse.next();
   }
-  // next-auth types its wrapper as a route handler; as the proxy it takes the fetch event and passes it on.
-  return authProxy(req, event as unknown as Parameters<typeof authProxy>[1]);
+  return withoutSession(req) ?? requireSession(req, event);
 }
 
+// The files of public/ are named one by one and matched to the end, because a pattern such as "anything
+// ending in .svg" would also let /api/<anything>.svg past the gate. proxy.test.ts checks both sides.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|soma-icon.png|sw\\.js|manifest\\.webmanifest).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|soma-icon.png|sw\\.js|manifest\\.webmanifest|icons/[\\w-]+\\.png$|offline\\.html$|(?:file|globe|next|vercel|window)\\.svg$).*)",
+  ],
 };

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readdirSync } from "node:fs";
+import path from "node:path";
 import { NextRequest, type NextFetchEvent } from "next/server";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 
 /**
  * Who gets in where. The proxy is the only gate in front of every page and every /api route, so this
@@ -117,5 +120,54 @@ describe("the public demo", () => {
 
   it("the app's token still writes", async () => {
     expect(await ask("/api/nutrition/day", { method: "POST", headers: TOKEN })).toBe("open");
+  });
+});
+
+describe("the sign-in library", () => {
+  it("is not used for a request that needs no session", async () => {
+    for (const p of ALWAYS_OPEN) await ask(p);
+    await ask("/api/nutrition/day", { headers: TOKEN });
+    await ask("/api/chat", { headers: { "x-soma-chat-token": "chat-token" } });
+    expect(state.sessionReads).toBe(0);
+    await ask("/running");
+    expect(state.sessionReads).toBe(1);
+  });
+
+  it("is never used in the demo", async () => {
+    vi.stubEnv("DEMO_MODE", "true");
+    for (const p of [...PAGES, ...APIS, ...ALWAYS_OPEN]) await ask(p);
+    expect(state.sessionReads).toBe(0);
+  });
+});
+
+describe("the matcher", () => {
+  const files = (dir: string) =>
+    (readdirSync(path.join(__dirname, dir), { recursive: true, withFileTypes: true }))
+      .filter((f) => f.isFile())
+      .map((f) => path.relative(path.join(__dirname, dir), path.join(f.parentPath, f.name)));
+  const runs = async (url: string) => {
+    const { config } = await import("./proxy");
+    return unstable_doesMiddlewareMatch({ config, url: `https://soma.example.org${url}` });
+  };
+
+  it("skips every file of public/", async () => {
+    const pub = files("public");
+    expect(pub.length).toBeGreaterThan(8);
+    for (const f of pub) expect(await runs(`/${f}`), f).toBe(false);
+  });
+
+  it("runs for every page and every /api route", async () => {
+    const routes = files("app")
+      .filter((f) => /(^|\/)(page\.tsx|route\.ts)$/.test(f))
+      .map((f) => "/" + path.dirname(f).split("/").filter((d) => d !== "." && !/^\(.*\)$/.test(d)).map((d) => d.replace(/^\[.*\]$/, "x1")).join("/"));
+    expect(routes.length).toBeGreaterThan(50);
+    for (const r of routes) expect(await runs(r), r).toBe(true);
+  });
+
+  it("a path that only looks like a public file is still gated", async () => {
+    for (const p of [
+      "/api/file.svg", "/api/nutrition/day.svg", "/api/icons/icon-192.png", "/file.svg/x", "/icons", "/icons/", "/icons/a/b.png",
+      "/icons/icon-192.png/x", "/offline.html/x", "/xfile.svg", "/running/offline.html",
+    ]) expect(await runs(p), p).toBe(true);
   });
 });
