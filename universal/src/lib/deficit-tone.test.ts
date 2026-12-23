@@ -33,7 +33,7 @@ describe("deficitTone (#1339)", () => {
   });
 
   it("is the package's verdict for the deficit reached, in the app's shade", () => {
-    const days: Array<[number, number]> = [
+    const days: [number, number][] = [
       [-900, 400], [-400, 400], [-399, 400], [-1, 400], [0, 400], [1, 400], [600, 400], [300, 0], [-300, 0],
     ];
     for (const [deficit, goal] of days) {
