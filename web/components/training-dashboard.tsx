@@ -225,8 +225,9 @@ function buildGraphFromProjection(
         break;
       case "fatigue_factor": clone.value = Math.round(projected.fatigueFactor * 10000) / 10000; break;
       case "weight_factor": clone.value = Math.round(projected.weightFactor * 10000) / 10000; break;
-      case "adjusted_pace": clone.value = projected.predictedHmPace; break;
-      case "vdot": clone.value = Math.round(projected.projectedVdot * 10) / 10; break;
+      // No VDOT means no pace, never a pace made from 0.
+      case "adjusted_pace": clone.value = projected.projectedVdot > 0 ? projected.predictedHmPace : null; break;
+      case "vdot": clone.value = projected.projectedVdot > 0 ? Math.round(projected.projectedVdot * 10) / 10 : null; break;
       case "slider_factor": clone.value = 1.0; break;
     }
     clone.color = colorForNode(n.id, clone.value);
