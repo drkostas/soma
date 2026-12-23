@@ -242,7 +242,7 @@ export const bodyFat = (iso: string): number => round(21.5 - 6 * cutProgress(iso
 /** A weigh-in on most mornings. */
 export function weighIn(iso: string): number | null {
   if (chance(`scale:${iso}`) > 0.7) return null;
-  return round(weightTrend(iso) + 0.35 * noise(`kg:${iso}`), 2);
+  return round(weightTrend(iso) + 0.2 * noise(`kg:${iso}`), 2);
 }
 
 // ── Nights and days ─────────────────────────────────────────────────────────

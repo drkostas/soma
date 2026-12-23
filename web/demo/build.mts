@@ -61,13 +61,15 @@ const at = (iso: string, hhmm: string) => `${iso} ${hhmm}:00+02`;
 const [{ n: held }] = await sql`SELECT (SELECT count(*) FROM hevy_raw_data) + (SELECT count(*) FROM garmin_raw_data) + (SELECT count(*) FROM nutrition_day) AS n`;
 if (Number(held) !== 0) throw new Error("this database already holds data; the demo is built in an empty one");
 
+/** How many of the newest runs carry a point-by-point record. The route map shows 40. */
+const MAPPED = 40;
 const days = lastDays(A.HISTORY_DAYS);
 const runs = days.map(A.runOn).filter((r) => r !== null);
 const gym = days.map(A.gymOn).filter((g) => g !== null);
 
 await step("raw days", async () => {
   await insert("garmin_raw_data", [...days.flatMap(rawDay), ...accountRows(today)].map((r) => ({ ...r, synced_at: at(r.date, "23:10") })));
-  const detailed = new Set(runs.slice(-24).map((r) => r.id));
+  const detailed = new Set(runs.slice(-MAPPED).map((r) => r.id));
   await insert("garmin_activity_raw", runs.flatMap((r) => runRows(r, detailed.has(r.id))));
   await insert("garmin_activity_raw", days.map(A.otherActivityOn).filter((a) => a !== null).map(otherRow));
   await insert("hevy_raw_data", gym.map((g) => ({ hevy_id: g.id, endpoint_name: "workout", raw_json: g.workout, synced_at: g.end })));
@@ -98,7 +100,7 @@ await step("readiness", async () => {
   await runReadinessCalibration(sql);
   await each(lastDays(30), (d) => computeDailyReadiness(sql, d));
 });
-await step("routes", () => getRouteSamples(sql, runs.slice(-24).map((r) => r.id)));
+await step("routes", () => getRouteSamples(sql, runs.slice(-MAPPED).map((r) => r.id)));
 
 await step("training plans", async () => {
   const next = A.raceFor(today);
@@ -165,8 +167,9 @@ await step("sync history", async () => {
     sync_type: "full_pipeline", status: "success", records_synced: 12 + i * 3, started_at: at(d, t), completed_at: `${d} ${t}:48+02`,
   })));
   await insert("sync_log", hours.filter((h) => Date.parse(h.started_at.replace(" ", "T").replace("+02", "+02:00")) < Date.now()));
-  await insert("activity_sync_log", gym.slice(-20).map((g) => ({
-    source_platform: "hevy", source_id: g.id, destination: "strava", destination_id: null, status: "external", processed_at: g.end,
+  // Every session is on Garmin but the newest, which waits for the next sync.
+  await insert("activity_sync_log", gym.slice(0, -1).map((g) => ({
+    source_platform: "hevy", source_id: g.id, destination: "garmin", destination_id: String(20_000_000_003 + A.dayNumber(g.date) * 10), status: "sent", processed_at: g.end,
   })));
 });
 console.log(`[demo] built for ${today}: ${runs.length} runs, ${gym.length} gym sessions`);

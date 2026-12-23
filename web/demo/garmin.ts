@@ -9,6 +9,7 @@ export interface RawDay { date: string; endpoint_name: string; raw_json: unknown
 export interface RawActivity { activity_id: number; endpoint_name: string; raw_json: unknown }
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const share = (x: number) => Math.max(1, Math.min(99, Math.round(x)));
 const back = (iso: string, days: number) => Array.from({ length: days }, (_, i) => shiftDay(iso, -i));
 const loadOn = (iso: string) => runOn(iso)?.load ?? 0;
 
@@ -41,7 +42,12 @@ export function rawDay(iso: string): RawDay[] {
       calendarDate: iso, weeklyAvg: night.hrvWeek, lastNightAvg: night.hrv, status: night.hrvWeek >= 54 ? "BALANCED" : "UNBALANCED",
       baseline: { lowUpper: 50, balancedLow: 54, balancedUpper: 72 },
     } }],
-    ["training_readiness", [{ calendarDate: iso, validSleep: true, score: readiness, level }]],
+    ["training_readiness", [{
+      calendarDate: iso, validSleep: true, score: readiness, level,
+      hrvFactorPercent: share(60 + 3 * (night.hrv - 60)), hrvFactorFeedback: night.hrv >= 56 ? "GOOD" : "MODERATE",
+      stressHistoryFactorPercent: share(112 - 1.4 * day.stress), acwrFactorPercent: share(100 - 60 * Math.abs(ratio - 1)),
+      recoveryTimeFactorPercent: share(night.battery), sleepHistoryFactorPercent: share(night.score),
+    }]],
     ["respiration_data", { avgWakingRespirationValue: Number((night.breath + 1.4).toFixed(1)), avgSleepRespirationValue: night.breath, lowestRespirationValue: Math.round(night.breath - 3), highestRespirationValue: Math.round(night.breath + 7) }],
     ["spo2_data", { averageSpO2: night.spo2, lowestSpO2: night.spo2Low, avgSleepSpO2: night.spo2 }],
     ["max_metrics", [{ generic: { calendarDate: iso, vo2MaxPreciseValue: vo2, vo2MaxValue: Math.round(vo2) } }]],
@@ -133,7 +139,10 @@ export function runRows(run: Run, withDetails: boolean): RawActivity[] {
   const paces = allPaces(fitness(run.date));
   const speed = run.distanceM / run.durationS;
   const cadence = Math.round(168 + (paces.E[0] - run.durationS / (run.distanceM / 1000)) / 12);
-  const shoe = dayNumber(run.date) % 140 < 90 ? { gearPk: 1, displayName: "Daily trainer" } : { gearPk: 2, displayName: "Tempo shoe" };
+  // Two pairs in use, each replaced before the 700 km that it is good for.
+  const fast = run.kind === "tempo" || run.kind === "intervals" || run.kind === "race";
+  const pair = Math.floor(dayNumber(run.date) / (fast ? 196 : 126));
+  const shoe = { gearPk: pair * 2 + (fast ? 1 : 0), displayName: `${fast ? "Tempo shoe" : "Daily trainer"}, pair ${pair - (fast ? 101 : 157)}` };
   const rows: Array<[string, unknown]> = [
     ["summary", {
       activityId: run.id, activityName: run.name, activityType: { typeKey: "running" }, startTimeLocal: run.start, startTimeGMT: gmt(run.start), beginTimestamp: utc(run.start, -7200).getTime(),

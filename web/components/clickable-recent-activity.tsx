@@ -55,11 +55,11 @@ function absoluteDate(dateStr: string) {
 // Show the absolute date on the server and the first client render, then switch
 // to the relative label after mount so both passes emit the same text.
 function relativeDate(dateStr: string) {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (diffDays === 0) return "Today";
+  // Calendar days, not spans of 24 hours: a session of the evening before is "Yesterday" the next
+  // morning, and one of a later hour on the same day is "Today" and never "-1d ago".
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((midnight(new Date()) - midnight(new Date(dateStr))) / 86_400_000);
+  if (diffDays <= 0) return "Today";
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays}d ago`;
   return absoluteDate(dateStr);
