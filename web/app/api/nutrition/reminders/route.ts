@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { applyReminderChanges, mergeReminders } from "macro-engine-core";
 import { getDb, type QueryFn } from "@/lib/db";
+import { todayForRequest } from "@/lib/request-tz";
 
 // nodejs (not edge): imports the CJS macro-engine-core package, like the other nutrition routes.
 export const runtime = "nodejs";
@@ -11,9 +12,29 @@ async function stored(sql: QueryFn): Promise<{ saved: unknown } | undefined> {
   return rows[0];
 }
 
-/** Every reminder with its time and whether it is on (#1376): `{ reminders }`. The phone app schedules them. */
+/** What needs no reminder on `date` any more: slots with a meal or skipped, a weigh-in, a closed day. */
+async function doneOn(sql: QueryFn, date: string): Promise<string[]> {
+  const [meals, day, weighIns] = (await Promise.all([
+    sql`SELECT DISTINCT meal_slot FROM meal_log WHERE date = ${date}`,
+    sql`SELECT status, skipped_slots FROM nutrition_day WHERE date = ${date}`,
+    sql`SELECT 1 FROM weight_log WHERE date = ${date} LIMIT 1`,
+  ])) as [{ meal_slot: string }[], { status: string; skipped_slots: string[] | null }[], unknown[]];
+  return [
+    ...meals.map((m) => m.meal_slot),
+    ...(day[0]?.skipped_slots ?? []),
+    ...(weighIns.length ? ["weigh_in"] : []),
+    ...(day[0]?.status === "closed" ? ["close_day"] : []),
+  ];
+}
+
+/**
+ * Every reminder with its time and whether it is on, and what is already done today (#1376):
+ * `{ reminders, done_today }`. The phone app schedules its notifications from this.
+ */
 export async function GET() {
-  return NextResponse.json({ reminders: mergeReminders((await stored(getDb()))?.saved) });
+  const sql = getDb();
+  const [row, done] = await Promise.all([stored(sql), doneOn(sql, await todayForRequest())]);
+  return NextResponse.json({ reminders: mergeReminders(row?.saved), done_today: done });
 }
 
 /** Change one or more. PATCH `{ changes: [{ id: "lunch", time: "13:00", enabled: true }] }` answers the stored `{ reminders }`. */
