@@ -4,7 +4,7 @@
  * get_daily_hr_for_window). Writes only workout_enrichment downstream; the
  * FIT upload to Garmin is a separate, dedup-gated step. Stage 2 (#184).
  */
-import { DEFAULT_HR_BPM } from "hevy2garmin";
+import { DEFAULT_HR_BPM, dailyHrToPoints } from "hevy2garmin";
 import type { QueryFn } from "./db";
 
 export const FALLBACK_HR_WINDOW = 10; // avg of last N workouts with HR
@@ -22,10 +22,6 @@ function pyRound(x: number): number {
 const mean = (xs: number[]): number => xs.reduce((s, v) => s + v, 0) / xs.length;
 
 /**
- * Extract HR values whose timestamp falls in [startMs, endMs] from raw
- * heart_rates JSON rows. Pure port of get_daily_hr_for_window's filter.
- */
-/**
  * One stored `heart_rates` row: Garmin's [timestampMs, bpm] pairs for a day. The pairs are
  * typed loosely because the reader below checks the length and the element types itself, and a
  * malformed entry has to be skipped rather than rejected at the boundary.
@@ -34,22 +30,30 @@ export interface HeartRateRaw {
   heartRateValues?: ReadonlyArray<ReadonlyArray<number | null>> | null;
 }
 
+/**
+ * The heart rates of the stored daily rows that belong to a workout from startMs to endMs.
+ *
+ * The slicing is hevy2garmin's `dailyHrToPoints` (#1339), which keeps one minute either side of
+ * the workout: the daily feed is sampled every couple of minutes, so a strict window drops the
+ * readings nearest the start and the end. Each row is one day and is sliced by itself, and the
+ * rows are joined in the order they came, as before. The package skips an entry that is not a
+ * pair, has no rate or has no numeric time, and cuts a rate to a whole number.
+ *
+ * A time that is no date keeps nothing, as the strict comparison this replaces did. The package
+ * would compare against NaN and keep every reading of the day.
+ */
 export function filterHrInWindow(
   rawJsons: HeartRateRaw[],
   startMs: number,
   endMs: number,
 ): number[] {
+  const start = new Date(startMs);
+  const end = new Date(endMs);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return [];
   const out: number[] = [];
   for (const raw of rawJsons) {
-    const values = raw?.heartRateValues ?? [];
-    for (const entry of values) {
-      if (
-        Array.isArray(entry) && entry.length >= 2 &&
-        entry[0] !== null && entry[0] !== undefined &&
-        entry[1] !== null && entry[1] !== undefined &&
-        startMs <= entry[0] && entry[0] <= endMs
-      ) out.push(Math.trunc(entry[1]));
-    }
+    const values = raw?.heartRateValues as Parameters<typeof dailyHrToPoints>[0];
+    for (const point of dailyHrToPoints(values, start, end)) out.push(point.hr);
   }
   return out;
 }
@@ -88,7 +92,8 @@ export function windowDates(startUtc: string): string[] {
 }
 
 /**
- * Fetch HR samples from Garmin daily monitoring during [startUtc, endUtc].
+ * Fetch HR samples from Garmin daily monitoring for the workout from startUtc to endUtc, with
+ * the one minute either side that `filterHrInWindow` keeps.
  * Scans the day before/of/after (UTC) to absorb timezone offsets.
  */
 export async function getDailyHrForWindow(sql: QueryFn, startUtc: string, endUtc: string): Promise<number[]> {

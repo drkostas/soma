@@ -2244,6 +2244,247 @@ ALTER TABLE ONLY public.training_plan_day
 -- PostgreSQL database dump complete
 --
 
+--
+-- The migrations added after this file was generated, in the order they were written. Each block
+-- is the text of its file in migrations/, so a new install gets the same tables and columns as a
+-- database that ran them.
+--
+
+--
+-- migrations/2026-12-05-calibration-paired-days.sql
+--
+
+-- Migration: 2026-12-05-calibration-paired-days (#1284)
+-- Description: the number of days the readiness calibration paired a morning reading with a run,
+--   written by the readiness-calibration step of the sync and shown on the training graph, so the
+--   page says what the weights rest on. Nullable: a row written before the step has none.
+-- Apply: psql "$DATABASE_URL" -f web/lib/db/migrations/2026-12-05-calibration-paired-days.sql
+
+ALTER TABLE calibration_state ADD COLUMN IF NOT EXISTS paired_days INT;
+
+--
+-- migrations/2026-12-05-race-result.sql
+--
+
+-- Race results entered by hand (#1285).
+--
+-- A race is a maximal effort at a known distance, so the Banister fit uses it as an anchor beside
+-- the hard runs it finds in the Garmin activities (banister's mergeRaceAnchors). On a race's day the
+-- race takes the place of those runs, because the course distance measures the effort better than
+-- the GPS track does.
+--
+-- The VDOT is NOT stored. It is derived from the distance and the time wherever it is read
+-- (banister's vdotFromRace), so a change to the equations can never leave a stale number here.
+CREATE TABLE IF NOT EXISTS race_result (
+  id serial PRIMARY KEY,
+  race_date date NOT NULL,
+  distance_m numeric NOT NULL CHECK (distance_m >= 1500 AND distance_m <= 100000),
+  time_seconds numeric NOT NULL CHECK (time_seconds > 0),
+  name text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_race_result_date ON race_result (race_date);
+
+--
+-- migrations/2026-12-10-nutrition-mode-log.sql
+--
+
+-- Every change of diet mode, with the day it took effect (#1289).
+--
+-- nutrition_profile.deficit_mode holds the current mode, which the plan route reads. The day a
+-- phase began (how long an aggressive phase or a reverse diet has run, how long the current cut has
+-- lasted) is derived from this log, never stamped into a column, so it cannot disagree with the
+-- history. A mode set before this table existed has no row, and its start is unknown rather than
+-- guessed.
+--
+-- effective_date is the user's own calendar day (the device's time zone), not the database's.
+CREATE TABLE IF NOT EXISTS nutrition_mode_log (
+  id serial PRIMARY KEY,
+  mode text NOT NULL CHECK (mode IN ('standard', 'aggressive', 'reverse', 'maintenance', 'bulk', 'injured')),
+  effective_date date NOT NULL,
+  changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_nutrition_mode_log_date ON nutrition_mode_log (effective_date, id);
+
+--
+-- migrations/2026-12-10-nutrition-mode-settings.sql
+--
+
+-- Each diet mode's own number (#1289): a cut's daily deficit, a reverse diet's weekly step back, an
+-- offset from TDEE for maintenance and injured, and a lean bulk's daily surplus. The ranges and
+-- defaults are macro-engine-core's MODE_CALORIE_RULES, and a number is checked against them before
+-- it is written.
+--
+-- The standard cut's number keeps its home in nutrition_profile.daily_deficit, so each number has
+-- one place. This column holds the other five, keyed by mode. A mode missing from it uses the
+-- package's default.
+ALTER TABLE nutrition_profile ADD COLUMN IF NOT EXISTS mode_settings jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+--
+-- migrations/2026-12-11-body-fat-measurement.sql
+--
+
+-- Body-fat measurements the person enters (#1291): a tape measure, DEXA, a clinic's scan, calipers.
+-- A scale's own body-fat readings are never written here. The newest measurement on or before a day
+-- is the anchor for that day's body composition, and the fat-free mass moves with the weight from
+-- there by Forbes's rule (lib/body-composition.ts). Which methods exist is macro-engine-core's
+-- ALL_METHODS, checked in the library, not repeated here.
+CREATE TABLE IF NOT EXISTS body_fat_measurement (
+  id serial PRIMARY KEY,
+  measured_on date NOT NULL,
+  method text NOT NULL,
+  body_fat_pct numeric(4,1) NOT NULL CHECK (body_fat_pct > 0 AND body_fat_pct < 70),
+  -- The weight the body fat was measured at, the anchor of the Forbes split.
+  weight_kg numeric(5,2) NOT NULL CHECK (weight_kg > 0),
+  -- The tape's own numbers, kept so the body fat can be worked out again.
+  neck_cm numeric(4,1),
+  waist_cm numeric(5,1),
+  hip_cm numeric(5,1),
+  notes text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS body_fat_measurement_on_idx ON body_fat_measurement (measured_on);
+
+--
+-- migrations/2026-12-11-day-estimate.sql
+--
+
+-- A person's own estimate of what they ate on a day they did not log (#1293).
+--
+-- macro-engine-core's `reconcile` uses it for that day in place of the intake it would otherwise
+-- spread from the weight change, and marks the day "estimated". It is never a logged day: it adds
+-- nothing to the meal log, the protein or the macros, and the streak and the reviews do not count it.
+CREATE TABLE IF NOT EXISTS day_estimate (
+  date date PRIMARY KEY,
+  kcal integer NOT NULL CHECK (kcal >= 0 AND kcal <= 15000),
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+--
+-- migrations/2026-12-11-injury-log.sql
+--
+
+-- Injuries (#1290), one row each. An injury is active until recovered_on is set, and logging a new
+-- one marks the open one recovered. The phase (acute, subacute, chronic) is derived from the dates
+-- on each read and never stored. Which types exist is macro-engine-core's ALL_INJURY_TYPES, checked
+-- in lib/injury.ts, not repeated here.
+CREATE TABLE IF NOT EXISTS injury_log (
+  id serial PRIMARY KEY,
+  injury_date date NOT NULL,
+  type text NOT NULL,
+  notes text,
+  recovered_on date,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (recovered_on IS NULL OR recovered_on >= injury_date)
+);
+CREATE INDEX IF NOT EXISTS injury_log_open_idx ON injury_log (injury_date) WHERE recovered_on IS NULL;
+
+--
+-- migrations/2026-12-11-morning-checkin.sql
+--
+
+-- The morning check-in (#1291). Three tables of answers, and nothing derived: the readiness score,
+-- its alert against the person's own last 28 check-ins, the week's training strain, the sleep score
+-- and whether the screening is due are computed from these on each read (lib/checkin.ts).
+--
+-- morning_checkin: the four 1-to-7 answers of a morning (1 is best), one row per day.
+CREATE TABLE IF NOT EXISTS morning_checkin (
+  date date PRIMARY KEY,
+  fatigue smallint NOT NULL CHECK (fatigue BETWEEN 1 AND 7),
+  sleep smallint NOT NULL CHECK (sleep BETWEEN 1 AND 7),
+  stress smallint NOT NULL CHECK (stress BETWEEN 1 AND 7),
+  soreness smallint NOT NULL CHECK (soreness BETWEEN 1 AND 7),
+  recorded_at timestamptz NOT NULL DEFAULT now()
+);
+-- training_effort: how hard a day's training felt, 0 to 10, given on the next morning's check-in.
+-- The minutes are read from Garmin on each read, not stored, so a late sync is still counted.
+CREATE TABLE IF NOT EXISTS training_effort (
+  date date PRIMARY KEY,
+  rpe smallint NOT NULL CHECK (rpe BETWEEN 0 AND 10),
+  recorded_at timestamptz NOT NULL DEFAULT now()
+);
+-- screening_log: each time the PHQ-2 and SCOFF screening was offered, answered or skipped.
+CREATE TABLE IF NOT EXISTS screening_log (
+  id serial PRIMARY KEY,
+  offered_on date NOT NULL,
+  skipped boolean NOT NULL,
+  phq2_little_interest smallint CHECK (phq2_little_interest BETWEEN 0 AND 3),
+  phq2_feeling_down smallint CHECK (phq2_feeling_down BETWEEN 0 AND 3),
+  scoff jsonb,
+  recorded_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (skipped OR (phq2_little_interest IS NOT NULL AND phq2_feeling_down IS NOT NULL AND scoff IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS screening_log_offered_idx ON screening_log (offered_on);
+
+--
+-- migrations/2026-12-11-nutrition-milestone.sql
+--
+
+-- The nutrition milestones reached, one row each (#1292). macro-engine-core's MILESTONES says what
+-- each one asks (a first logged meal, a 7-day deficit streak, 5 kg lost and the rest); this table
+-- only remembers that soma saw it reached, so the milestone push is sent once.
+--
+-- achieved_on is the user's own calendar day it was first seen reached. The first run after this
+-- table exists finds milestones that were reached long before, and records them with no date,
+-- because the day they were reached is unknown and is not guessed.
+CREATE TABLE IF NOT EXISTS nutrition_milestone (
+  milestone_id text PRIMARY KEY,
+  achieved_on date,
+  recorded_at timestamptz NOT NULL DEFAULT now()
+);
+
+--
+-- migrations/2026-12-11-water-log.sql
+--
+
+-- The water log (#1290): water, coffee and tea a person drank, one row per drink. Alcoholic drinks
+-- stay in drink_log, which carries their calories. The caffeine is stored as computed when the drink
+-- was logged (macro-engine-core's BEVERAGES), and sodium is what the person added to the drink, such
+-- as an electrolyte tablet. A day's effective water is read from both tables together
+-- (lib/hydration.ts), so nothing here is a total. Which kinds exist and the largest drink are checked
+-- in lib/hydration.ts against the package's list, not repeated here.
+CREATE TABLE IF NOT EXISTS water_log (
+  id serial PRIMARY KEY,
+  date date NOT NULL,
+  logged_at timestamptz NOT NULL DEFAULT now(),
+  kind text NOT NULL,
+  volume_ml integer NOT NULL CHECK (volume_ml > 0),
+  caffeine_mg integer NOT NULL DEFAULT 0 CHECK (caffeine_mg >= 0),
+  sodium_mg integer NOT NULL DEFAULT 0 CHECK (sodium_mg >= 0)
+);
+CREATE INDEX IF NOT EXISTS water_log_date_idx ON water_log (date);
+
+--
+-- migrations/2026-12-12-strava-share-asset.sql
+--
+
+-- The picture and description soma posts with each activity it forwards to Strava.
+--
+-- The bridge runs on a GitHub-hosted runner, which can reach the database but not the host that
+-- draws the pictures. So the sync, which runs beside that host, draws each picture and writes it
+-- here, and the bridge reads it from here. A host that is down then costs a delay, never a photo.
+CREATE TABLE IF NOT EXISTS strava_share_asset (
+  garmin_activity_id bigint PRIMARY KEY,
+  kind text NOT NULL CHECK (kind IN ('workout', 'activity')),
+  image bytea,
+  image_note text,
+  description text,
+  rendered_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Whether the forwarded activity got its photo, so a missing one can be found and posted later.
+-- NULL means the activity was forwarded before this was recorded, which is unknown, not missing.
+ALTER TABLE strava_bridge_uploads ADD COLUMN IF NOT EXISTS photo_ok boolean;
+ALTER TABLE strava_bridge_uploads ADD COLUMN IF NOT EXISTS photo_note text;
+ALTER TABLE strava_bridge_uploads ADD COLUMN IF NOT EXISTS finalized_at timestamptz;
+
+--
+-- migrations/2026-12-23-nutrition-reminders.sql
+--
+
 -- The reminders to weigh in, log a meal and close the day (#1376), as macro-engine-core's list of
 -- { id, time, enabled }. The settings page writes them and the phone app schedules them on the phone.
 -- An empty list is every reminder at its default time and off.

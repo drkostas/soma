@@ -11,6 +11,7 @@ import { MealCaptureInput } from "../../components/MealCaptureInput";
 import { MealCaptureStatus } from "../../components/MealCaptureStatus";
 import { slotForHour } from "../../lib/meal-capture";
 import { runKcal, runIsPlanned, runPredictionNote } from "../../lib/burn-row";
+import { DEFICIT_MUTED, deficitTone } from "../../lib/deficit-tone";
 import { NutritionOnboarding } from "../../components/nutrition-onboarding";
 import { NutritionTour, type TourTarget } from "../../components/nutrition-tour";
 import { syncReminders } from "../../lib/reminders";
@@ -86,17 +87,6 @@ function niceDate(iso: string): string {
   const [y, mo, d] = iso.split("-").map(Number);
   const dt = new Date(y, (mo ?? 1) - 1, d ?? 1);
   return dt.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
-}
-
-/** Color a day's deficit against the daily goal: green = met the goal deficit,
- *  amber = a deficit but short of goal, red = a surplus (ate above burn). */
-// The plan route's deficit is ate − burn: NEGATIVE when in deficit (good), positive
-// is a surplus. Same sign convention as the web's trend table (#721).
-function deficitTone(deficit: number, goalPerDay: number): string {
-  if (deficit > 0) return "#e06060"; // surplus
-  if (goalPerDay > 0 && deficit <= -goalPerDay) return "#6ad4a0"; // met goal
-  if (goalPerDay > 0 && deficit < 0) return "#e0a458"; // short of goal
-  return "#8a97a3";
 }
 
 function shiftDate(iso: string, days: number): string {
@@ -900,7 +890,7 @@ export default function NutritionScreen() {
                           {niceDate(d.date).replace(/,.*/, "").slice(0, 3)} {d.date.slice(8)}
                         </Text>
                         <Text variant="caption" className="tabular-nums text-text-muted">{ateText} / {Math.round(d.burn)}</Text>
-                        <Text variant="caption" className="w-16 text-right tabular-nums" style={{ color: counted ? deficitTone(d.deficit, goalPerDay) : "#8a97a3" }}>
+                        <Text variant="caption" className="w-16 text-right tabular-nums" style={{ color: counted ? deficitTone(d.deficit, goalPerDay) : DEFICIT_MUTED }}>
                           {defText}
                         </Text>
                       </View>

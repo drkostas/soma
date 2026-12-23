@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import type { GarminClient } from "garmin-auth";
+import { SYNCED_MEDIA_TABLE } from "hevy2garmin";
 import type { QueryFn } from "./db";
-import { photoTarget, putWorkoutPhotos } from "./hevy-photos";
+import { ensureSyncedMediaTable, photoTarget, putWorkoutPhotos, resetSyncedMediaTable } from "./hevy-photos";
 
 const IMG = "https://d2l9nsnmtah87f.cloudfront.net/workout-images/a.jpg";
 const CLIENT = { name: "garmin" } as unknown as GarminClient;
@@ -21,8 +22,16 @@ function fakeDb() {
     }
     return [];
   }) as unknown as QueryFn;
-  return { sql, rows, queries };
+  // Plain text statements, which both of soma's drivers take through `query(text, params)`.
+  const statements: string[] = [];
+  (sql as unknown as { query: unknown }).query = async (text: string) => {
+    statements.push(text);
+    return [];
+  };
+  return { sql, rows, queries, statements };
 }
+
+beforeEach(() => resetSyncedMediaTable());
 
 const jpegFetch = (async () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "image/jpeg" } })) as typeof fetch;
 
@@ -40,6 +49,29 @@ describe("photoTarget (#1278)", () => {
   });
 });
 
+describe("ensureSyncedMediaTable (#1339)", () => {
+  it("runs hevy2garmin's own statement, once for the process", async () => {
+    const db = fakeDb();
+    await ensureSyncedMediaTable(db.sql);
+    await ensureSyncedMediaTable(db.sql);
+    expect(db.statements).toEqual([SYNCED_MEDIA_TABLE]);
+    // Nothing of soma's own creates the table beside it.
+    expect(db.queries).toEqual([]);
+  });
+
+  it("a failure is forgotten, so the next run tries again", async () => {
+    const db = fakeDb();
+    const query = vi.fn(async (..._a: unknown[]) => {
+      throw new Error("permission denied for schema public");
+    });
+    (db.sql as unknown as { query: unknown }).query = query;
+    await expect(ensureSyncedMediaTable(db.sql)).resolves.toBeUndefined();
+    await ensureSyncedMediaTable(db.sql);
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenLastCalledWith(SYNCED_MEDIA_TABLE, []);
+  });
+});
+
 describe("putWorkoutPhotos", () => {
   it("puts the image on the activity, once, and records it", async () => {
     const db = fakeDb();
@@ -51,6 +83,8 @@ describe("putWorkoutPhotos", () => {
     });
     expect(upload).toHaveBeenCalledWith(CLIENT, 42, expect.any(Uint8Array), { filename: "photo.jpg", contentType: "image/jpeg" });
     expect(db.rows).toEqual([{ hevy_id: "w1", media_url: IMG, garmin_activity_id: "42" }]);
+    // The table was made first, with the package's statement.
+    expect(db.statements).toEqual([SYNCED_MEDIA_TABLE]);
 
     // The next run finds it recorded and uploads nothing.
     expect(await putWorkoutPhotos(db.sql, CLIENT, { hevyId: "w1", raw: withPhoto }, outcome, { upload, fetchImpl: jpegFetch })).toEqual({
@@ -65,6 +99,7 @@ describe("putWorkoutPhotos", () => {
     const upload = vi.fn(async (..._a: unknown[]) => {});
     expect(await putWorkoutPhotos(db.sql, CLIENT, { hevyId: "w2", raw: { title: "Legs" } }, { status: "merged", activityId: 7 }, { upload })).toBeNull();
     expect(db.queries).toEqual([]);
+    expect(db.statements).toEqual([]);
     expect(upload).not.toHaveBeenCalled();
   });
 

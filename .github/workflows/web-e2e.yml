@@ -1,34 +1,143 @@
 name: web-e2e
 
-# Playwright smoke suite for soma/web. Runs against the live soma-demo
-# deployment (DEMO_MODE, no login), so no DB service is needed — it validates
-# that every main page renders without a 5xx or an error boundary.
+# Playwright smoke suite for soma/web, in two jobs.
+#
+# local, on pull requests. It builds the pull request's own web/ in demo mode, starts that build on
+# 127.0.0.1 inside the job with a Postgres that also lives in the job, and runs the suite against
+# it. So the check tests the code of the pull request, and no request leaves the runner for the app
+# or its data. Each run has its own database and server, so any number can run at once.
+#
+# live, on pushes to main that touch web/, once a day, and by hand. It runs the suite against the
+# deployed public demo, so a deploy that renders badly is still caught.
 
 on:
   pull_request:
     paths:
       - "web/**"
       - ".github/workflows/web-e2e.yml"
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
   workflow_dispatch:
   schedule:
-    # Daily at 06:00 UTC — catch demo-deploy render regressions independent of PRs.
+    # Daily at 06:00 UTC, to catch a demo that stopped rendering with no push behind it.
     - cron: "0 6 * * *"
 
-# One run at a time against the shared live demo (#1215). The demo reads its database through a
-# gateway that allows 240 requests a minute per client address, and one warm serverless instance
-# serves many page loads. When several pull requests opened at once each ran this suite, one
-# instance passed the limit within seconds and pages failed with a 500. queue: max keeps every
-# waiting run instead of cancelling all but the newest, so no pull request loses its check.
-concurrency:
-  group: web-e2e-live-demo
-  cancel-in-progress: false
-  queue: max
+permissions:
+  contents: read
 
 jobs:
-  smoke:
+  local:
     name: Playwright smoke (desktop)
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # A newer push to the same pull request replaces the run of the older one.
+    concurrency:
+      group: web-e2e-local-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        working-directory: web
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: soma
+          POSTGRES_PASSWORD: soma
+          POSTGRES_DB: soma
+        # The host port is chosen by Docker, so it cannot clash with anything on the runner.
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U soma -d soma"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # The public demo's mode: every page renders without a login and writes are refused.
+      DEMO_MODE: "true"
+      NEXT_PUBLIC_IS_DEMO: "true"
+      # Only so the session library starts. Nothing signs in here.
+      AUTH_SECRET: e2e-local-only
+      AUTH_TRUST_HOST: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Cache node_modules
+        id: npm-cache
+        uses: actions/cache@v4
+        with:
+          path: web/node_modules
+          key: ${{ runner.os }}-node20-web-${{ hashFiles('web/package-lock.json') }}
+      - name: Install
+        if: steps.npm-cache.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('web/package-lock.json') }}
+      - name: Install Playwright Chromium and OS deps
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium --with-deps
+      - name: Install Playwright OS deps (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Choose a free port and name the job's database
+        run: |
+          port=$(node -e 'const s = require("net").createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });')
+          echo "E2E_LOCAL_PORT=$port" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_BASE_URL=http://127.0.0.1:$port" >> "$GITHUB_ENV"
+          echo "DATABASE_URL=postgresql://soma:soma@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/soma" >> "$GITHUB_ENV"
+      - name: Create the tables
+        # The same command a new install runs (see the README), then one invented nutrition profile,
+        # because without it /nutrition is the setup form. No readings are loaded.
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f lib/db/schema.sql -f tests/e2e/seed.sql
+      - name: Cache Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: web/.next/cache
+          key: ${{ runner.os }}-nextjs-demo-${{ hashFiles('web/package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-demo-${{ hashFiles('web/package-lock.json') }}-
+      - name: Build the pull request's web app
+        run: npm run build
+      - name: Run smoke suite against that build (desktop)
+        # Playwright starts the build on the chosen port, waits until it answers and stops it
+        # (playwright.config.ts). The specs tagged @live-data judge readings, and this database
+        # has none, so they run in the live job only.
+        run: npm run e2e:desktop -- --grep-invert @live-data
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: web/playwright-report/
+          retention-days: 7
+
+  live:
+    name: Playwright smoke, live demo (desktop)
+    # Not in forks: their copy of the schedule would load the demo too.
+    if: github.event_name != 'pull_request' && github.repository == 'drkostas/soma'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One run at a time against the shared live demo (#1215). The demo reads its database through a
+    # gateway that allows 240 requests a minute per client address, and one warm serverless instance
+    # serves many page loads. When several runs of this suite loaded the demo at once, one instance
+    # passed the limit within seconds and pages failed with a 500. queue: max keeps every waiting
+    # run instead of cancelling all but the newest. Pull requests no longer take part: their job
+    # above never loads the demo.
+    concurrency:
+      group: web-e2e-live-demo
+      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: web
@@ -62,7 +171,28 @@ jobs:
       - name: Install Playwright OS deps (cache hit)
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
-      - name: Run smoke suite (desktop)
+      - name: Wait until the demo serves this commit
+        # A push starts this job and the demo's deploy together, so without the wait the suite would
+        # test the version before the push. A demo that already serves a newer commit is fine too. A
+        # deploy that never arrives fails here, with the commit the demo still serves.
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 1 24); do
+            live=$(curl -sf --max-time 15 -A soma-web-e2e "$BASE_URL/api/version" | jq -r '.commit // empty') || live=""
+            if [ -n "$live" ]; then
+              state=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$live" --jq .status) || state=unknown
+              if [ "$state" = identical ] || [ "$state" = ahead ]; then
+                echo "The demo serves $live ($state)."
+                exit 0
+              fi
+            fi
+            sleep 20
+          done
+          echo "::error::The demo still serves ${live:-no readable commit} after 8 minutes, not $GITHUB_SHA."
+          exit 1
+      - name: Run smoke suite against the live demo (desktop)
         run: npm run e2e:desktop
       - name: Upload Playwright report
         if: failure()
