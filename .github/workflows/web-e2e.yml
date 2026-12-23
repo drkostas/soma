@@ -4,8 +4,8 @@ name: web-e2e
 #
 # local, on pull requests. It builds the pull request's own web/ in demo mode, starts that build on
 # 127.0.0.1 inside the job with a Postgres that also lives in the job, and runs the suite against
-# it. So the check tests the code of the pull request, and no request leaves the runner for the app
-# or its data. Each run has its own database and server, so any number can run at once.
+# it, first with no readings and then with the data of the demo (web/demo). So the check tests the code
+# of the pull request, and no request leaves the runner for the app or its data. Each run has its own database and server, so any number can run at once.
 #
 # live, on pushes to main that touch web/, once a day, and by hand. It runs the suite against the
 # deployed public demo, so a deploy that renders badly is still caught.
@@ -32,7 +32,7 @@ jobs:
     name: Playwright smoke (desktop)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     # A newer push to the same pull request replaces the run of the older one.
     concurrency:
       group: web-e2e-local-${{ github.event.pull_request.number }}
@@ -112,8 +112,28 @@ jobs:
       - name: Run smoke suite against that build (desktop)
         # Playwright starts the build on the chosen port, waits until it answers and stops it
         # (playwright.config.ts). The specs tagged @live-data judge readings, and this database
-        # has none, so they run in the live job only.
+        # has none, so they run in the next pass.
         run: npm run e2e:desktop -- --grep-invert @live-data
+      - name: Fill a second database with the demo's data and check it
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qc 'CREATE DATABASE demo'
+          echo "DATABASE_URL=${DATABASE_URL%/soma}/demo" >> "$GITHUB_ENV"
+          export DATABASE_URL="${DATABASE_URL%/soma}/demo" DAY=$(date -u +%F)
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f lib/db/schema.sql
+          npx tsx demo/build.mts "$DAY"
+          npx tsx demo/check.mts "$DAY"
+      - name: Run the whole suite on the demo's data (desktop)
+        # The first pass left its answers in the data cache, and they are of the empty database.
+        run: |
+          rm -rf .next/cache/fetch-cache
+          npm run e2e:desktop
+      - name: Keep the pictures of the nine pages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-pages
+          path: web/demo-pages/
+          retention-days: 7
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -194,6 +214,13 @@ jobs:
           exit 1
       - name: Run smoke suite against the live demo (desktop)
         run: npm run e2e:desktop
+      - name: Keep the pictures of the nine pages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-pages
+          path: web/demo-pages/
+          retention-days: 7
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

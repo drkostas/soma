@@ -289,7 +289,7 @@ export default function TrainingScreen() {
         </View>
 
         {/* Training paces (VDOT → Daniels zones + A/B/C HM goals) */}
-        <TrainingPaces vdot={vdot} />
+        <TrainingPaces vdot={fit === undefined && !sim ? undefined : vdot} />
 
         {/* Race results entered by hand: anchors of the Banister fit (#1323, web #1285) */}
         <RaceResultsCard currentVdot={vdot} />
