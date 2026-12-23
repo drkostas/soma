@@ -156,7 +156,7 @@ function DayRow({
                 </View>
               );
             }
-            if (vdot == null) return null;
+            if (vdot == null || !(vdot > 0)) return null;
             return (
               <View className="flex-row items-center gap-2 mt-0.5">
                 <Text variant="micro" className="tabular-nums" style={{ color: runColor(day.runType) }}>{paceStr(getBasePace(vdot, day.runType))}/km</Text>

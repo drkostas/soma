@@ -13,8 +13,10 @@ request's own code, and no request reaches the public demo.
 
 The database has every table and one row, an invented nutrition profile (`seed.sql`), because
 without a profile `/nutrition` is the setup form. There are no readings, so every page must render
-its empty state. The specs tagged `@live-data` judge readings, so the check leaves them out and they
-run against deployments only.
+its empty state. The specs tagged `@live-data` judge
+readings, so this job leaves them out. A second job, `demo`, fills its database with the data of the
+demo (`web/demo/README.md`), builds on it and runs every spec. It keeps the pictures of the nine pages
+with the run as `demo-pages`.
 
 The same run on your machine, against an empty database of your own:
 

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { getLivePlan } from "@/lib/live-plan";
 import {
   type GraphNode,
   type GraphEdge,
@@ -10,7 +9,7 @@ import {
   fatigueFactorCalc,
   colorForNode,
   getTooltip } from "@/lib/training-engine";
-import { getBasePace, DEFAULT_CALIBRATION_WEIGHT_KG } from "banister";
+import { DEFAULT_CALIBRATION_WEIGHT_KG } from "banister";
 import { computeAdjustedPace, hmGoalPaces } from "banister";
 import type { Weights } from "banister";
 import { MIN_PAIRED_DAYS, PRIOR_DAYS, isEqualWeights } from "@/lib/readiness-calibration";
@@ -148,26 +147,17 @@ export async function GET(request: Request) {
   const calibCorrelations = signalNumbers(calib?.correlations);
   const calibPersonal = !calibForceEqual && !isEqualWeights(calibWeights as Weights);
 
-  // Today's prescribed run type, but only from a LIVE plan. A dormant plan's
-  // day (if one even coincides) is not today's prescription (#701). With no
-  // live plan the pace node defaults to "easy", which is the honest neutral.
-  const todayStr = await todayForRequest();
-  const livePlan = await getLivePlan(sql, todayStr);
-  const todayPlanDay = livePlan.days.find((d) => d.day_date === todayStr);
-  const runType = todayPlanDay?.run_type || "easy";
-  const currentVdot = vdotAdj ?? 0;
-  const _basePace = getBasePace(currentVdot, runType);
-
-  // Base HM pace from VDOT (Daniels equation): banister's B goal pace
-  const baseHmPace = hmGoalPaces(currentVdot).B;
+  // Base HM pace from VDOT (Daniels equation): banister's B goal pace. Without a fitted VDOT there is
+  // none, where VDOT 0 would give a half marathon of 14 hours (#1414).
+  const baseHmPace = vdotAdj != null && vdotAdj > 0 ? hmGoalPaces(vdotAdj).B : null;
 
   // Compute factors
   const rf = readinessFactorCalc(compositeScore);
   const ff = fatigueFactorCalc(tsb);
   const wf = weightKg != null ? weightKg / DEFAULT_CALIBRATION_WEIGHT_KG : 1.0;
   const sliderFactor = 1.0; // default
-  // Predicted HM pace = base HM pace × merge factors (readiness, fatigue, weight); null on a rest day
-  const merged = computeAdjustedPace(baseHmPace, compositeScore, tsb, wf);
+  // Predicted HM pace = base HM pace × merge factors (readiness, fatigue, weight); null on a rest day or without a base pace
+  const merged = baseHmPace == null ? null : computeAdjustedPace(baseHmPace, compositeScore, tsb, wf);
   const adjustedPace = merged == null ? null : Math.round(merged);
 
   // ─── Build nodes ───────────────────────────────────────────
@@ -214,7 +204,7 @@ export async function GET(request: Request) {
     { id: "vdot", column: "merge", label: "VDOT", value: vdotAdj != null ? round(vdotAdj, 1) : null, unit: "", color: colorForNode("vdot", vdotAdj), normalizedValue: clamp01((vdotAdj ?? 0) / 60), tooltip: { ...tooltip("vdot"), inputs: ["weight_ema", "ctl"] } },
 
     // Output layer
-    { id: "adjusted_pace", column: "output", label: "Predicted HM Pace", value: adjustedPace != null ? round(adjustedPace, 0) : null, unit: "s/km", color: adjustedPace != null ? "oklch(0.7 0.15 142)" : "oklch(0.6 0.2 25)", normalizedValue: adjustedPace != null ? clamp01(Math.abs(adjustedPace - baseHmPace) / 30) : 1.0, tooltip: { ...tooltip("adjusted_pace"), inputs: ["vdot", "readiness_factor", "fatigue_factor", "weight_factor", "slider_factor"] } },
+    { id: "adjusted_pace", column: "output", label: "Predicted HM Pace", value: adjustedPace != null ? round(adjustedPace, 0) : null, unit: "s/km", color: baseHmPace == null ? "oklch(0.7 0.05 250)" : adjustedPace != null ? "oklch(0.7 0.15 142)" : "oklch(0.6 0.2 25)", normalizedValue: baseHmPace == null ? 0 : adjustedPace != null ? clamp01(Math.abs(adjustedPace - baseHmPace) / 30) : 1.0, tooltip: { ...tooltip("adjusted_pace"), inputs: ["vdot", "readiness_factor", "fatigue_factor", "weight_factor", "slider_factor"] } },
   ];
 
   // ─── Banister parameter nodes ─────────────────────────────

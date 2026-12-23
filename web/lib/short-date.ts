@@ -38,6 +38,21 @@ export function monthDayUnlessThisYear(d: Date | string, now: Date = new Date())
   return parts(d).year === parts(now).year ? monthDay(d) : monthDayYear(d);
 }
 
+/**
+ * "Today", "Yesterday", "3d ago", and from a week on "Sep 17".
+ *
+ * Calendar days, not spans of 24 hours. A session of the evening before is "Yesterday" the next
+ * morning, and one at a later hour of the same day is "Today" and never "-1d ago".
+ */
+export function dayLabel(d: Date | string, now: Date = new Date()): string {
+  const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  // Rounded, because a day on which the clocks change has 23 or 25 hours.
+  const days = Math.round((midnight(now) - midnight(typeof d === "string" ? new Date(d) : d)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return days < 7 ? `${days}d ago` : monthDay(d);
+}
+
 /** Whole metres with a fixed locale: 56.308 gives "56m", 1234.6 gives "1,235m". */
 export function metres(m: number): string {
   return `${Math.round(m).toLocaleString("en-US")}m`;

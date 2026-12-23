@@ -73,7 +73,25 @@ const zoneColors: Record<string, string> = {
   R: "oklch(60% 0.22 25)",
 };
 
-export function TrainingPacesCard({ vdot = 47 }: { vdot?: number }) {
+/** The paces a VDOT gives. A VDOT of 0 means that none is fitted yet, and that has no paces (#1414). */
+export function TrainingPacesCard({ vdot }: { vdot: number }) {
+  if (vdot > 0) return <Paces vdot={vdot} />;
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+          <Timer className="h-4 w-4" style={{ color: "oklch(65% 0.15 250)" }} />
+          Training Paces
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <p className="text-xs text-muted-foreground">No fitness estimate yet. The paces appear once your runs or a race have set one.</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Paces({ vdot }: { vdot: number }) {
   const zonePaces = useMemo(() => computeZonePaces(vdot), [vdot]);
   const goalPaces = useMemo(() => computeGoalPaces(vdot), [vdot]);
   // The time this VDOT predicts at 5K, 10K, the half marathon and the marathon (#1285).

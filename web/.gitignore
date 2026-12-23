@@ -16,6 +16,7 @@
 # playwright
 /playwright-report/
 /test-results/
+/demo-pages/
 /playwright/.cache/
 
 # next.js

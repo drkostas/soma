@@ -4,7 +4,16 @@ import { pacesForVdot, paceStr, timeStr, hmPace, racePredictions } from "baniste
 
 /** VDOT → training paces, A/B/C half-marathon goals and race predictions, matching the web card. */
 export function TrainingPaces({ vdot }: { vdot: number | null | undefined }) {
-  if (vdot == null || !isFinite(vdot)) return null;
+  if (vdot === undefined) return null; // still loading
+  // 0 is what the server sends when no VDOT is fitted yet, and it has no paces (#1414).
+  if (vdot == null || !isFinite(vdot) || vdot <= 0) {
+    return (
+      <Card className="gap-2">
+        <Text variant="eyebrow">Training paces</Text>
+        <Text variant="caption" className="text-text-secondary">No fitness estimate yet. The paces appear once your runs or a race have set one.</Text>
+      </Card>
+    );
+  }
   const p = pacesForVdot(vdot);
   const b = hmPace(p); // predicted HM pace
   const zones: { label: string; pace: string; color: string }[] = [

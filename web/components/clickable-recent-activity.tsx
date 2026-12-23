@@ -2,6 +2,7 @@
 
 import { durationStr } from "banister";
 import { useState, useSyncExternalStore } from "react";
+import { dayLabel, monthDay } from "@/lib/short-date";
 import { ActivityDetailModal } from "./activity-detail-modal";
 import { WorkoutDetailModal } from "./workout-detail-modal";
 import {
@@ -45,26 +46,6 @@ interface RecentActivity {
   workout_id?: string;
 }
 
-
-function absoluteDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-// relativeDate() reads the current time, so the label a cached server render
-// produces can differ from what the browser computes on hydration (React #418).
-// Show the absolute date on the server and the first client render, then switch
-// to the relative label after mount so both passes emit the same text.
-function relativeDate(dateStr: string) {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return absoluteDate(dateStr);
-}
-
 const ACTIVITY_LABELS: Record<string, string> = {
   running: "Run",
   strength_training: "Gym",
@@ -89,8 +70,8 @@ const emptySubscribe = () => () => {};
 export function ClickableRecentActivity({ activities }: { activities: RecentActivity[] }) {
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
-  // Relative labels depend on the current time, so defer them past hydration
-  // to keep the server and first client render identical (see relativeDate above).
+  // dayLabel() depends on the current time, so its text waits until after hydration (React #418),
+  // to keep the server and the first client render identical.
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
   return (
@@ -129,7 +110,7 @@ export function ClickableRecentActivity({ activities }: { activities: RecentActi
               <div className="flex-1 min-w-0">
                 <div className="font-medium truncate">{a.name}</div>
                 <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-                  <span>{mounted ? relativeDate(a.date) : absoluteDate(a.date)}</span>
+                  <span>{mounted ? dayLabel(a.date) : monthDay(a.date)}</span>
                   <span className="text-muted-foreground/40">·</span>
                   <span>{ACTIVITY_LABELS[a.type_key] || a.type_key}</span>
                 </div>

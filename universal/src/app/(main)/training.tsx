@@ -138,8 +138,9 @@ export default function TrainingScreen() {
       const decNote = dv < 3 ? "tight aerobic · <3% good" : dv > 5 ? "high drift · >5% caution" : "moderate drift";
       m.push({ label: "Decoupling", value: `${dv.toFixed(1)}%`, spark: series("decoupling_pct"), color: decColor, note: decNote });
     }
+    // Stored in kilometres per second, which rounds to 0.00. Shown as metres for each heartbeat.
     const ef = fit?.efficiency_factor != null ? Number(fit.efficiency_factor) : last(series("efficiency_factor"));
-    if (isFinite(ef) && (ef > 0 || series("efficiency_factor").length)) m.push({ label: "Efficiency factor", value: ef.toFixed(2), spark: series("efficiency_factor"), color: "#77c8d1", note: "speed / heart rate · rising = better economy" });
+    if (isFinite(ef) && (ef > 0 || series("efficiency_factor").length)) m.push({ label: "Efficiency factor", value: (ef * 60_000).toFixed(2), spark: series("efficiency_factor"), color: "#77c8d1", note: "speed / heart rate · rising = better economy" });
     const wkg = fit?.weight_kg != null ? Number(fit.weight_kg) : last(series("weight_kg", 14));
     if (wkg > 0) m.push({ label: "Weight trend", value: `${wkg.toFixed(1)} kg`, spark: series("weight_kg", 14), color: "#e0a458", note: "≈ 1:00–1:15 faster HM per kg of fat" });
     return m;
@@ -289,7 +290,7 @@ export default function TrainingScreen() {
         </View>
 
         {/* Training paces (VDOT → Daniels zones + A/B/C HM goals) */}
-        <TrainingPaces vdot={vdot} />
+        <TrainingPaces vdot={fit === undefined && !sim ? undefined : vdot} />
 
         {/* Race results entered by hand: anchors of the Banister fit (#1323, web #1285) */}
         <RaceResultsCard currentVdot={vdot} />

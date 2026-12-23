@@ -164,15 +164,17 @@ function buildReferenceMetrics(
     {
       id: "ef-trend",
       label: "Efficiency Factor",
+      // Stored as kilometres per second for each heartbeat a minute, which rounds to 0.00. Shown in
+      // the usual unit, metres a minute for each heartbeat a minute, which is between 1 and 2.
       value: latestFitness?.efficiency_factor != null
-        ? Number(latestFitness.efficiency_factor).toFixed(2)
+        ? (Number(latestFitness.efficiency_factor) * 60_000).toFixed(2)
         : "\u2014",
       sparkline: fitnessHistory
         .filter((d) => d.efficiency_factor != null)
         .map((d) => Number(d.efficiency_factor)),
       color: "oklch(65% 0.15 200)",
       tooltip:
-        "Speed / heart rate. Rising = improving running economy. Measures how fast you go per heartbeat." },
+        "Metres run for each heartbeat. Rising = improving running economy. Measures how fast you go per heartbeat." },
     {
       id: "weight-trend",
       label: "Weight Trend",
@@ -225,8 +227,9 @@ function buildGraphFromProjection(
         break;
       case "fatigue_factor": clone.value = Math.round(projected.fatigueFactor * 10000) / 10000; break;
       case "weight_factor": clone.value = Math.round(projected.weightFactor * 10000) / 10000; break;
-      case "adjusted_pace": clone.value = projected.predictedHmPace; break;
-      case "vdot": clone.value = Math.round(projected.projectedVdot * 10) / 10; break;
+      // No VDOT means no pace, never a pace made from 0.
+      case "adjusted_pace": clone.value = projected.projectedVdot > 0 ? projected.predictedHmPace : null; break;
+      case "vdot": clone.value = projected.projectedVdot > 0 ? Math.round(projected.projectedVdot * 10) / 10 : null; break;
       case "slider_factor": clone.value = 1.0; break;
     }
     clone.color = colorForNode(n.id, clone.value);

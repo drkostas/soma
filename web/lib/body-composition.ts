@@ -11,10 +11,10 @@
  * 2. Without a measurement, the profile's estimate (`nutrition_profile.estimated_bf_pct`), held
  *    fixed while the weight moves, as before.
  *
- * Readings that a scale sends with its weigh-ins are not used: a scale that measures body fat with
- * a small current through the feet can read several points off, and in the data that prompted this
- * rule the scale and the profile disagreed by eleven points. Nothing derived here is stored, so the
- * energy floor and the body-fat tier follow the weight.
+ * Readings that a scale sends with its weigh-ins are not used unless the person enters one as a
+ * measurement: a scale that measures body fat with a small current through the feet can read several
+ * points off, and in the data that prompted this rule the scale and the profile disagreed by eleven
+ * points. Nothing derived here is stored, so the energy floor and the body-fat tier follow the weight.
  */
 import { ALL_METHODS, biaCreatineCorrection, bodyCompFromAnchor, effectiveSigmaKg, navyTapeBfPct, type Method } from "macro-engine-core";
 import type { QueryFn } from "@/lib/db";
@@ -142,14 +142,18 @@ export async function bodyCompositionOn(sql: QueryFn, onOrBefore: string, where:
   return composition(weighIn, p === null || p === undefined ? null : Number(p), measurement, profileCreatine(row));
 }
 
-/** The creatine dose and start date in a nutrition_profile row. */
+/**
+ * The creatine dose and start date in a nutrition_profile row, or null when no start date was
+ * entered.
+ *
+ * `creatine_dose_g` has a default of 5, so every profile holds a dose, also of a person who takes
+ * none. Only a start date shows that somebody entered it. Read without one, the default took two
+ * points of lean mass off a scale's reading and told the person about water they do not hold.
+ */
 export function profileCreatine(row: Record<string, unknown> | undefined): CreatineDose | null {
-  if (!row) return null;
+  if (!row || typeof row.creatine_start_date !== "string") return null;
   const d = row.creatine_dose_g;
-  return {
-    doseG: d === null || d === undefined ? null : Number(d),
-    startDate: typeof row.creatine_start_date === "string" ? row.creatine_start_date : null,
-  };
+  return { doseG: d === null || d === undefined ? null : Number(d), startDate: row.creatine_start_date };
 }
 
 export interface MeasurementInput {

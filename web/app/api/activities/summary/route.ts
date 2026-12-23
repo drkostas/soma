@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { parseRangeDays } from "@/lib/time-ranges";
 import { getDb } from "@/lib/db";
 
-export const revalidate = 300;
+// Never prepared at build time: a build has no database (#940), so it would store an empty answer
+// and hand it to the first visitors after every release.
+export const dynamic = "force-dynamic";
 
 /* Multi-sport activity summary for the universal (React Native) app. Mirrors the
    data the web /activities server component renders, returned as a JSON rollup so

@@ -105,7 +105,7 @@ async function readFully(res: Response): Promise<Response> {
 /**
  * ⭐ ON THE DEMO A READ IS ANSWERED FROM THE DATA CACHE FOR SIX HOURS (soma#1237).
  *
- * The demo's data moves forward once a week, and its database is billed for at least five minutes
+ * The demo's data moves forward once a day, and its database is billed for at least five minutes
  * every time it wakes. Caching its pages at the CDN (soma#1233) was not enough: the CDN keeps a copy
  * per region and per kind of request (a page load, a client navigation and a prefetch are separate
  * entries), so the same page still rendered and ran its queries several times an hour. Next.js keeps a
