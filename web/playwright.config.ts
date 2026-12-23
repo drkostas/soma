@@ -13,6 +13,19 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const baseURL = process.env.BASE_URL || "https://soma-demo.gkos.dev";
 
+/**
+ * Every browser in this suite adds this mark to its user agent. The suite loads
+ * pages of a live deployment, and without the mark each run reads as a group of
+ * new visitors to anything that counts them. A counter can match the mark and
+ * leave these page loads out. The rest of the user agent is the device's own, so
+ * code that looks for a browser or a phone in it sees no difference.
+ */
+const CHECK_MARK = "(deploy check)";
+const asCheck = (device: (typeof devices)[string]) => ({
+  ...device,
+  userAgent: `${device.userAgent} ${CHECK_MARK}`,
+});
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
@@ -35,11 +48,11 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+      use: { ...asCheck(devices["Desktop Chrome"]), viewport: { width: 1440, height: 900 } },
     },
     {
       name: "mobile",
-      use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
+      use: { ...asCheck(devices["Pixel 7"]), viewport: { width: 390, height: 844 } },
     },
   ],
 });
