@@ -4,7 +4,7 @@ import { Text, Card, Button, Input, ProgressBar } from "soma-style";
 import { getWaterDay, logWater, removeWater } from "../lib/api";
 import {
   KIND_NAME, NO_TARGET_TEXT, QUICK_DRINKS, alcoholText, entryText, entryTime, lessText, ml, parseSodium,
-  sodiumNote, sodiumTargetText, targetWhyText, waterPct, type DrinkKind, type HydrationDay,
+  lowSodiumText, sodiumNote, sodiumTargetText, targetWhyText, waterPct, type DrinkKind, type HydrationDay,
 } from "../lib/hydration";
 import { CardError, CardRow } from "./card-row";
 
@@ -127,6 +127,10 @@ export function HydrationCard({ date }: { date: string }) {
                 <Text key={`alcohol-${i}`} variant="caption" className="text-text">{alcoholText(a)}</Text>
               ))}
             </View>
+          ) : null}
+
+          {lowSodiumText(day) ? (
+            <Text variant="caption" className="text-warm" testID="hydration-low-sodium">{lowSodiumText(day)}</Text>
           ) : null}
 
           <View className="gap-0.5 border-t border-border pt-2" testID="hydration-sodium-target">

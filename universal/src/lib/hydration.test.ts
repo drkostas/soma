@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { alcoholText, entryText, lessText, ml, parseSodium, sodiumNote, sodiumTargetText, targetWhyText, waterPct, type HydrationDay } from "./hydration";
+import { alcoholText, entryText, lessText, lowSodiumText, ml, parseSodium, sodiumNote, sodiumTargetText, targetWhyText, waterPct, type HydrationDay } from "./hydration";
 
 const day = (over: Partial<HydrationDay> = {}): HydrationDay => ({
   date: "2026-12-11",
@@ -75,5 +75,15 @@ describe("the sodium target", () => {
     expect(parseSodium("abc").ok).toBe(false);
     expect(parseSodium("-5").ok).toBe(false);
     expect(parseSodium("2.5").ok).toBe(false);
+  });
+});
+
+describe("the warning for a lot of water with little sodium", () => {
+  it("says what was logged and what to do, and nothing on any other day", () => {
+    const text = lowSodiumText(day({ lowSodium: { hours: 4.2, waterMlPerHour: 1200, sodiumMgPerHour: 50 } }));
+    expect(text).toContain("You logged 1.2 L and 50 mg of sodium an hour during 4.2 hours of activity.");
+    expect(text).toContain("add salt");
+    expect(lowSodiumText(day({ lowSodium: null }))).toBeNull();
+    expect(lowSodiumText(day())).toBeNull();
   });
 });

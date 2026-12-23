@@ -29,6 +29,8 @@ export interface HydrationDay {
   weightKg: number | null;
   water: { beverageMl: number; totalMl: number } | null;
   sodiumTargetMg: number;
+  /** Missing from a server older than #1343. */
+  lowSodium?: { hours: number; waterMlPerHour: number; sodiumMgPerHour: number } | null;
 }
 
 /** The one-press drinks, as on the web card. */
@@ -103,6 +105,13 @@ export function sodiumNote(day: HydrationDay): string {
         : `1,500 mg at rest plus 950 mg per litre of the ${ml(day.sweatMl)} Garmin estimates your activities sweated.`;
   const added = day.addedSodiumMg > 0 ? ` (${thousands(day.addedSodiumMg)} mg so far)` : "";
   return `${base} Food's sodium is not tracked, so only sodium added to drinks is counted${added}.`;
+}
+
+/** The warning for a long activity with a lot of water and little sodium, or null. */
+export function lowSodiumText(day: HydrationDay): string | null {
+  const r = day.lowSodium;
+  if (!r) return null;
+  return `You logged ${ml(r.waterMlPerHour)} and ${r.sodiumMgPerHour} mg of sodium an hour during ${r.hours} hours of activity. That much water with little salt can make the sodium in the blood too low. Drink less an hour or add salt. Sodium from food is not counted here.`;
 }
 
 /** The sodium typed for the next drink, as the server takes it, or the reason it cannot be sent. */
