@@ -141,6 +141,7 @@
     },
     "banister": {
       "computeCorrelations": "used inside calibrate, which soma uses",
+      "decayedLoads": "used inside fitBanister, which soma uses",
       "DEFAULT_RUN_INTENSITY": "used inside runForwardSimulation, which soma uses",
       "getActiveWeights": "used inside calibrate, which soma uses",
       "getCurrentPhase": "used inside calibrate, which soma uses",
