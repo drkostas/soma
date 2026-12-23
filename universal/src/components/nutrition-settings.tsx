@@ -105,7 +105,7 @@ function SettingRow({ name, spec, value, onSave }: {
         )}
       </View>
       <Text variant="micro" className="text-text-muted">{spec.help}</Text>
-      {error ? <Text variant="micro" className="!text-danger" testID={`setting-${name}-error`}>{error}</Text> : null}
+      {error ? <Text variant="micro" className="text-danger" testID={`setting-${name}-error`}>{error}</Text> : null}
       {draft !== stored && spec.kind !== "choice" ? (
         <View className="flex-row gap-3 self-end">
           <Pressable onPress={() => { setDraft(stored); setError(null); }} hitSlop={8} className="justify-center"><Text variant="caption" className="text-text-muted">Cancel</Text></Pressable>

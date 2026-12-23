@@ -53,6 +53,14 @@
         }
       ],
       "expo-background-task",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#77C8D1",
+          "enableRemoteNotifications": false
+        }
+      ],
       "react-native-health-connect",
       [
         "expo-build-properties",

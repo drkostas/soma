@@ -2480,3 +2480,12 @@ CREATE TABLE IF NOT EXISTS strava_share_asset (
 ALTER TABLE strava_bridge_uploads ADD COLUMN IF NOT EXISTS photo_ok boolean;
 ALTER TABLE strava_bridge_uploads ADD COLUMN IF NOT EXISTS photo_note text;
 ALTER TABLE strava_bridge_uploads ADD COLUMN IF NOT EXISTS finalized_at timestamptz;
+
+--
+-- migrations/2026-12-23-nutrition-reminders.sql
+--
+
+-- The reminders to weigh in, log a meal and close the day (#1376), as macro-engine-core's list of
+-- { id, time, enabled }. The settings page writes them and the phone app schedules them on the phone.
+-- An empty list is every reminder at its default time and off.
+ALTER TABLE nutrition_profile ADD COLUMN IF NOT EXISTS reminders jsonb NOT NULL DEFAULT '[]'::jsonb;

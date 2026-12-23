@@ -48,7 +48,7 @@ export function RecentMeals({ meals, date, slot, limit, onLogged }: {
           <Text variant="caption" className="tabular-nums text-text">{busy === m.id ? "Logging…" : `${m.calories} kcal`}</Text>
         </Pressable>
       ))}
-      {failed ? <Text variant="micro" className="!text-danger">Could not log it. Try again.</Text> : null}
+      {failed ? <Text variant="micro" className="text-danger">Could not log it. Try again.</Text> : null}
     </View>
   );
 }

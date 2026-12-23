@@ -6,6 +6,8 @@ import { getLivePlan } from "@/lib/live-plan";
 import { NutritionDashboard } from "@/components/nutrition-dashboard";
 import { NutritionOnboarding } from "@/components/nutrition-onboarding";
 import { NutritionSettings } from "@/components/nutrition-settings";
+import { NutritionTour } from "@/components/nutrition-tour";
+import { ReminderSettings } from "@/components/reminder-settings";
 import { BodyCompChart } from "@/components/body-comp-chart";
 import { todayForRequest } from "@/lib/request-tz";
 
@@ -226,7 +228,7 @@ async function getSleepDetail(date: string) {
   return rows[0] ?? null;
 }
 
-export default async function NutritionPage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string }> }) {
+export default async function NutritionPage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string; tour?: string }> }) {
   const params = await searchParams;
   const today = params.date || (await todayForRequest());
   const view = params.view || "day";
@@ -260,6 +262,7 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
         </a>
         <a
           href="/nutrition?view=settings"
+          data-tour="settings"
           className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${view === "settings" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
         >
           Settings
@@ -283,8 +286,10 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
     return (
       <>
         {tabBar}
-        <div className="max-w-lg mx-auto px-4 py-6 lg:max-w-3xl">
+        <div className="max-w-lg mx-auto space-y-4 px-4 py-6 lg:max-w-3xl">
           <NutritionSettings />
+          <ReminderSettings />
+          <a href="/nutrition?tour=1" className="inline-block text-sm underline" data-testid="tour-start">Take the tour of the nutrition page</a>
         </div>
       </>
     );
@@ -319,6 +324,7 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
           sleep={sleep}
         />
       </div>
+      {params.tour === "1" && <NutritionTour />}
     </>
   );
 }

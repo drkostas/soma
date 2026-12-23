@@ -91,7 +91,7 @@ export function NutritionOnboarding({ bootstrap }: { bootstrap: BootstrapData })
         body: JSON.stringify(form),
       });
       if (res.ok) {
-        window.location.reload();
+        window.location.assign("/nutrition?tour=1");
       }
     } finally {
       setSaving(false);

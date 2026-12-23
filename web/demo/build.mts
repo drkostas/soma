@@ -84,6 +84,7 @@ await step("nutrition profile", async () => {
     estimated_bf_pct: A.bodyFat(today), estimated_ffm_kg: Math.round(A.weightTrend(today) * (100 - A.bodyFat(today))) / 100, target_bf_pct: 15.5, target_date: A.shiftDay(A.phaseStart(today), 182),
     tdee_estimate: 2850, tdee_confidence: "high", daily_deficit: Math.abs(A.deficitOn(today)), protein_g_per_kg: 2, fat_g_per_kg: 0.8, step_goal: 10000, creatine_dose_g: 5, creatine_start_date: from,
     vo2max: A.watchVo2max(today), deficit_mode: A.isCutting(today) ? "standard" : "bulk", deficit_phase_start_date: A.isCutting(today) ? A.phaseStart(today) : null,
+    reminders: [{ id: "weigh_in", time: "07:00", enabled: true }, { id: "lunch", time: "13:30", enabled: true }, { id: "dinner", time: "19:30", enabled: true }],
   }]);
   await insert("nutrition_mode_log", phases.map((d) => ({ mode: A.isCutting(d) ? "standard" : "bulk", effective_date: d, changed_at: at(d, "09:00") })));
 });

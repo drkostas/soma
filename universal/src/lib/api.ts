@@ -5,7 +5,7 @@ import type { InjuryState, InjuryType } from "./injury";
 import type { Taper } from "./taper";
 import type { CheckinAnswers, CheckinDay, ScoffKey, ScreeningResult } from "./checkin";
 import type { BodyFatAnswer } from "./body-fat";
-import type { ProfileValue } from "macro-engine-core";
+import type { ProfileValue, Reminder } from "macro-engine-core";
 import type { Milestones, WeekReview, WindowDays, WindowReview, YearReview } from "./reviews";
 import { withDeviceTz } from "./device-tz";
 
@@ -1786,6 +1786,13 @@ export type NutritionProfile = Record<
 /** `values` is null before the nutrition setup. */
 export function getNutritionProfile(): Promise<Answer<{ values: NutritionProfile | null }>> {
   return callJson("/api/nutrition/profile", undefined, (n) => `Could not read the settings (${n}).`);
+}
+/** The reminders, and what is already done today and needs none (#1376). */
+export function getReminders(): Promise<Answer<{ reminders: Reminder[]; done_today: string[] }>> {
+  return callJson("/api/nutrition/reminders", undefined, (n) => `Could not read the reminders (${n}).`);
+}
+export function saveReminder(id: string, to: { time?: string; enabled?: boolean }): Promise<Answer<{ reminders: Reminder[] }>> {
+  return callJson("/api/nutrition/reminders", { method: "PATCH", body: JSON.stringify({ changes: [{ id, ...to }] }) }, (n) => `Could not save it (${n}).`);
 }
 /** Save one setting. A refused value answers why. */
 export async function saveNutritionSetting(

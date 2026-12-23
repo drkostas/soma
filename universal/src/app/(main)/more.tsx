@@ -13,7 +13,7 @@ const SECTIONS: { key: string; label: string; hint: string; icon: IconName }[] =
   { key: "workouts", label: "Workouts", hint: "Strength history + Garmin sync", icon: "barbell-outline" },
   { key: "sleep", label: "Sleep", hint: "Stages, HRV, respiration", icon: "moon-outline" },
   { key: "playlist", label: "Playlist", hint: "BPM-matched running playlists", icon: "musical-notes-outline" },
-  { key: "nutrition-settings", label: "Nutrition settings", hint: "Goal, calories and body numbers", icon: "options-outline" },
+  { key: "nutrition-settings", label: "Nutrition settings", hint: "Goal, calories, body numbers and reminders", icon: "options-outline" },
   { key: "connections", label: "Sync", hint: "Integrations, sync rules & pipeline status", icon: "sync-outline" },
   // Web's /status, /login and /privacy as screens (soma#796). "system" not "status": Expo web
   // reserves the /status route for Metro.
