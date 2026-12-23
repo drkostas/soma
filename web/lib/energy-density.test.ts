@@ -48,7 +48,10 @@ describe("energyDensityText", () => {
     );
     expect(energyDensityText({ ...standard, loggedRun: 40 })).toContain("could not be measured on your 40 logged days");
     expect(energyDensityText({ kcalPerKg: 6512, source: "measured", from: "2026-03-01", to: "2026-03-30", days: 30, loggedRun: 30 })).toBe(
-      "1 kg of your weight is counted as 6,512 kcal, measured on your 30 logged days from 1 Mar to 30 Mar.",
+      "1 kg of your weight is counted as 6,512 kcal, measured on your 30 logged days from 1 Mar to 30 Mar 2026.",
+    );
+    expect(energyDensityText({ kcalPerKg: 8581, source: "measured", from: "2025-12-24", to: "2026-12-22", days: 364, loggedRun: 364 })).toContain(
+      "from 24 Dec 2025 to 22 Dec 2026.",
     );
   });
 });

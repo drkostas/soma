@@ -62,12 +62,15 @@ function dayOf(r: Record<string, unknown>): DayIn {
   };
 }
 
-const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const dayText = (iso: string, year: boolean) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
+/** "1 Mar to 30 Mar 2026", with the year on both days when it changes in between. */
+const rangeText = (from: string, to: string) => `${dayText(from, from.slice(0, 4) !== to.slice(0, 4))} to ${dayText(to, true)}`;
 
 /** One line that says which number is used and, until it is the person's own, what is still needed. */
 export function energyDensityText(e: EnergyDensity): string {
   if (e.source === "measured" && e.from && e.to) {
-    return `1 kg of your weight is counted as ${e.kcalPerKg.toLocaleString("en-US")} kcal, measured on your ${e.days} logged days from ${shortDate(e.from)} to ${shortDate(e.to)}.`;
+    return `1 kg of your weight is counted as ${e.kcalPerKg.toLocaleString("en-US")} kcal, measured on your ${e.days} logged days from ${rangeText(e.from, e.to)}.`;
   }
   const usual = `1 kg is counted as ${KCAL_PER_KG.toLocaleString("en-US")} kcal, the usual figure.`;
   if (e.loggedRun >= OWN_DENSITY_MIN_DAYS) {
