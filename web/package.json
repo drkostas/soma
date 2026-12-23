@@ -69,6 +69,12 @@
   },
   "overrides": {
     "zod": "^4.6.7",
-    "css-select": "^7.0.0"
+    "css-select": "^7.0.0",
+    "@serwist/next": {
+      "semver": "7.8.6"
+    },
+    "satori": {
+      "fflate": "0.7.5"
+    }
   }
 }
