@@ -116,19 +116,19 @@ function zones(run: Run): unknown[] {
   return share.map((s, i) => ({ zoneNumber: i + 1, secsInZone: Math.round(run.durationS * s), zoneLowBoundary: [95, 114, 133, 152, 171][i], zoneHighBoundary: [113, 132, 151, 170, 220][i] }));
 }
 
-/** A loop through a public park, one point every ten seconds. */
+/** A loop through a public park, one point every four seconds. */
 function details(run: Run): unknown {
   const keys = ["directTimestamp", "directLatitude", "directLongitude", "directHeartRate", "directSpeed", "directElevation", "directDoubleCadence", "sumDistance"];
-  const n = Math.floor(run.durationS / 10), t0 = utc(run.start, -7200).getTime(), speed = run.distanceM / run.durationS;
+  const n = Math.floor(run.durationS / 4), t0 = utc(run.start, -7200).getTime(), speed = run.distanceM / run.durationS;
   const lapsRun = run.distanceM / 9700, turn = chance(`turn:${run.date}`) * 2 * Math.PI;
   return {
     metricDescriptors: keys.map((key, metricsIndex) => ({ key, metricsIndex })),
     activityDetailMetrics: Array.from({ length: n }, (_, i) => {
       const t = turn + (2 * Math.PI * lapsRun * i) / n, wave = Math.sin(3 * t);
       return { metrics: [
-        t0 + i * 10_000, Number((40.7825 + 0.0135 * Math.sin(t) + 0.0011 * Math.sin(5 * t)).toFixed(6)), Number((-73.9656 + 0.0085 * Math.cos(t) + 0.0123 * Math.sin(t) * 0.75).toFixed(6)),
+        t0 + i * 4_000, Number((40.7825 + 0.0135 * Math.sin(t) + 0.0011 * Math.sin(5 * t)).toFixed(6)), Number((-73.9656 + 0.0085 * Math.cos(t) + 0.0123 * Math.sin(t) * 0.75).toFixed(6)),
         Math.round(run.avgHr - 6 + (12 * i) / n + 3 * wave), Number((speed * (1 + 0.05 * wave)).toFixed(3)), Number((32 + 11 * Math.sin(2 * t) + 4 * Math.sin(5 * t)).toFixed(1)),
-        Math.round(172 + 5 * wave), Number((speed * i * 10).toFixed(1)),
+        Math.round(172 + 5 * wave), Number((speed * i * 4).toFixed(1)),
       ] };
     }),
   };

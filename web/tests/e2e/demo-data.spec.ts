@@ -4,8 +4,8 @@ import { test, expect } from "@playwright/test";
  * Every main page on the demo's data: no request of the page fails, and Training is not empty.
  *
  * The smoke suite only looks at headings, which stay when a request behind the page answers 500. The
- * demo was without 42 tables for weeks while that suite passed. Tagged @live-data, because the pull
- * request check runs its first pass on a database with no readings.
+ * demo was without 42 tables for weeks while that suite passed. Tagged @live-data, because one
+ * job of the pull request check runs on a database with no readings.
  */
 const PAGES = ["/", "/running", "/training", "/nutrition", "/sleep", "/activities", "/workouts", "/connections", "/playlist"];
 
@@ -18,6 +18,8 @@ for (const path of PAGES) {
     page.on("pageerror", (e) => failed.push(`script error: ${e.message}`));
     await page.goto(path);
     await page.waitForLoadState("networkidle");
+    // The charts draw themselves in for about a second and a half.
+    await page.waitForTimeout(2000);
     // Kept from every run, passed or not, so a person can look at what the demo shows.
     await info.attach("page", { body: await page.screenshot({ fullPage: true, path: `demo-pages/${path.slice(1) || "home"}.png` }), contentType: "image/png" });
     expect(failed).toEqual([]);
@@ -31,4 +33,9 @@ test("Training shows a fitness estimate and a plan", { tag: "@live-data" }, asyn
   expect(text).toMatch(/VDOT\s*\d{2}/);
   expect(text).toMatch(/Half marathon/i);
   expect(text).not.toMatch(/No fitness estimate yet|No (active )?training plan|No plan/i);
+});
+
+test("Running shows the routes of the last runs", { tag: "@live-data" }, async ({ page }) => {
+  await page.goto("/running");
+  await expect(page.getByText(/^\d+ routes$/)).toBeVisible();
 });
