@@ -22,6 +22,7 @@ interface BodyCompData {
     deficit: number;
     ffm: number;
     fatToLose: number;
+    energyDensity?: { kcalPerKg: number; source: "measured" | "standard"; text: string };
     /** The weekly loss the goal needs, or null once its date has passed. */
     weeklyRate: number | null;
     daysRemaining: number;
@@ -262,6 +263,11 @@ export function BodyCompChart() {
           {!profile.onTrack && !profile.targetDatePassed && (
             <div className="text-[10px] text-center text-amber-500 mt-1">
               Need {profile.requiredDeficit} kcal/day deficit to hit {fmtDate(profile.targetDate)}
+            </div>
+          )}
+          {profile.energyDensity && (
+            <div className="text-[10px] text-center text-muted-foreground mt-1" data-testid="bodycomp-energy-density">
+              {profile.energyDensity.text}
             </div>
           )}
         </CardContent>
@@ -558,7 +564,7 @@ export function BodyCompChart() {
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={(() => {
                   // Build cumulative data matching weight chart X-axis range
-                  const _totalDeficitNeeded = -Math.round((profile.fatToLose || 5.5) * KCAL_PER_KG_FAT);
+                  const _totalDeficitNeeded = -Math.round((profile.fatToLose || 5.5) * (profile.energyDensity?.kcalPerKg ?? KCAL_PER_KG_FAT));
                   const deficitData: { date: string; cumulative: number | null; goalPace: number | null; source?: string }[] = [];
                   // Add actual deficit data points
                   for (const d of dailyDeficits) {

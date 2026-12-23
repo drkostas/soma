@@ -1406,6 +1406,8 @@ export interface BodyCompProfile {
   totalActualDeficit?: number; realisticDate?: string | null;
   fatToLose?: number; requiredDeficit?: number; avgActualDeficit?: number;
   targetDatePassed?: boolean;
+  /** The calories one kilogram counts as, and a line that says so. Missing from a server older than #1343. */
+  energyDensity?: { kcalPerKg: number; source: "measured" | "standard"; text: string };
   /** The window every summed deficit number refers to (#728): counted days only, gaps > 7 d break it. */
   window?: { start: string | null; end: string | null; countedDays: number; active: boolean; label: string };
 }
