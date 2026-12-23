@@ -611,11 +611,13 @@ export function NutritionDashboard({
       <div className="space-y-4 lg:self-start">
         {/* Say what you ate. First thing on the page, because the old flow's friction is what
             stopped the logging, and this is the shortest path from a sentence to a meal. */}
-        <MealCaptureInput
-          slot={slotForHour(new Date().getHours())}
-          defaultMode="log"
-          onCaptured={() => { setCaptureVersion((v) => v + 1); void refreshData(); }}
-        />
+        <div data-tour="capture">
+          <MealCaptureInput
+            slot={slotForHour(new Date().getHours())}
+            defaultMode="log"
+            onCaptured={() => { setCaptureVersion((v) => v + 1); void refreshData(); }}
+          />
+        </div>
         {/* Where those sentences got to. Directly under the box, because the question it is
             answering is "did that go anywhere", and that is asked of the box. */}
         <MealCaptureStatus date={date} version={captureVersion} />
@@ -665,7 +667,7 @@ export function NutritionDashboard({
           <Card>
             <CardContent className="pt-4 space-y-3">
               {/* Main calories display */}
-              <div className="text-center">
+              <div className="text-center" data-tour="day-total">
                 {!dataReady ? (
                   <div className="h-12 flex items-center justify-center">
                     <div className="text-sm text-muted-foreground animate-pulse">calculating...</div>
@@ -1300,7 +1302,7 @@ export function NutritionDashboard({
         )}
 
         {/* Meal cards */}
-        {slots.map((slot) => {
+        {slots.map((slot, i) => {
           // Day-level macros (raw, no live preview) so each compose view can render
           // day-progress bars + multi-goalposts.
           const dayConsumedRaw = {
@@ -1316,8 +1318,8 @@ export function NutritionDashboard({
           const userWeightKg = (breakdown as any)?.weightKg ?? null;
           const todayTotalBurn = (breakdown as any)?.totalBurn ?? null;
           return (
+            <div key={slot} data-tour={i === 0 ? "meals" : undefined}>
             <MealCard
-              key={slot}
               slot={slot}
               meals={meals.filter((m) => m.meal_slot === slot)}
               presets={presets}
@@ -1338,6 +1340,7 @@ export function NutritionDashboard({
               locked={lockedSlots.has(slot)}
               onLockToggle={handleLockToggle}
             />
+            </div>
           );
         })}
 
@@ -1380,6 +1383,7 @@ export function NutritionDashboard({
             onClick={handleCloseDay}
             disabled={closing}
             data-testid="close-day"
+            data-tour="close-day"
           >
             {closing ? "Closing..." : "Close Day"}
           </Button>
