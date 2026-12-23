@@ -1,5 +1,6 @@
 import { neon, neonConfig, NeonQueryPromise } from "@neondatabase/serverless";
 import { Pool, types as pgTypes } from "pg";
+import { DEMO_DATA_TAG } from "./demo-cdn";
 
 /**
  * ⛔ A DATE IS A CALENDAR DAY, SO IT STAYS TEXT.
@@ -112,7 +113,8 @@ async function readFully(res: Response): Promise<Response> {
  * fetch that names its own revalidate in the data cache, keyed by the request body (the query and its
  * parameters), and every region and function instance shares that cache. It stores only 200 answers,
  * so an error is never kept. Only a request that `isCacheableRead` accepts is marked, so a write
- * always reaches the database, and outside the demo nothing changes.
+ * always reaches the database, and outside the demo nothing changes. A publish of new data drops the
+ * stored answers through their tag (/api/demo/refresh).
  */
 export const DEMO_READ_CACHE_S = 21600;
 
@@ -121,7 +123,7 @@ export function withDemoReadCache(
   demo = process.env.DEMO_MODE === "true",
 ): RequestInit | undefined {
   if (!demo || !isCacheableRead(init?.body)) return init;
-  return { ...init, next: { revalidate: DEMO_READ_CACHE_S } };
+  return { ...init, next: { revalidate: DEMO_READ_CACHE_S, tags: [DEMO_DATA_TAG] } };
 }
 
 async function retryReadOnce(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

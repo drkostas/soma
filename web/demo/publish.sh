@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Replace the public demo's database with one that build.mts filled and check.mts accepted.
 #
-#   DATABASE_URL=<the finished database> DEMO_DATABASE_URL=<the demo's direct address> demo/publish.sh
+#   DATABASE_URL=<the finished database> DEMO_DATABASE_URL=<the demo's direct address> \
+#     DEMO_SITE=https://<the demo> demo/publish.sh
 #
 # The whole schema is replaced, so the demo always has exactly the tables of lib/db/schema.sql. It is
 # one transaction: a visitor sees the old data or the new data, and a failure leaves the old data.
+# Then it tells the site to forget its stored answers, which are hours old by design.
 # It refuses any database that is not the demo, because it drops everything in the target.
 set -euo pipefail
-: "${DATABASE_URL:?the finished database}" "${DEMO_DATABASE_URL:?the address of the database of the demo}"
+: "${DATABASE_URL:?the finished database}" "${DEMO_DATABASE_URL:?the address of the database of the demo}" "${DEMO_SITE:?the address of the site of the demo}"
 
 host=$(node -p 'new URL(process.env.DEMO_DATABASE_URL).hostname')
 case "$host" in
@@ -24,6 +26,10 @@ if [ "$real" != 0 ]; then
   exit 1
 fi
 
+# Left as the comment of the schema. Knowing it proves to the site that a call comes from this publish.
+id=$(openssl rand -hex 32)
+[ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$id"
+
 dump=$(mktemp)
 trap 'rm -f "$dump"' EXIT
 pg_dump "$DATABASE_URL" --no-owner --no-privileges --no-comments --no-publications --no-subscriptions > "$dump"
@@ -31,6 +37,7 @@ pg_dump "$DATABASE_URL" --no-owner --no-privileges --no-comments --no-publicatio
   echo "SET lock_timeout = '60s'; SET client_min_messages = warning;"
   echo "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT USAGE ON SCHEMA public TO PUBLIC;"
   cat "$dump"
+  echo "COMMENT ON SCHEMA public IS 'published $id';"
 } | psql "$DEMO_DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -q -o /dev/null
 
 # Read both back instead of trusting the exit code.
@@ -40,3 +47,14 @@ live=$(psql "$DEMO_DATABASE_URL" -Atc "$count")
 echo "built     $built"
 echo "published $live"
 [ "$built" = "$live" ] || { echo "::error::The demo does not hold what was built."; exit 1; }
+
+# The site may still be deploying the version that this data belongs to, so a refusal is asked again
+# for ten minutes.
+for _ in $(seq 1 30); do
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -A soma-demo-data -H 'content-type: application/json' \
+    -d "{\"published\":\"$id\"}" "$DEMO_SITE/api/demo/refresh") || code=none
+  if [ "$code" = 200 ]; then echo "The site dropped its stored answers."; exit 0; fi
+  sleep 20
+done
+echo "::error::The data is published, but the site still answers $code to /api/demo/refresh, so it shows older days for some hours."
+exit 1

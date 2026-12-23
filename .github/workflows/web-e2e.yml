@@ -17,14 +17,14 @@ on:
     paths:
       - "web/**"
       - ".github/workflows/web-e2e.yml"
-  push:
+  # The live demo is opened after each publish of its data, so after every push to web/ and once a day.
+  # On a push of its own it met the new code with the old data, and a schedule of its own could start
+  # before or after the daily publish.
+  workflow_run:
+    workflows: [demo-data]
+    types: [completed]
     branches: [main]
-    paths:
-      - "web/**"
   workflow_dispatch:
-  schedule:
-    # Daily at 06:00 UTC, to catch a demo that stopped rendering with no push behind it.
-    - cron: "0 6 * * *"
 
 permissions:
   contents: read
@@ -236,14 +236,15 @@ jobs:
         # A push starts this job and the demo's deploy together, so without the wait the suite would
         # test the version before the push. A demo that already serves a newer commit is fine too. A
         # deploy that never arrives fails here, with the commit the demo still serves.
-        if: github.event_name == 'push'
+        if: github.event.workflow_run.event == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          PUSHED: ${{ github.event.workflow_run.head_sha }}
         run: |
           for _ in $(seq 1 24); do
             live=$(curl -sf --max-time 15 -A soma-web-e2e "$BASE_URL/api/version" | jq -r '.commit // empty') || live=""
             if [ -n "$live" ]; then
-              state=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$live" --jq .status) || state=unknown
+              state=$(gh api "repos/$GITHUB_REPOSITORY/compare/$PUSHED...$live" --jq .status) || state=unknown
               if [ "$state" = identical ] || [ "$state" = ahead ]; then
                 echo "The demo serves $live ($state)."
                 exit 0
@@ -251,7 +252,7 @@ jobs:
             fi
             sleep 20
           done
-          echo "::error::The demo still serves ${live:-no readable commit} after 8 minutes, not $GITHUB_SHA."
+          echo "::error::The demo still serves ${live:-no readable commit} after 8 minutes, not $PUSHED."
           exit 1
       - name: Run smoke suite against the live demo (desktop)
         run: npm run e2e:desktop

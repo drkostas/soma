@@ -118,6 +118,12 @@ describe("the public demo", () => {
     }
   });
 
+  it("only the call that drops the stored answers passes, and only as a POST", async () => {
+    expect(await ask("/api/demo/refresh", { method: "POST" })).toBe("open");
+    expect(await ask("/api/demo/refresh", { method: "DELETE" })).toBe("403");
+    expect(await ask("/api/demo/refresh/x", { method: "POST" })).toBe("403");
+  });
+
   it("the app's token still writes", async () => {
     expect(await ask("/api/nutrition/day", { method: "POST", headers: TOKEN })).toBe("open");
   });

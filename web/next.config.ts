@@ -1,6 +1,6 @@
 import withSerwistInit from "@serwist/next";
 import type { NextConfig } from "next";
-import { DEMO_API_CDN, DEMO_PAGE_CDN } from "./lib/demo-cdn";
+import { DEMO_API_CDN, DEMO_DATA_TAG, DEMO_PAGE_CDN } from "./lib/demo-cdn";
 
 const withSerwist = withSerwistInit({
   swSrc: "app/sw.ts",
@@ -19,6 +19,7 @@ const withSerwist = withSerwistInit({
  * MISS. A header from these rules is read by the CDN, which is why the pages already came back HIT.
  * The API paths that must reach the function every time stay out: the cron jobs in vercel.json,
  * the chat, the sign-in routes and the webhooks.
+ * Each stored answer carries a tag, so that a publish of new data can drop them all (/api/demo/refresh).
  * Only Vercel's CDN reads `Vercel-CDN-Cache-Control`; outside the demo nothing changes.
  */
 
@@ -27,14 +28,15 @@ const nextConfig: NextConfig = {
   transpilePackages: ["soma-style"],
   async headers() {
     if (process.env.DEMO_MODE?.trim() !== "true") return [];
+    const tag = { key: "Vercel-Cache-Tag", value: DEMO_DATA_TAG };
     return [
       {
         source: "/:path((?!api/|_next/).*)",
-        headers: [{ key: "Vercel-CDN-Cache-Control", value: DEMO_PAGE_CDN }],
+        headers: [{ key: "Vercel-CDN-Cache-Control", value: DEMO_PAGE_CDN }, tag],
       },
       {
         source: "/api/:path((?!cron/|chat|auth/|webhooks/).*)",
-        headers: [{ key: "Vercel-CDN-Cache-Control", value: DEMO_API_CDN }],
+        headers: [{ key: "Vercel-CDN-Cache-Control", value: DEMO_API_CDN }, tag],
       },
     ];
   },

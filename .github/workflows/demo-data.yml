@@ -9,8 +9,8 @@ name: demo-data
 
 on:
   schedule:
-    # 05:40 UTC, when Europe, Africa and the east of America have the same calendar day, and before
-    # the daily check of the live demo at 06:00.
+    # 05:40 UTC, when Europe, Africa and the east of America have the same calendar day.
+    # web-e2e.yml opens the live demo when this ends.
     - cron: "40 5 * * *"
   push:
     branches: [main]
@@ -32,7 +32,7 @@ jobs:
     name: Build, check and publish the demo's data
     if: github.repository == 'drkostas/soma'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: web
@@ -79,4 +79,5 @@ jobs:
       - name: Publish
         env:
           DEMO_DATABASE_URL: ${{ secrets.SOMA_DEMO_DATABASE_URL }}
+          DEMO_SITE: https://soma-demo.gkos.dev
         run: demo/publish.sh
