@@ -68,6 +68,9 @@ test("the maps survive a change of the window's size", { tag: "@live-data" }, as
 });
 
 test("the weight trajectory says how many calories one kilogram counts as", { tag: "@live-data" }, async ({ page }) => {
-  await page.goto("/nutrition");
-  await expect(page.getByTestId("bodycomp-energy-density")).toContainText(/1 kg (of your weight )?is counted as \d,\d{3} kcal/);
+  await page.goto("/nutrition?view=trajectory");
+  // The athlete logs every day, so the number is their own.
+  await expect(page.getByTestId("bodycomp-energy-density")).toContainText(/1 kg of your weight is counted as \d,\d{3} kcal, measured on your \d+ logged days/);
+  await page.waitForTimeout(2000);
+  await page.screenshot({ fullPage: true, path: "demo-pages/trajectory.png" });
 });
