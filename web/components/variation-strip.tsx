@@ -53,7 +53,7 @@ export function VariationStrip({ set, budgetKcal, nameOf, onSwitch, onAdd, onRem
               className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">{name}</span>
+                <span className="line-clamp-2 text-sm">{name}</span>
                 <span className="block text-[10px] text-muted-foreground tabular-nums">
                   {t.protein}P · {t.carbs}C · {t.fat}F · {t.fiber}Fi
                 </span>

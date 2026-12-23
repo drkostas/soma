@@ -46,7 +46,7 @@ export function VariationStrip<P extends PortionMacros>({ set, budgetKcal, nameO
               className="flex-1 flex-row items-center gap-2 px-3 py-2"
             >
               <View className="flex-1">
-                <Text variant="caption" className={active ? "text-teal" : "text-text"} numberOfLines={1}>{name}</Text>
+                <Text variant="caption" className={active ? "text-teal" : "text-text"} numberOfLines={2}>{name}</Text>
                 <Text variant="micro" className="text-text-muted tabular-nums">P{t.protein} C{t.carbs} F{t.fat}</Text>
               </View>
               <Text variant="caption" className="tabular-nums text-text">{t.calories} kcal</Text>

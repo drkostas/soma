@@ -39,7 +39,7 @@ export function RecentMeals({ meals, date, slot, limit, onLogged }: {
           className="flex-row items-center gap-2 rounded-md border border-border-subtle px-3 py-2"
         >
           <View className="flex-1">
-            <Text variant="caption" className="text-text" numberOfLines={1}>{m.name}</Text>
+            <Text variant="caption" className="text-text" numberOfLines={2}>{m.name}</Text>
             <Text variant="micro" className="text-text-muted tabular-nums">
               P{m.protein} C{m.carbs} F{m.fat}{m.count > 1 ? ` · eaten ${m.count} times` : ""}
             </Text>
