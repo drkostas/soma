@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { composition, parseMeasurementInput } from "./body-composition";
+import { composition, parseMeasurementInput, profileCreatine } from "./body-composition";
 
 const male = { heightCm: 177, sex: "male" as const };
 
@@ -82,5 +82,26 @@ describe("parseMeasurementInput", () => {
     expect(parseMeasurementInput({ measured_on: "2026-12-10", method: "scale", body_fat_pct: 21 }, "2026-12-11", male).ok).toBe(false);
     expect(parseMeasurementInput({ measured_on: "2026-12-12", method: "dexa", body_fat_pct: 21 }, "2026-12-11", male).ok).toBe(false);
     expect(parseMeasurementInput({ measured_on: "2026-12-10", method: "dexa", body_fat_pct: 80 }, "2026-12-11", male).ok).toBe(false);
+  });
+});
+
+describe("creatine from the profile", () => {
+  const weighIn = { date: "2026-12-03", weightKg: 80 };
+  const scan = { measuredOn: "2026-12-03", method: "bia" as const, bodyFatPct: 18, weightKg: 80 };
+
+  it("ignores the column's default dose when no start date was entered", () => {
+    const creatine = profileCreatine({ creatine_dose_g: 5, creatine_start_date: null });
+    expect(creatine).toBeNull();
+    expect(composition(weighIn, null, scan, creatine)!.bodyFatPct).toBe(18);
+  });
+
+  it("corrects a scan for creatine that was entered with its start date", () => {
+    const creatine = profileCreatine({ creatine_dose_g: 5, creatine_start_date: "2026-06-01" });
+    expect(creatine).toEqual({ doseG: 5, startDate: "2026-06-01" });
+    expect(composition(weighIn, null, scan, creatine)!.bodyFatPct).toBeGreaterThan(19);
+  });
+
+  it("is null without a profile", () => {
+    expect(profileCreatine(undefined)).toBeNull();
   });
 });
