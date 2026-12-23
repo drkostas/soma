@@ -49,3 +49,17 @@ test("the water card warns of a lot of water with little sodium", { tag: "@live-
   await expect(page.getByTestId("hydration-low-sodium")).toContainText("You logged 1.2 L and 50 mg of sodium an hour");
   await page.getByTestId("hydration-card").screenshot({ path: "demo-pages/water-warning.png" });
 });
+
+test("the maps survive a change of the window's size", { tag: "@live-data" }, async ({ page }) => {
+  // maplibre-gl 6 took away map.transform, and an older react-map-gl read it on every resize (#1435).
+  const failed: string[] = [];
+  page.on("pageerror", (e) => failed.push(e.message));
+  await page.goto("/running");
+  await expect(page.locator("canvas.maplibregl-canvas").first()).toBeVisible();
+  const before = await page.locator("canvas.maplibregl-canvas").first().evaluate((c) => c.clientWidth);
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect.poll(() => page.locator("canvas.maplibregl-canvas").first().evaluate((c) => c.clientWidth)).not.toBe(before);
+  // The map sends its move events right after it takes the new size.
+  await page.waitForTimeout(500);
+  expect(failed).toEqual([]);
+});
