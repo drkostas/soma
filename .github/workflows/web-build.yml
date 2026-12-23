@@ -13,7 +13,9 @@ name: web-build
 #   - the run's commit is the commit the server is about to serve
 #
 # web/scripts/fetch-build.mjs makes these checks and unpacks the build. It also compares the
-# download with the digest GitHub reports for the artifact.
+# download with the digest GitHub reports for the artifact. web/scripts/place-build.mjs then
+# moves the build into the app folder, and puts the previous one back when the new one does
+# not start.
 
 on:
   push:
