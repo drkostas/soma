@@ -8,9 +8,36 @@
  * what is new, and never throws. A photo that fails is logged and tried on the next run.
  */
 import { uploadActivityImage, type GarminClient } from "garmin-auth";
-import { imageMediaUrls, sqlPhotoStore, syncWorkoutPhotos, type PhotoSyncSummary } from "hevy2garmin";
+import { imageMediaUrls, sqlPhotoStore, SYNCED_MEDIA_TABLE, syncWorkoutPhotos, type PhotoSyncSummary } from "hevy2garmin";
 import type { QueryFn } from "./db";
-import { ensureSyncedMediaTable } from "./garmin-upload-settings";
+
+let mediaTable: Promise<void> | null = null;
+/**
+ * The record of which Hevy photos are on which Garmin activity, created on first use like
+ * activity_routes. Memoised per process. A failure is forgotten so the next run tries again, and
+ * the photo step then finds no record and uploads nothing.
+ *
+ * The statement is hevy2garmin's own `SYNCED_MEDIA_TABLE` (#1339), the table its `sqlPhotoStore`
+ * reads and writes, so soma keeps no second copy of it. It is plain text, so it goes through the
+ * `query(text, params)` both of soma's database drivers carry beside the tagged template (db.ts).
+ */
+export function ensureSyncedMediaTable(sql: QueryFn): Promise<void> {
+  if (!mediaTable) {
+    const db = sql as unknown as { query(text: string, params: unknown[]): Promise<unknown> };
+    mediaTable = Promise.resolve()
+      .then(() => db.query(SYNCED_MEDIA_TABLE, []))
+      .then(() => undefined)
+      .catch(() => {
+        mediaTable = null;
+      });
+  }
+  return mediaTable;
+}
+
+/** Forget what was learned about the table (tests). */
+export function resetSyncedMediaTable(): void {
+  mediaTable = null;
+}
 
 /** The outcomes that end on a Garmin activity holding this workout: soma's upload, or the watch's. */
 const ON_AN_ACTIVITY = new Set(["uploaded", "merged", "replaced", "described"]);
