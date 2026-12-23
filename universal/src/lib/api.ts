@@ -5,6 +5,7 @@ import type { InjuryState, InjuryType } from "./injury";
 import type { Taper } from "./taper";
 import type { CheckinAnswers, CheckinDay, ScoffKey, ScreeningResult } from "./checkin";
 import type { BodyFatAnswer } from "./body-fat";
+import type { ProfileValue } from "macro-engine-core";
 import type { Milestones, WeekReview, WindowDays, WindowReview, YearReview } from "./reviews";
 import { withDeviceTz } from "./device-tz";
 
@@ -1205,17 +1206,26 @@ export async function rebalanceMeals(date: string, changedSlot: string, lockedSl
 }
 
 export interface ComposeItem { ingredient_id: string; name: string; grams: number; calories: number; protein: number; carbs: number; fat: number; fiber: number }
+/** A row the server removed, whole, so it can be put back. */
+export type LogRow = { id: number; [column: string]: unknown };
+/** The id of the row a log call wrote, or null when it was not written. */
+const newId = async (res: Response): Promise<number | null> => (res.ok ? ((await res.json()) as { id?: number }).id ?? null : null);
+/** Takes a change to the log back (#1375): puts removed rows back, and removes the meals the action had added. */
+export async function restoreLog(change: { meals?: LogRow[]; drinks?: LogRow[]; remove_meals?: number[] }): Promise<boolean> {
+  return (await callJson("/api/nutrition/restore", post(change), (n) => `Could not take it back (${n}).`)).ok;
+}
+
 /** Log a meal composed from raw ingredients into a slot. */
-export async function logComposedMeal(date: string, slot: string, items: ComposeItem[]): Promise<boolean> {
+export async function logComposedMeal(date: string, slot: string, items: ComposeItem[]): Promise<number | null> {
   try {
     const res = await fetch(`${API_BASE}/api/nutrition/log-meal`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({ date, meal_slot: slot, source: "compose", items }),
     });
-    return res.ok;
+    return newId(res);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -1237,16 +1247,16 @@ export function useRecentMeals(version: unknown): Record<string, RecentMeal[]> {
   return slots;
 }
 /** Log a meal again, the same foods and portions, on this date and slot. */
-export async function logMealAgain(id: number, date: string, slot: string): Promise<boolean> {
+export async function logMealAgain(id: number, date: string, slot: string): Promise<number | null> {
   try {
     const res = await fetch(`${API_BASE}/api/nutrition/recent-meals`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({ id, date, meal_slot: slot }),
     });
-    return res.ok;
+    return newId(res);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -1367,22 +1377,22 @@ export function useDrinks() {
 }
 
 /** Log a drink (quantity of the drink's default serving). Returns true on success. */
-export async function logDrink(date: string, drinkType: string, quantity = 1): Promise<boolean> {
+export async function logDrink(date: string, drinkType: string, quantity = 1): Promise<number | null> {
   const res = await fetch(`${API_BASE}/api/nutrition/log-drink`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
     body: JSON.stringify({ date, drink_type: drinkType, quantity }),
   });
-  return res.ok;
+  return newId(res);
 }
 
 /** Delete a previously-logged drink by its row id. */
-export async function deleteDrink(id: number): Promise<boolean> {
+export async function deleteDrink(id: number): Promise<{ row: LogRow | null } | null> {
   const res = await fetch(`${API_BASE}/api/nutrition/log-drink?id=${id}`, {
     method: "DELETE",
     headers: { ...AUTH_HEADERS },
   });
-  return res.ok;
+  return res.ok ? ((await res.json()) as { row: LogRow | null }) : null;
 }
 
 /** Body-composition trajectory: weigh-ins, smoothed + trend + goal projections,
@@ -1451,14 +1461,16 @@ export async function reopenDay(date: string): Promise<boolean> {
   return res.ok;
 }
 
-/** Copy all meals from one day to another (used for "Copy yesterday"). */
-export async function copyDay(fromDate: string, toDate: string): Promise<boolean> {
+/** Copy all meals from one day to another (used for "Copy yesterday"). Answers what it added and what it replaced. */
+export async function copyDay(fromDate: string, toDate: string): Promise<{ added: number[]; replaced: LogRow[] } | null> {
   const res = await fetch(`${API_BASE}/api/nutrition/copy-day`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
     body: JSON.stringify({ from_date: fromDate, to_date: toDate }),
   });
-  return res.ok;
+  if (!res.ok) return null;
+  const d = (await res.json()) as { added?: number[]; replaced?: LogRow[] };
+  return { added: d.added ?? [], replaced: d.replaced ?? [] };
 }
 
 
@@ -1500,7 +1512,7 @@ export async function logPresetMeal(
   slot: string,
   preset: Preset,
   portion = 1,
-): Promise<boolean> {
+): Promise<number | null> {
   const res = await fetch(`${API_BASE}/api/nutrition/log-meal`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
@@ -1521,16 +1533,16 @@ export async function logPresetMeal(
       },
     }),
   });
-  return res.ok;
+  return newId(res);
 }
 
 /** Delete a logged meal by its id. */
-export async function deleteMeal(mealId: number): Promise<boolean> {
+export async function deleteMeal(mealId: number): Promise<{ row: LogRow | null } | null> {
   const res = await fetch(`${API_BASE}/api/nutrition/log-meal?id=${mealId}`, {
     method: "DELETE",
     headers: AUTH_HEADERS,
   });
-  return res.ok;
+  return res.ok ? ((await res.json()) as { row: LogRow | null }) : null;
 }
 
 /** Log a meal from manually-entered macros (no preset). Mirrors web "Quick add". */
@@ -1538,7 +1550,7 @@ export async function quickAddMeal(
   date: string,
   slot: string,
   m: { name: string; calories: number; protein: number; carbs: number; fat: number },
-): Promise<boolean> {
+): Promise<number | null> {
   const res = await fetch(`${API_BASE}/api/nutrition/log-meal`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
@@ -1555,15 +1567,15 @@ export async function quickAddMeal(
       calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat, fiber: 0,
     }),
   });
-  return res.ok;
+  return newId(res);
 }
 
 /** Toggle skip for a meal slot (skips + clears its meals, or un-skips). Mirrors web "Skip". */
-export async function skipSlot(date: string, slot: string): Promise<boolean> {
+export async function skipSlot(date: string, slot: string, skipped: boolean): Promise<boolean> {
   const res = await fetch(`${API_BASE}/api/nutrition/skip-slot`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
-    body: JSON.stringify({ date, slot }),
+    body: JSON.stringify({ date, slot, skipped }),
   });
   return res.ok;
 }
@@ -1762,4 +1774,33 @@ export function getMilestones(): Promise<Answer<Milestones>> {
 /** The year so far (/api/nutrition/year-review). */
 export function getYearReview(): Promise<Answer<YearReview>> {
   return callJson("/api/nutrition/year-review", undefined, (s) => `Could not read year-review (${s})`);
+}
+
+// ── Nutrition settings (#1375) ───────────────────────────────────────────────
+
+/** The settings soma stores (web lib/nutrition-profile). Their labels, units and ranges are macro-engine-core's. */
+export type NutritionProfile = Record<
+  "target_bf_pct" | "target_date" | "estimated_bf_pct" | "daily_deficit" | "tdee_estimate" | "height_cm" | "sex",
+  ProfileValue
+>;
+/** `values` is null before the nutrition setup. */
+export function getNutritionProfile(): Promise<Answer<{ values: NutritionProfile | null }>> {
+  return callJson("/api/nutrition/profile", undefined, (n) => `Could not read the settings (${n}).`);
+}
+/** Save one setting. A refused value answers why. */
+export async function saveNutritionSetting(
+  key: keyof NutritionProfile, value: ProfileValue,
+): Promise<{ ok: true; values: NutritionProfile } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/api/nutrition/profile`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
+      body: JSON.stringify({ [key]: value }),
+    });
+    const d = (await res.json().catch(() => ({}))) as { values?: NutritionProfile; errors?: Record<string, string> };
+    if (res.ok && d.values) return { ok: true, values: d.values };
+    return { ok: false, error: d.errors?.[key] ?? d.errors?._ ?? `Could not save it (${res.status}).` };
+  } catch {
+    return { ok: false, error: "Could not reach soma" };
+  }
 }

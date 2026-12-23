@@ -19,6 +19,7 @@ import type { SlotBudget } from "@/lib/nutrition-types";
 import type { RecentMealView } from "@/lib/recent-meals";
 import type { MealItem, PresetItems } from "@/lib/meal-types";
 import { autoMealName } from "@/lib/meal-name";
+import { removeMeal, restoreLog, setSkipped, type OfferUndo } from "@/lib/undo-client";
 
 // ── Constants ─────────────────────────────────────────────────
 
@@ -97,6 +98,8 @@ interface MealCardProps {
   totalBurn?: number | null;
   onMealLogged: (changedSlot?: string) => void;
   onSlotSkipped?: () => void;
+  /** Called after each change to the log, with what takes it back (#1375). */
+  onUndoable: OfferUndo;
   onTotalsPreview?: (slot: string, totals: { calories: number; protein: number; carbs: number; fat: number; fiber: number } | null) => void;
   locked?: boolean;
   onLockToggle?: (slot: string) => void;
@@ -141,6 +144,7 @@ export function MealCard({
   totalBurn,
   onMealLogged,
   onSlotSkipped,
+  onUndoable,
   onTotalsPreview,
   locked,
   onLockToggle,
@@ -181,9 +185,11 @@ export function MealCard({
       const res = await fetch("/api/nutrition/skip-slot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date, slot }),
+        body: JSON.stringify({ date, slot, skipped: !skipped }),
       });
       if (res.ok) {
+        const was = Boolean(skipped);
+        onUndoable(was ? `${slotLabel} no longer skipped` : `${slotLabel} skipped`, () => setSkipped(date, slot, was));
         onSlotSkipped?.();
       }
     } finally {
@@ -249,6 +255,8 @@ export function MealCard({
         }),
       });
       if (res.ok) {
+        const { id } = await res.json();
+        onUndoable(`${selectedPreset.name} logged`, () => removeMeal(id));
         setSelectedPreset(null);
         setShowPicker(false);
         setMultiplier(1);
@@ -266,6 +274,8 @@ export function MealCard({
         method: "DELETE",
       });
       if (res.ok) {
+        const { row } = await res.json();
+        if (row) onUndoable(`${slotLabel} meal deleted`, () => restoreLog({ meals: [row] }));
         onMealLogged(slot);
       }
     } finally {
@@ -293,7 +303,7 @@ export function MealCard({
         calories: cal, protein: p, carbs: c, fat: f, fiber: 0,
         name: quickName || "Custom food",
       }];
-      await fetch("/api/nutrition/log-meal", {
+      const res = await fetch("/api/nutrition/log-meal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -301,6 +311,10 @@ export function MealCard({
           items, calories: cal, protein: p, carbs: c, fat: f, fiber: 0,
         }),
       });
+      if (res.ok) {
+        const { id } = await res.json();
+        onUndoable(`${quickName || "Custom food"} logged`, () => removeMeal(id));
+      }
       setShowQuickAdd(false);
       setQuickName(""); setQuickCal(""); setQuickP(""); setQuickC(""); setQuickF("");
       onMealLogged(slot);
@@ -347,11 +361,16 @@ export function MealCard({
         }),
       });
       if (res.ok) {
+        const { id } = await res.json();
         // An edited meal's old row goes only once the new one is stored, so a failed save loses nothing.
         if (editingMealId) {
-          await fetch(`/api/nutrition/log-meal?id=${editingMealId}`, { method: "DELETE" });
+          const old = await fetch(`/api/nutrition/log-meal?id=${editingMealId}`, { method: "DELETE" });
+          const { row } = old.ok ? await old.json() : { row: null };
+          if (row) onUndoable(`${slotLabel} meal changed`, () => restoreLog({ meals: [row], remove_meals: [id] }));
           setEditingMealId(null);
           setEditingMealMacros(null);
+        } else {
+          onUndoable(`${autoMealName(items)} logged`, () => removeMeal(id));
         }
         // Store for potential save-as-preset
         setLastComposedItems(items);
@@ -468,7 +487,7 @@ export function MealCard({
       date={date}
       slot={slot}
       limit={limit}
-      onLogged={() => { setShowPicker(false); onMealLogged(slot); }}
+      onLogged={(id, name) => { onUndoable(`${name} logged`, () => removeMeal(id)); setShowPicker(false); onMealLogged(slot); }}
     />
   );
 

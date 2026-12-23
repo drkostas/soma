@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 const { mockSql } = vi.hoisted(() => ({ mockSql: vi.fn() }));
 vi.mock("@/lib/db", () => ({ getDb: () => mockSql }));
 
-import { POST } from "./route";
+import { DELETE, POST } from "./route";
 
 function req(body: unknown): NextRequest {
   return new NextRequest("http://localhost/api/nutrition/log-meal", {
@@ -60,5 +60,16 @@ describe("POST /api/nutrition/log-meal", () => {
   it("400s without a date or a slot", async () => {
     expect((await POST(req({ meal_slot: "lunch", items: [] }))).status).toBe(400);
     expect((await POST(req({ date: "2026-09-19", items: [] }))).status).toBe(400);
+  });
+});
+
+describe("DELETE /api/nutrition/log-meal", () => {
+  const del = async () => (await DELETE(new NextRequest("http://localhost/api/nutrition/log-meal?id=7", { method: "DELETE" }))).json();
+
+  it("answers the whole row it removed, and null when there was none", async () => {
+    mockSql.mockResolvedValue([{ row: { id: 7, calories: 443 } }]);
+    expect(await del()).toEqual({ deleted: true, row: { id: 7, calories: 443 } });
+    mockSql.mockResolvedValue([]);
+    expect(await del()).toEqual({ deleted: true, row: null });
   });
 });

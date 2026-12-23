@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 
 
+/**
+ * Skips a slot, or takes the skip back. POST `{ date, slot, skipped }` sets it to what is asked, and
+ * without `skipped` it changes to the other state. An undo sends `skipped`, so it cannot do the opposite
+ * when the slot has changed since (#1375).
+ */
 export async function POST(req: NextRequest) {
   const sql = getDb();
   const body = await req.json();
-  const { date, slot } = body as { date: string; slot: string };
+  const { date, slot, skipped } = body as { date: string; slot: string; skipped?: boolean };
 
   if (!date || !slot) {
     return NextResponse.json(
@@ -27,6 +32,7 @@ export async function POST(req: NextRequest) {
   `;
   const current: string[] = rows[0]?.skipped_slots ?? [];
   const alreadySkipped = current.includes(slot);
+  if (skipped === alreadySkipped) return NextResponse.json({ skipped, slot });
 
   if (alreadySkipped) {
     // Unskip: remove slot from array
