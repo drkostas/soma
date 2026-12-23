@@ -1,0 +1,93 @@
+name: web-build
+
+# Builds the web app from main and keeps the result as an artifact, so a server that hosts soma
+# itself can download a finished build and serve it. A build needs minutes and memory that a
+# small or busy server does not always have, and then a release waits for a quiet moment.
+#
+# The build uses no database and no secret, so nothing in the artifact is private.
+#
+# What a server checks before it serves a build:
+#   - the run belongs to this workflow file, in this repository
+#   - the run was started by a push to main (a run started by a pull request is never served;
+#     that trigger exists only to try a change to this file)
+#   - the run's commit is the commit the server is about to serve
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - ".github/workflows/web-build.yml"
+
+permissions:
+  contents: read
+
+# Only the newest commit of a branch is worth a build.
+concurrency:
+  group: web-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build for a self-hosted server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # One byte order for sort and comm below, whatever the runner's locale is.
+      LC_ALL: C
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # Always a fresh install and a fresh build, with no saved node_modules and no build cache,
+      # so the artifact depends on the commit alone.
+      - name: Install
+        run: npm ci
+      - name: List the files the install left
+        run: git ls-files --others -z -- . ':(exclude)node_modules' | sort -z > "$RUNNER_TEMP/before.list"
+      - name: Build
+        env:
+          # An address no socket can reach and a placeholder secret. The build needs neither,
+          # and the job "Build without a database" in web-ci keeps it that way.
+          DATABASE_URL: postgresql://soma_ro:x@pg.example.invalid/soma
+          AUTH_SECRET: ci-build-only
+          # The two public settings Next.js writes into the pages. Set them as repository
+          # variables for the server that will serve this build.
+          NEXT_PUBLIC_BASE_URL: ${{ vars.SELF_HOST_BASE_URL || 'http://localhost:3000' }}
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.SELF_HOST_VAPID_PUBLIC_KEY }}
+        run: npm run build
+      # Everything the build wrote, found by comparing the folder before and after it, so a file
+      # a later version writes outside .next (the service worker in public is one today) is
+      # packed without a change here. The build cache is left out: it is large and only a
+      # later build on the same machine would use it.
+      - name: Pack what the build wrote
+        run: |
+          set -euo pipefail
+          test -f .next/BUILD_ID
+          git ls-files --others -z -- . ':(exclude)node_modules' ':(exclude).next/cache' | sort -z > "$RUNNER_TEMP/after.list"
+          comm -z -13 "$RUNNER_TEMP/before.list" "$RUNNER_TEMP/after.list" > "$RUNNER_TEMP/built.list"
+          files=$(tr -cd '\0' < "$RUNNER_TEMP/built.list" | wc -c)
+          test "$files" -gt 0
+          # What the build was made from, for the server to compare with what it has.
+          printf '{"commit":"%s","event":"%s","lockfile_sha256":"%s","node":"%s","files":%s}\n' \
+            "$GITHUB_SHA" "$GITHUB_EVENT_NAME" "$(sha256sum package-lock.json | cut -d' ' -f1)" "$(node -v)" "$files" > web-build.json
+          printf 'web-build.json\0' >> "$RUNNER_TEMP/built.list"
+          tar --null --files-from="$RUNNER_TEMP/built.list" -czf "$RUNNER_TEMP/web-build.tar.gz"
+          echo "packed $files files, $(du -h "$RUNNER_TEMP/web-build.tar.gz" | cut -f1)"
+          tr '\0' '\n' < "$RUNNER_TEMP/built.list" | grep -v '^\.next/' || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: ${{ runner.temp }}/web-build.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+          # The file is compressed already.
+          compression-level: 0
