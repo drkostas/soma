@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MANIFEST } from "./fetch-build.mjs";
-import { JOURNAL, finish, listBuild, parseArgs, place, refusedPath, restore, withProblem } from "./place-build.mjs";
+import { JOURNAL, REMOVING, finish, listBuild, parseArgs, place, refusedPath, removeTree, restore, withProblem } from "./place-build.mjs";
 
 const COMMIT = "a".repeat(40);
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "place-build.mjs");
@@ -301,6 +301,72 @@ describe("finish", () => {
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), state: "placing" }));
     expect(() => finish({ previous })).toThrow(/Run restore before finish/);
     expect(existsSync(join(previous, "old", ".next", "BUILD_ID"))).toBe(true);
+  });
+
+  // A folder without write permission keeps its files. Root may remove them anyway.
+  const asRoot = process.getuid?.() === 0;
+
+  it.skipIf(asRoot)("frees the previous folder at once, and names the entry it could not remove", () => {
+    newBuild();
+    write(web, { ...OLD_APP, ".next/kept/stays.txt": "stays" });
+    place({ from, web, previous });
+    chmodSync(join(previous, "old", ".next", "kept"), 0o555);
+    const removing = `${previous}${REMOVING}`;
+    const kept = () => join(removing, readdirSync(removing)[0], "old", ".next", "kept");
+    try {
+      expect(() => finish({ previous, waitMs: 0 })).toThrow(
+        /previous is free again, and 1 of its entries could not be removed from .*previous\.removing\. The first is .*kept[\\/]stays\.txt \(unlink EACCES\)/,
+      );
+      // The name is free, so the next build can be placed and finished while the entry still stays.
+      expect(existsSync(previous)).toBe(false);
+      expect(Object.keys(tree(removing)).map((path) => path.replace(/^[^/]+\//, ""))).toEqual(["old/.next/kept/stays.txt"]);
+      newBuild();
+      place({ from, web, previous });
+      expect(() => finish({ previous, waitMs: 0 })).toThrow(/stays\.txt \(unlink EACCES\)/);
+      expect(existsSync(previous)).toBe(false);
+    } finally {
+      chmodSync(kept(), 0o755);
+    }
+    // Nothing refuses it now, so a finish removes what the two before it left.
+    expect(finish({ previous })).toEqual({ ok: true, removed: true });
+    expect(existsSync(removing)).toBe(false);
+  });
+});
+
+describe("removeTree", () => {
+  it("removes a folder with all it holds and says that nothing stays", () => {
+    write(root, { "gone/a.txt": "a", "gone/deep/deeper/b.txt": "b" });
+    mkdirSync(join(root, "gone", "empty"));
+    expect(removeTree(join(root, "gone"))).toEqual([]);
+    expect(existsSync(join(root, "gone"))).toBe(false);
+    expect(removeTree(join(root, "gone"))).toEqual([]);
+  });
+
+  it("removes a link and leaves what it points to", () => {
+    write(root, { "outside/keep.txt": "keep", "gone/a.txt": "a" });
+    symlinkSync(join(root, "outside"), join(root, "gone", "link-to-folder"));
+    symlinkSync(join(root, "outside", "keep.txt"), join(root, "gone", "link-to-file"));
+    symlinkSync(join(root, "outside"), join(root, "top-link"));
+    expect(removeTree(join(root, "gone"))).toEqual([]);
+    expect(removeTree(join(root, "top-link"))).toEqual([]);
+    expect(existsSync(join(root, "gone"))).toBe(false);
+    expect(tree(join(root, "outside"))).toEqual({ "keep.txt": "keep" });
+  });
+
+  it.skipIf(process.getuid?.() === 0)("returns the entry that stays before the folders that hold it", () => {
+    write(root, { "gone/free.txt": "free", "gone/locked/stays.txt": "stays" });
+    const locked = join(root, "gone", "locked");
+    chmodSync(locked, 0o555);
+    try {
+      expect(removeTree(join(root, "gone"), { waitMs: 0 })).toEqual([
+        { call: "unlink", code: "EACCES", path: join(locked, "stays.txt") },
+        { call: "rmdir", code: "ENOTEMPTY", path: locked },
+        { call: "rmdir", code: "ENOTEMPTY", path: join(root, "gone") },
+      ]);
+      expect(tree(join(root, "gone"))).toEqual({ "locked/stays.txt": "stays" });
+    } finally {
+      chmodSync(locked, 0o755);
+    }
   });
 });
 

@@ -14,7 +14,9 @@
 //
 // restore puts back what place replaced and moves the build that was placed to
 // <previous>/failed. finish removes the --previous folder, once the new build has answered, or
-// after a restore.
+// after a restore. It first moves the folder into <previous>.removing, so the name is free for
+// the next place whatever the removal does. An entry that cannot be removed is named with its
+// error, and the next finish tries it again.
 //
 // Every move is a rename, so no file is ever half written, and all the folders must be on one
 // volume. The --previous folder must be outside the app folder, because the app's own tools
@@ -26,12 +28,14 @@
 // It needs Node 18 or newer and no installed package. It prints one line of JSON. Exit codes:
 // 0 done, 1 refused or failed.
 
-import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { MANIFEST, startedAs, unsafePath } from "./fetch-build.mjs";
 
 export const BUILD_FOLDER = ".next";
 export const JOURNAL = "place-build.json";
+/** What finish adds to the name of the previous folder for the folder it removes from. */
+export const REMOVING = ".removing";
 const USAGE =
   "usage: place --from <unpacked build> --web <app folder> --previous <folder> [--with <name>=<folder>]... | " +
   "restore --web <app folder> --previous <folder> | finish --previous <folder>";
@@ -235,13 +239,76 @@ export function restore({ web, previous }) {
   return { ok: true, commit: journal.commit ?? null, restored };
 }
 
-/** Remove the folder place filled. It refuses a folder place did not fill, and a place that stopped half way. */
-export function finish({ previous }) {
+/** Run one remove call. An entry that is gone already is fine, and any other error is noted. */
+function tryRemove(call, name, path, stays) {
+  try {
+    call(path);
+  } catch (err) {
+    if (err.code !== "ENOENT") stays.push({ call: name, code: err.code ?? "unknown", path });
+  }
+}
+
+/** One pass over a real folder: its files and links first, then the folder itself. */
+function removeOnce(folder, stays) {
+  let entries;
+  try {
+    entries = readdirSync(folder, { withFileTypes: true });
+  } catch (err) {
+    if (err.code !== "ENOENT") stays.push({ call: "readdir", code: err.code ?? "unknown", path: folder });
+    return;
+  }
+  for (const entry of entries) {
+    const child = join(folder, entry.name);
+    // A link to a folder is not a folder here, so it is removed and never followed.
+    if (entry.isDirectory()) removeOnce(child, stays);
+    else tryRemove(unlinkSync, "unlink", child, stays);
+  }
+  tryRemove(rmdirSync, "rmdir", folder, stays);
+}
+
+/**
+ * Remove a folder and all it holds, entry by entry, and return what stays as { call, code, path },
+ * the entry that could not be removed before the folders it keeps. Node's own recursive remove
+ * reports only that the top folder is not empty and never the entry or its error. A busy machine
+ * can refuse an entry for a moment, so what stays is tried again after a short wait.
+ */
+export function removeTree(top, { passes = 4, waitMs = 250 } = {}) {
+  let stays = [];
+  for (let pass = 1; pass <= passes; pass += 1) {
+    stays = [];
+    if (isFolder(top)) removeOnce(top, stays);
+    else tryRemove(unlinkSync, "unlink", top, stays);
+    if (stays.length === 0 || pass === passes) break;
+    if (waitMs > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs * pass);
+  }
+  return stays;
+}
+
+/**
+ * Remove the folder place filled. It refuses a folder place did not fill, and a place that stopped
+ * half way. The folder goes under <previous>.removing first, and what an earlier finish left there
+ * is removed too.
+ */
+export function finish({ previous, waitMs = 250 }) {
   previous = resolve(previous);
-  if (!present(previous)) return { ok: true, removed: false };
-  const journal = readJournal(previous);
-  if (journal.state === "placing") throw new Error(`a place into ${journal.web} stopped half way. Run restore before finish`);
-  rmSync(previous, { recursive: true, force: true });
+  const removing = `${previous}${REMOVING}`;
+  if (present(previous)) {
+    const journal = readJournal(previous);
+    if (journal.state === "placing") throw new Error(`a place into ${journal.web} stopped half way. Run restore before finish`);
+    mkdirSync(removing, { recursive: true });
+    renameSync(previous, join(removing, `${Date.now()}-${process.pid}`));
+  }
+  if (!present(removing)) return { ok: true, removed: false };
+  const stays = removeTree(removing, { waitMs });
+  if (stays.length > 0) {
+    // A folder is listed only because an entry below it stays, so the entries come first.
+    const entries = stays.filter((s) => !(s.call === "rmdir" && s.code === "ENOTEMPTY"));
+    const first = entries[0] ?? stays[0];
+    throw new Error(
+      `${previous} is free again, and ${entries.length || stays.length} of its entries could not be removed from ${removing}. ` +
+        `The first is ${first.path} (${first.call} ${first.code}). The next finish tries them again`,
+    );
+  }
   return { ok: true, removed: true };
 }
 
