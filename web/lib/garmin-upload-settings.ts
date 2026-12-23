@@ -85,27 +85,3 @@ export async function loadCustomMappings(sql: QueryFn): Promise<CustomMappings> 
   }
   return out;
 }
-
-let mediaTable: Promise<void> | null = null;
-/**
- * The record of which Hevy photos are on which Garmin activity, created on first use like
- * activity_routes. Memoised per process. A failure is forgotten so the next run tries again, and
- * the photo step then finds no record and uploads nothing.
- */
-export function ensureSyncedMediaTable(sql: QueryFn): Promise<void> {
-  if (!mediaTable) {
-    mediaTable = sql`
-      CREATE TABLE IF NOT EXISTS synced_media (
-        hevy_id TEXT NOT NULL,
-        media_url TEXT NOT NULL,
-        garmin_activity_id TEXT,
-        uploaded_at TIMESTAMPTZ DEFAULT NOW(),
-        PRIMARY KEY (hevy_id, media_url)
-      )`
-      .then(() => undefined)
-      .catch(() => {
-        mediaTable = null;
-      });
-  }
-  return mediaTable;
-}
