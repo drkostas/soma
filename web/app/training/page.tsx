@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { TrainingDashboard } from "@/components/training-dashboard";
 import { getDb } from "@/lib/db";
 import {
@@ -17,7 +18,6 @@ import { todayForRequest } from "@/lib/request-tz";
 import { daysUntil } from "@/lib/date-range";
 
 export const metadata: Metadata = { title: "Training" };
-export const revalidate = 300;
 
 /** Safe query wrapper — returns fallback on missing table or other DB error. */
 /** A plan day as this page renders it: the live plan's row plus the plan's own header fields. */
@@ -384,10 +384,12 @@ async function getTrajectoryData(
 }
 
 export default async function TrainingPage() {
-  // ⚠️ THIS IS WHAT MAKES THE PAGE DYNAMIC. It was prerendered with a five minute revalidate, and
-  // reading a cookie cannot be cached. The trade is deliberate: a cached page cannot know which day
-  // it is for the person looking at it, and on a single-user app five minutes of caching is worth
-  // less than being right about today while travelling.
+  // Never made during `next build`: the build has no database (#940), so the stored page said there is
+  // no plan, and after every release the demo showed that. The timezone cookie read below has the same
+  // effect, but not on the demo, which reads no cookie. The demo's CDN keeps the page for a day.
+  await connection();
+  // A cached page cannot know which day it is for the person looking at it, and on a single-user app
+  // caching is worth less than being right about today while travelling.
   const today = await todayForRequest();
   const [planForPage, _readiness, _pmcLatest, _fitnessLatest, referenceData, banisterParams, trailingLoad, lifecycle] = await Promise.all([
     getPlanForPage(),
