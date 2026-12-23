@@ -287,7 +287,7 @@ export async function surfrDescription(sql: QueryFn, startGmt: string | null): P
 }
 
 /** Download the ORIGINAL activity FIT (a zip) and return the .fit bytes. */
-export async function downloadFit(client: GarminClient, activityId: number): Promise<Uint8Array> {
+export async function downloadFit(client: Pick<GarminClient, "getBytes">, activityId: number): Promise<Uint8Array> {
   const zipBytes = await client.getBytes(`/download-service/files/activity/${activityId}`);
   const files = unzipSync(zipBytes);
   const fitName = Object.keys(files).find((n) => n.toLowerCase().endsWith(".fit"));
@@ -302,7 +302,7 @@ export async function downloadFit(client: GarminClient, activityId: number): Pro
  * DB + a Garmin FIT download. Guarded by the caller so it never breaks ingest.
  */
 export async function extractKiteJumpsForActivity(
-  sql: QueryFn, client: GarminClient, activityId: number, typeKey: string | null, startGmt: string | null,
+  sql: QueryFn, client: Pick<GarminClient, "getBytes">, activityId: number, typeKey: string | null, startGmt: string | null,
 ): Promise<KitePayload | null> {
   if (!typeKey || !typeKey.toLowerCase().includes("kite")) return null;
   // Dedup: a completed activity's jumps never change, so skip the FIT download

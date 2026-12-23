@@ -8,7 +8,7 @@
  * matching soma's fresh main-account DI tokens). connectapi paths carry query
  * params inline (the TS client's connectapi(path) takes no separate params arg).
  */
-import { GarminAuth, DBTokenStore, type GarminClient } from "garmin-auth";
+import { GarminAuth, DBTokenStore, RateLimiter, TooManyRequestsError, type GarminClient } from "garmin-auth";
 import type { QueryFn } from "./db";
 import {
   DAILY_ENDPOINTS, RANGE_ENDPOINTS, DISCOVERY_ENDPOINTS, ACTIVITY_DETAIL_ENDPOINTS,
@@ -29,6 +29,46 @@ const PROFILE_URL = "/userprofile-service/socialProfile";
 // The athlete's weight (GRAMS), exact birthDate and vo2MaxRunning. Not in the package's
 // endpoint catalogue, so it is fetched here rather than through DAILY_ENDPOINTS.
 const USER_SETTINGS_URL = "/userprofile-service/userprofile/user-settings";
+
+/** The two reads of the Garmin client this sync makes. */
+export type IngestClient = Pick<GarminClient, "connectapi" | "getBytes">;
+
+/**
+ * How the sync asks Garmin (#1339), in seconds. A usual hourly run makes 26 requests for a day, and about
+ * 2,500 of them in a row were never refused, so the pause is short: the package's own second per call would
+ * add 26 s to a run of 8 s. After a refusal it waits once and asks once more. The next run is an hour away,
+ * so waiting longer inside this one gains nothing.
+ */
+const INGEST_PACE = { delay: 0.2, maxRetries: 2, baseWait: 30 };
+
+/**
+ * `client`, with every read going through one limiter. Once Garmin has refused a read and its retry with a
+ * 429, each later read fails at once without reaching Garmin: a run that keeps asking after "too many
+ * requests" makes the refusal last longer.
+ */
+export function pacedClient(client: IngestClient, pace = INGEST_PACE): IngestClient {
+  const limiter = new RateLimiter(pace);
+  let refused = false;
+  const ask = async <T>(read: () => Promise<T>): Promise<T> => {
+    if (refused) throw new TooManyRequestsError("Garmin asked this run to slow down, so it asks nothing more");
+    try {
+      return await limiter.call(read);
+    } catch (e) {
+      if (e instanceof TooManyRequestsError) refused = true;
+      throw e;
+    }
+  };
+  return {
+    connectapi: (path) => ask(() => client.connectapi(path)),
+    getBytes: (path) => ask(() => client.getBytes(path)),
+  };
+}
+
+/** The group's endpoints with `last` moved to the end. */
+function endingWith<T>(group: Record<string, T>, last: string): [string, T][] {
+  const entries = Object.entries(group);
+  return [...entries.filter(([name]) => name !== last), ...entries.filter(([name]) => name === last)];
+}
 
 /** Today's date (YYYY-MM-DD) in the athlete's timezone (soma#872). */
 export function athleteToday(now: Date = new Date()): string {
@@ -232,22 +272,26 @@ export async function getStaleDates(sql: QueryFn, maxLookback = 14, now: Date = 
   return [...stale].sort().reverse();
 }
 
-/** Sync all daily + range endpoints for one date. Returns count of records saved. */
-export async function syncDay(client: GarminClient, sql: QueryFn, display: string, date: string): Promise<number> {
+/**
+ * Sync all daily + range endpoints for one date. Returns count of records saved.
+ *
+ * ⛔ `heart_rates` is asked for last. `getStaleDates` takes a day as complete from that row alone, so a run
+ * that Garmin stops half way must not have written it yet, or the rest of the day would never be fetched.
+ * A stop is thrown to the caller. Any other failure skips one endpoint, as before.
+ */
+export async function syncDay(client: IngestClient, sql: QueryFn, display: string, date: string): Promise<number> {
   let count = 0;
-  const groups = [DAILY_ENDPOINTS, RANGE_ENDPOINTS];
-  for (const group of groups) {
-    for (const [name, spec] of Object.entries(group)) {
-      try {
-        const req = buildRequest(spec, { display, cdate: date });
-        const data = await client.connectapi(toPath(req));
-        if (hasData(data)) {
-          await upsertRaw(sql, date, name, data);
-          count += 1;
-        }
-      } catch (e) {
-        console.warn(`  Warning: ${name} failed for ${date}: ${(e as Error).message}`);
+  for (const [name, spec] of endingWith({ ...DAILY_ENDPOINTS, ...RANGE_ENDPOINTS }, "heart_rates")) {
+    try {
+      const req = buildRequest(spec, { display, cdate: date });
+      const data = await client.connectapi(toPath(req));
+      if (hasData(data)) {
+        await upsertRaw(sql, date, name, data);
+        count += 1;
       }
+    } catch (e) {
+      if (e instanceof TooManyRequestsError) throw e;
+      console.warn(`  Warning: ${name} failed for ${date}: ${(e as Error).message}`);
     }
   }
   return count;
@@ -258,18 +302,22 @@ export async function syncDay(client: GarminClient, sql: QueryFn, display: strin
  * upsert to garmin_activity_raw. Skips activities that already have details stored,
  * so it only fetches new ones (avoids re-hitting the API + rate limits). Mirrors
  * garmin_sync.sync_activity_details. Returns the count of detail endpoints saved.
+ *
+ * `details` is asked for last, because it is the row the skip reads: a run that Garmin stops before it
+ * leaves the activity to be fetched again.
  */
-export async function syncActivityDetails(client: GarminClient, sql: QueryFn, activityId: number): Promise<number> {
+export async function syncActivityDetails(client: IngestClient, sql: QueryFn, activityId: number): Promise<number> {
   const seen = await sql`
     SELECT 1 FROM garmin_activity_raw WHERE activity_id = ${activityId} AND endpoint_name = 'details' LIMIT 1`;
   if (seen.length) return 0; // already fetched
   let count = 0;
-  for (const [name, spec] of Object.entries(ACTIVITY_DETAIL_ENDPOINTS)) {
+  for (const [name, spec] of endingWith(ACTIVITY_DETAIL_ENDPOINTS, "details")) {
     try {
       const req = buildRequest(spec, { aid: activityId });
       const data = await client.connectapi(toPath(req));
       if (hasData(data)) { await upsertActivityRaw(sql, activityId, name, data); count += 1; }
     } catch (e) {
+      if (e instanceof TooManyRequestsError) throw e;
       console.warn(`  Warning: ${name} failed for activity ${activityId}: ${(e as Error).message}`);
     }
   }
@@ -283,8 +331,13 @@ interface ActivityListEntry {
   startTimeGMT?: string | null;
 }
 
-/** Discover activities for a date, store list + per-activity summaries + details, return ids. */
-export async function syncActivitiesForDate(client: GarminClient, sql: QueryFn, date: string): Promise<number[]> {
+/**
+ * Discover activities for a date, store list + per-activity details + summaries, return ids.
+ *
+ * The summary is written after the details, because `lateActivityDates` takes an activity as stored from
+ * its summary: one whose details Garmin refused is named again by the next run.
+ */
+export async function syncActivitiesForDate(client: IngestClient, sql: QueryFn, date: string): Promise<number[]> {
   try {
     const req = buildRequest(DISCOVERY_ENDPOINTS.activities_list, { cdate: date });
     const activities = (await client.connectapi(toPath(req))) as ActivityListEntry[];
@@ -294,8 +347,8 @@ export async function syncActivitiesForDate(client: GarminClient, sql: QueryFn, 
     for (const a of activities) {
       const aid = a.activityId;
       if (aid) {
-        await upsertActivityRaw(sql, aid, "summary", a);
         await syncActivityDetails(client, sql, aid);
+        await upsertActivityRaw(sql, aid, "summary", a);
         // Kiteboarding: extract per-jump data (downloads the FIT). Non-fatal —
         // never let a kite-extraction failure break the activity sync.
         try {
@@ -303,6 +356,7 @@ export async function syncActivitiesForDate(client: GarminClient, sql: QueryFn, 
           const kite = await extractKiteJumpsForActivity(sql, client, aid, typeKey, a.startTimeGMT ?? null);
           if (kite) console.log(`  Kite: ${kite.summary.jump_count} jumps for ${aid}`);
         } catch (e) {
+          if (e instanceof TooManyRequestsError) throw e;
           console.warn(`  Warning: kite extraction for ${aid} failed: ${(e as Error).message}`);
         }
         ids.push(aid);
@@ -310,6 +364,7 @@ export async function syncActivitiesForDate(client: GarminClient, sql: QueryFn, 
     }
     return ids;
   } catch (e) {
+    if (e instanceof TooManyRequestsError) throw e;
     console.warn(`  Warning: activities_list failed for ${date}: ${(e as Error).message}`);
     return [];
   }
@@ -321,6 +376,8 @@ export interface IngestResult {
   recordsSaved: number;
   activitiesFound: number;
   daysParsed: number;
+  /** Garmin refused with "too many requests", so the run stopped asking and left the rest to the next one. */
+  rateLimited: boolean;
   fitnessUpdated: boolean;
   readiness: string | null;
   /**
@@ -334,7 +391,7 @@ export interface IngestResult {
 export async function runGarminIngest(databaseUrl: string, sql: QueryFn): Promise<IngestResult> {
   // A flat DI row (Python fresh-login) would read as "needs MFA" (#723).
   const auth = new GarminAuth({ store: new DBTokenStore(databaseUrl) });
-  const client = await auth.client();
+  const client = pacedClient(await auth.client());
   const profile = (await client.connectapi(PROFILE_URL)) as { displayName?: string };
   const display = profile?.displayName;
   if (!display) throw new Error("Garmin profile has no displayName");
@@ -384,9 +441,17 @@ export async function runGarminIngest(databaseUrl: string, sql: QueryFn): Promis
   let recordsSaved = 0;
   let activitiesFound = 0;
   let daysParsed = 0;
+  let rateLimited = false;
   for (const date of dates) {
-    recordsSaved += await syncDay(client, sql, display, date);
-    activitiesFound += (await syncActivitiesForDate(client, sql, date)).length;
+    if (rateLimited) break;
+    try {
+      recordsSaved += await syncDay(client, sql, display, date);
+      activitiesFound += (await syncActivitiesForDate(client, sql, date)).length;
+    } catch (e) {
+      if (!(e instanceof TooManyRequestsError)) throw e;
+      rateLimited = true;
+      console.warn(`  Garmin asked to slow down at ${date}, the next run goes on from there`);
+    }
     // Parse the raw we just fetched into the structured tables (daily_health_summary,
     // sleep_detail, weight_log) — completes fetch→parse in TS.
     try { const r = await processDay(sql, date); if (r.health) daysParsed += 1; }
@@ -414,5 +479,5 @@ export async function runGarminIngest(databaseUrl: string, sql: QueryFn): Promis
     readiness = rd.traffic_light;
   } catch (e) { console.warn(`  readiness failed: ${(e as Error).message}`); }
 
-  return { displayName: display, dates, recordsSaved, activitiesFound, daysParsed, fitnessUpdated, readiness, activityCheck };
+  return { displayName: display, dates, recordsSaved, activitiesFound, daysParsed, rateLimited, fitnessUpdated, readiness, activityCheck };
 }

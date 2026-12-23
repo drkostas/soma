@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   toPath, athleteToday, getStaleDates, lateWeighInDates, lateActivityDates, listActivitiesBetween, checkLateActivities,
+  pacedClient, syncDay, syncActivitiesForDate, type IngestClient,
 } from "./garmin-ingest";
-import { buildRequest, DAILY_ENDPOINTS } from "garmin-auth/endpoints";
+import { TooManyRequestsError } from "garmin-auth";
+import { buildRequest, DAILY_ENDPOINTS, RANGE_ENDPOINTS } from "garmin-auth/endpoints";
 import type { QueryFn } from "./db";
 
 describe("toPath — connectapi query serialization", () => {
@@ -287,5 +289,92 @@ describe("checkLateActivities", () => {
     const check = await checkLateActivities(clientWith([]), db.sql, "2026-12-23");
     expect(check).toEqual({ listed: 0, complete: true, late: [] });
     expect(db.asked).toEqual([]);
+  });
+});
+
+/** A client that answers `{ ok: 1 }`, and a 429 from its `limit`-th read on. */
+function garmin(limit = Infinity) {
+  const asked: string[] = [];
+  const read = async (path: string) => {
+    asked.push(path);
+    if (asked.length >= limit) throw Object.assign(new Error("429"), { status: 429 });
+    return { ok: 1 };
+  };
+  return { asked, client: { connectapi: read, getBytes: read } as unknown as IngestClient };
+}
+
+/** Records the endpoint name of every raw row written. */
+function rawRows() {
+  const names: string[] = [];
+  const sql = ((strings: TemplateStringsArray, ...v: unknown[]) => {
+    if (strings.join(" ").includes("INSERT INTO garmin_")) names.push(String(v[1]));
+    return Promise.resolve([]);
+  }) as unknown as QueryFn;
+  return { names, sql };
+}
+
+const NO_WAIT = { delay: 0, maxRetries: 2, baseWait: 0 };
+
+describe("pacedClient (#1339)", () => {
+  it("asks once more after a refusal, then asks nothing", async () => {
+    const { asked, client } = garmin(2);
+    const paced = pacedClient(client, NO_WAIT);
+    await expect(paced.connectapi("/a")).resolves.toEqual({ ok: 1 });
+    await expect(paced.connectapi("/b")).rejects.toBeInstanceOf(TooManyRequestsError);
+    await expect(paced.connectapi("/c")).rejects.toBeInstanceOf(TooManyRequestsError);
+    await expect(paced.getBytes("/d")).rejects.toBeInstanceOf(TooManyRequestsError);
+    expect(asked).toEqual(["/a", "/b", "/b"]);
+  });
+
+  it("goes on after any other failure", async () => {
+    let n = 0;
+    const read = async () => {
+      if (++n === 1) throw Object.assign(new Error("404"), { status: 404 });
+      return "ok";
+    };
+    const paced = pacedClient({ connectapi: read, getBytes: read } as unknown as IngestClient, NO_WAIT);
+    await expect(paced.connectapi("/a")).rejects.toThrow("404");
+    await expect(paced.connectapi("/b")).resolves.toBe("ok");
+  });
+});
+
+describe("a run that Garmin stops half way leaves the day to be fetched again (#1339)", () => {
+  it("writes heart_rates last, the row that marks a day complete", async () => {
+    const { names, sql } = rawRows();
+    await syncDay(pacedClient(garmin().client, NO_WAIT), sql, "U", "2026-07-13");
+    expect(names).toHaveLength(Object.keys(DAILY_ENDPOINTS).length + Object.keys(RANGE_ENDPOINTS).length);
+    expect(names.at(-1)).toBe("heart_rates");
+  });
+
+  it("stops the day at the refusal, with what it has and no heart_rates", async () => {
+    const { names, sql } = rawRows();
+    const g = garmin(5);
+    await expect(syncDay(pacedClient(g.client, NO_WAIT), sql, "U", "2026-07-13")).rejects.toBeInstanceOf(TooManyRequestsError);
+    expect(names).toHaveLength(4);
+    expect(names).not.toContain("heart_rates");
+    expect(g.asked).toHaveLength(6);
+  });
+
+  it("writes an activity's summary only once its details are in", async () => {
+    const list = [{ activityId: 7, activityType: { typeKey: "running" } }];
+    const run = async (limit: number) => {
+      const { names, sql } = rawRows();
+      let n = 0;
+      const read = async () => {
+        n += 1;
+        if (n >= limit) throw Object.assign(new Error("429"), { status: 429 });
+        return n === 1 ? list : { ok: 1 };
+      };
+      const client = pacedClient({ connectapi: read, getBytes: read } as unknown as IngestClient, NO_WAIT);
+      const error = await syncActivitiesForDate(client, sql, "2026-07-13").then(() => null, (e) => e);
+      return { names, error };
+    };
+    const whole = await run(Infinity);
+    expect(whole.error).toBeNull();
+    expect(whole.names.slice(-2)).toEqual(["details", "summary"]);
+    const stopped = await run(4);
+    expect(stopped.error).toBeInstanceOf(TooManyRequestsError);
+    expect(stopped.names).not.toContain("details");
+    expect(stopped.names).not.toContain("summary");
   });
 });
