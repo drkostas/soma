@@ -75,5 +75,8 @@
     "verify:widget": "node scripts/verify-widget-apk.mjs",
     "build:android": "expo prebuild --platform android && (cd android && ./gradlew assembleRelease) && npm run verify:widget"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "css-select": "^7.0.0"
+  }
 }
