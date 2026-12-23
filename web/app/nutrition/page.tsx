@@ -5,6 +5,7 @@ import { listIngredients } from "@/lib/ingredient-catalog";
 import { getLivePlan } from "@/lib/live-plan";
 import { NutritionDashboard } from "@/components/nutrition-dashboard";
 import { NutritionOnboarding } from "@/components/nutrition-onboarding";
+import { NutritionSettings } from "@/components/nutrition-settings";
 import { BodyCompChart } from "@/components/body-comp-chart";
 import { todayForRequest } from "@/lib/request-tz";
 
@@ -241,7 +242,7 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
     );
   }
 
-  // Tab switcher (rendered for both views)
+  // Tab switcher (rendered for every view)
   const tabBar = (
     <div className="max-w-lg mx-auto px-4 pt-4 lg:max-w-5xl">
       <div className="flex gap-1 bg-muted rounded-lg p-1 w-fit">
@@ -257,6 +258,12 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
         >
           Trajectory
         </a>
+        <a
+          href="/nutrition?view=settings"
+          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${view === "settings" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+        >
+          Settings
+        </a>
       </div>
     </div>
   );
@@ -267,6 +274,17 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
         {tabBar}
         <div className="max-w-lg mx-auto px-4 py-6 lg:max-w-3xl">
           <BodyCompChart />
+        </div>
+      </>
+    );
+  }
+
+  if (view === "settings") {
+    return (
+      <>
+        {tabBar}
+        <div className="max-w-lg mx-auto px-4 py-6 lg:max-w-3xl">
+          <NutritionSettings />
         </div>
       </>
     );

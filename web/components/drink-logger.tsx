@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import { Beer, ChevronDown, ChevronUp, Minus, Plus, Trash2, X } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { removeDrink, restoreLog, type OfferUndo } from "@/lib/undo-client";
 
 // ── Constants ─────────────────────────────────────────────────
 
@@ -40,6 +41,7 @@ interface DrinkLoggerProps {
   date: string;
   disabled: boolean;
   onDrinkLogged: () => void;
+  onUndoable: OfferUndo;
 }
 
 // ── Component ─────────────────────────────────────────────────
@@ -49,6 +51,7 @@ export function DrinkLogger({
   date,
   disabled,
   onDrinkLogged,
+  onUndoable,
 }: DrinkLoggerProps) {
   const [expanded, setExpanded] = useState(drinks.length > 0);
   const [showPicker, setShowPicker] = useState(false);
@@ -86,6 +89,8 @@ export function DrinkLogger({
         }),
       });
       if (res.ok) {
+        const { id } = await res.json();
+        onUndoable(`${selectedDrink.label} logged`, () => removeDrink(id));
         setSelectedDrink(null);
         setShowPicker(false);
         setQuantity(1);
@@ -106,7 +111,10 @@ export function DrinkLogger({
     const res = await fetch(`/api/nutrition/log-drink?id=${drinkId}`, {
       method: "DELETE",
     });
-    if (res.ok) onDrinkLogged();
+    if (!res.ok) return;
+    const { row } = await res.json();
+    if (row) onUndoable(`${row.name} deleted`, () => restoreLog({ drinks: [row] }));
+    onDrinkLogged();
   };
 
   return (

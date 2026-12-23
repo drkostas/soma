@@ -136,16 +136,16 @@ describe("tailnet identity + CORS (#670)", () => {
     }
   });
   it("the injected Tailscale-User-Login matches the configured login, case-insensitively", () => {
-    expect(tailnetIdentityOk(mockReq({ "tailscale-user-login": "Someone@github", host: "gkos-mac.taile2630d.ts.net:8448" }))).toBe(true);
-    expect(tailnetIdentityOk(mockReq({ "tailscale-user-login": "other@github", host: "gkos-mac.taile2630d.ts.net:8448" }))).toBe(false);
-    expect(tailnetIdentityOk(mockReq({ host: "gkos-mac.taile2630d.ts.net:8448" }))).toBe(false);
+    expect(tailnetIdentityOk(mockReq({ "tailscale-user-login": "Someone@github", host: "chat.example.org:8448" }))).toBe(true);
+    expect(tailnetIdentityOk(mockReq({ "tailscale-user-login": "other@github", host: "chat.example.org:8448" }))).toBe(false);
+    expect(tailnetIdentityOk(mockReq({ host: "chat.example.org:8448" }))).toBe(false);
   });
   it("no configured login → identity never suffices", () => {
     delete process.env.SOMA_CHAT_TAILNET_LOGIN;
     expect(tailnetIdentityOk(mockReq({ "tailscale-user-login": "someone@github" }))).toBe(false);
   });
   it("requireToken accepts the identity, still accepts the token, still refuses strangers", () => {
-    const tailnetHost = { host: "gkos-mac.taile2630d.ts.net:8448" };
+    const tailnetHost = { host: "chat.example.org:8448" };
     expect(requireToken(mockReq({ ...tailnetHost, "tailscale-user-login": "someone@github" }))).toBeNull();
     expect(requireToken(mockReq({ ...tailnetHost, "x-soma-chat-token": "secret" }))).toBeNull();
     const denied = requireToken(mockReq({ ...tailnetHost, "tailscale-user-login": "stranger@github" }));

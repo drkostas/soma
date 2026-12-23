@@ -107,6 +107,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ id: result[0].id });
 }
 
+/** Removes a meal and answers the whole row, so an undo can put it back (/api/nutrition/restore, #1375). */
 export async function DELETE(req: NextRequest) {
   const sql = getDb();
   const id = req.nextUrl.searchParams.get("id");
@@ -115,7 +116,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "id is required" }, { status: 400 });
   }
 
-  await sql`DELETE FROM meal_log WHERE id = ${Number(id)}`;
+  const rows = await sql`DELETE FROM meal_log WHERE id = ${Number(id)} RETURNING to_jsonb(meal_log.*) AS row`;
 
-  return NextResponse.json({ deleted: true });
+  return NextResponse.json({ deleted: true, row: rows[0]?.row ?? null });
 }

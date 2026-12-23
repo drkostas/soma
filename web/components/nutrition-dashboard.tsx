@@ -12,6 +12,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MealCard } from "@/components/meal-card";
 import { DrinkLogger } from "@/components/drink-logger";
+import { UndoBar } from "@/components/undo-bar";
+import { useUndo } from "@/components/use-undo";
+import { reopenDay, restoreLog, setSkipped } from "@/lib/undo-client";
 import { ActivitySelector } from "@/components/activity-selector";
 import { CheckinCard } from "@/components/checkin-card";
 import { DietModeCard } from "@/components/diet-mode-card";
@@ -25,6 +28,7 @@ import { TaperCard } from "@/components/taper-card";
 import { PrepSummary } from "@/components/prep-summary";
 import type { SlotBudgets } from "@/lib/nutrition-types";
 import type { MealItem } from "@/lib/meal-types";
+import type { RecentMealView } from "@/lib/recent-meals";
 
 /** The 7-day trend's shades for the package's deficit verdicts. */
 const TREND_SHADE: Record<string, string> = {
@@ -345,6 +349,7 @@ export function NutritionDashboard({
   const [meals, setMeals] = useState<Meal[]>(initialMeals);
   const [drinks, setDrinks] = useState<Drink[]>(initialDrinks);
   const [presets, setPresets] = useState(initialPresets);
+  const [recentMeals, setRecentMeals] = useState<Record<string, RecentMealView[]>>({});
   const [closing, setClosing] = useState(false);
   const [copying, setCopying] = useState(false);
   // workoutEnabled removed — activity toggles now flow through API via ActivitySelector
@@ -374,9 +379,10 @@ export function NutritionDashboard({
 
   const refreshData = useCallback(async () => {
     try {
-      const [planRes, presetsRes] = await Promise.all([
+      const [planRes, presetsRes, recentRes] = await Promise.all([
         fetch(`/api/nutrition/plan?date=${date}`),
         fetch("/api/nutrition/presets"),
+        fetch("/api/nutrition/recent-meals"),
       ]);
       if (planRes.ok) {
         const data = await planRes.json();
@@ -400,6 +406,7 @@ export function NutritionDashboard({
         const presetsData = await presetsRes.json();
         if (presetsData.presets) setPresets(presetsData.presets);
       }
+      if (recentRes.ok) setRecentMeals((await recentRes.json()).slots ?? {});
       setDataReady(true);
     } catch {
       setDataReady(true);
@@ -429,6 +436,18 @@ export function NutritionDashboard({
     await refreshData();
     await rebalanceMeals(changedSlot);
   }, [refreshData, rebalanceMeals]);
+
+  // Every change to the day can be taken back for a few seconds (#1375). The other meals are balanced
+  // again afterwards, as they are after the change itself.
+  const undo = useUndo();
+  const { offer } = undo;
+  const offerUndo = useCallback((label: string, action: () => Promise<boolean>) => {
+    offer(label, async () => {
+      const ok = await action();
+      await handleMealChanged();
+      return ok;
+    });
+  }, [offer, handleMealChanged]);
 
   // Load breakdown + trend data on mount
   useEffect(() => {
@@ -532,7 +551,7 @@ export function NutritionDashboard({
     );
   }, [meals, skippedSlots]);
 
-  const postClose = async () => {
+  const postClose = async (skipped: string[] = []) => {
     setClosing(true);
     try {
       const res = await fetch("/api/nutrition/close-day", {
@@ -540,6 +559,12 @@ export function NutritionDashboard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ date }) });
       if (res.ok) {
+        // Slots skipped as part of closing come back with it.
+        offerUndo("Day closed", async () => {
+          let ok = await reopenDay(date);
+          for (const slot of skipped) ok = (await setSkipped(date, slot, false)) && ok;
+          return ok;
+        });
         await refreshData();
       }
     } finally {
@@ -560,18 +585,14 @@ export function NutritionDashboard({
 
   // "I did not eat those": mark each unlogged slot skipped, then close.
   const skipUnloggedAndClose = async () => {
+    const slots = closePrompt ?? [];
     setClosing(true);
     try {
-      for (const slot of closePrompt ?? []) {
-        await fetch("/api/nutrition/skip-slot", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ date, slot }) });
-      }
+      for (const slot of slots) await setSkipped(date, slot, true);
     } finally {
       setClosing(false);
     }
-    await postClose();
+    await postClose(slots);
   };
 
   // Format sleep hours
@@ -1264,6 +1285,8 @@ export function NutritionDashboard({
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ from_date: yesterday, to_date: date }) });
                   if (res.ok) {
+                    const { added, replaced } = await res.json();
+                    if (added?.length) offerUndo("Meals copied", () => restoreLog({ meals: replaced, remove_meals: added }));
                     await refreshData();
                   }
                 } finally {
@@ -1299,6 +1322,7 @@ export function NutritionDashboard({
               meals={meals.filter((m) => m.meal_slot === slot)}
               presets={presets}
               ingredients={ingredients}
+              recentMeals={recentMeals[slot]}
               slotBudget={slotBudgets?.[slot] ?? null}
               dayTargets={{ protein: targetProtein, carbs: targetCarbs, fat: targetFat, fiber: targetFiber, calories: targetCal }}
               dayConsumed={dayConsumedRaw}
@@ -1309,6 +1333,7 @@ export function NutritionDashboard({
               disabled={isClosed}
               onMealLogged={(slot?: string) => handleMealChanged(slot)}
               onSlotSkipped={refreshData}
+              onUndoable={offerUndo}
               onTotalsPreview={handleTotalsPreview}
               locked={lockedSlots.has(slot)}
               onLockToggle={handleLockToggle}
@@ -1322,6 +1347,7 @@ export function NutritionDashboard({
           date={date}
           disabled={isClosed}
           onDrinkLogged={() => handleMealChanged()}
+          onUndoable={offerUndo}
         />
 
         {/* Close Day button, with a one-time prompt about unlogged slots (#703) */}
@@ -1338,7 +1364,7 @@ export function NutritionDashboard({
               <Button size="sm" onClick={skipUnloggedAndClose} disabled={closing} data-testid="close-day-skip">
                 {closing ? "Closing..." : "I skipped them"}
               </Button>
-              <Button size="sm" variant="outline" onClick={postClose} disabled={closing} data-testid="close-day-anyway">
+              <Button size="sm" variant="outline" onClick={() => void postClose()} disabled={closing} data-testid="close-day-anyway">
                 Close anyway
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setClosePrompt(null)} disabled={closing} data-testid="close-day-cancel">
@@ -1359,6 +1385,7 @@ export function NutritionDashboard({
           </Button>
         )}
       </div>
+      <UndoBar undo={undo} />
       {rebalanceToast && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 bg-card border border-border rounded-lg px-4 py-2 text-sm shadow-lg z-50 max-w-sm text-center animate-in fade-in slide-in-from-bottom-2">
           Adjusted: {rebalanceToast}
