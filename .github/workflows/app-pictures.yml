@@ -1,0 +1,73 @@
+name: app-pictures
+
+# Keeps a picture of every screen of the Android app, answered by soma's own server with the invented
+# athlete of the public demo. It takes most of an hour, so it runs only when the app changes, and by hand.
+on:
+  pull_request:
+    paths:
+      - "universal/**"
+      - "!universal/**/*.md"
+      - "!universal/**/*.test.ts"
+      - ".github/workflows/app-pictures.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-pictures-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Pictures of the Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: soma
+          POSTGRES_PASSWORD: soma
+          POSTGRES_DB: soma
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U soma -d soma"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://soma:soma@127.0.0.1:5432/soma
+      DEMO_MODE: "true"
+      NEXT_PUBLIC_IS_DEMO: "true"
+      AUTH_SECRET: pictures-only
+      AUTH_TRUST_HOST: "true"
+      # The app sends a token as it does on a real phone. Both sides of it exist only in this job.
+      SOMA_API_TOKEN: pictures-only
+      EXPO_PUBLIC_API_TOKEN: pictures-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build soma's server
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          day=$(date -u +%F)
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f lib/db/schema.sql
+          npx tsx demo/build.mts "$day"
+          npx tsx demo/check.mts "$day"
+          npm run build
+      - name: Start it
+        working-directory: web
+        run: |
+          nohup npm run start -- --hostname 127.0.0.1 --port 3471 > "$RUNNER_TEMP/server.log" 2>&1 &
+          curl -sSf --retry 60 --retry-delay 1 --retry-connrefused --max-time 10 http://127.0.0.1:3471/api/version
+      - uses: drkostas/soma-style/app-pictures@c3f029f0c94b729f8edf85f0e591e78b2bd99fc7
+      - name: What the server said
+        if: always()
+        run: tail -100 "$RUNNER_TEMP/server.log"
