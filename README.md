@@ -20,6 +20,13 @@
   [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://python.org)
   [![Postgres](https://img.shields.io/badge/Neon-PostgreSQL-00E5BF?style=flat-square&logo=postgresql&logoColor=white)](https://neon.tech)
 
+  <br>
+
+  [![hevy2garmin](https://img.shields.io/badge/standalone-hevy2garmin-77c8d1?style=flat-square)](https://github.com/drkostas/hevy2garmin)
+  [![macro-engine](https://img.shields.io/badge/standalone-macro--engine-77c8d1?style=flat-square)](https://github.com/drkostas/macro-engine)
+
+  Need only one part? [hevy2garmin](https://github.com/drkostas/hevy2garmin) syncs Hevy workouts to Garmin and [macro-engine](https://github.com/drkostas/macro-engine) tracks nutrition.
+
   <br><br>
 </div>
 
@@ -270,6 +277,17 @@ so the watcher's CLI calls work non-interactively.
 
 This becomes unnecessary once you migrate your zone to Cloudflare DNS (the
 named-tunnel route in the previous section), since the URL is then stable.
+
+## Related projects
+
+soma is built from these projects. Each one also works alone.
+
+- [hevy2garmin](https://github.com/drkostas/hevy2garmin) syncs Hevy gym workouts to Garmin Connect.
+- [macro-engine](https://github.com/drkostas/macro-engine) is a self-hosted nutrition tracker.
+- [garmin-auth](https://github.com/drkostas/garmin-auth) signs in to Garmin Connect and keeps the tokens fresh.
+- [banister](https://github.com/drkostas/banister) models fitness and fatigue from training load and predicts race times.
+- [run-dj](https://github.com/drkostas/run-dj) picks music whose tempo fits a runner's heart rate.
+- [soma-style](https://github.com/drkostas/soma-style) holds the colors and design tokens that the apps share.
 
 ---
 
