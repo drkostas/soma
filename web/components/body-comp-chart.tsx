@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { KCAL_PER_KG_FAT, daysBetween, isEstimate } from "macro-engine-core";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ChartTooltipProps } from "@/lib/chart-types";
+import { dayTime, goalLineFrom, timeDay, timeTicks } from "@/lib/goal-line";
 import {
   Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   ReferenceLine, ComposedChart, Bar, Cell } from "recharts";
@@ -97,12 +98,6 @@ export function BodyCompChart() {
     dateSet.add(w.date);
     chartData.push({ date: w.date, actual: w.weight, smoothed: w.smoothed, bf: w.bf, smoothedBf: w.smoothedBf });
   }
-  // Goal line: straight from first weigh-in to target
-  for (const g of (goalLine || [])) {
-    const existing = chartData.find((d) => d.date === g.date);
-    if (existing) { existing.goalWeight = g.weight; existing.goalBf = g.bf; }
-    else { chartData.push({ date: g.date, goalWeight: g.weight, goalBf: g.bf }); dateSet.add(g.date); }
-  }
   // Trend prediction: recompute client-side using curvature slider
   const curveScale = curvature / 50; // 0 = no curve (straight), 1 = default, 2 = max curve
   const { trendAnchor: anchor, trendLinB: linB, trendC2Raw: c2Raw, trendLastDate: lastDateStr } = profile;
@@ -135,7 +130,21 @@ export function BodyCompChart() {
     }
   }
 
-  chartData.sort((a, b) => a.date.localeCompare(b.date));
+  // Goal line: straight from the first tracked day to the target. That day can be months before the
+  // weigh-ins shown, so the line starts at the first day of the chart, and one that
+  // ended before that day is not drawn (#1443).
+  const firstShown = chartData.map((d) => d.date as string).sort()[0];
+  const goalShown = goalLineFrom(goalLine || [], firstShown);
+  for (const g of goalShown) {
+    const existing = chartData.find((d) => d.date === g.date);
+    if (existing) { existing.goalWeight = g.weight; existing.goalBf = g.bf; }
+    else { chartData.push({ date: g.date, goalWeight: g.weight, goalBf: g.bf }); dateSet.add(g.date); }
+  }
+
+  // A time axis, so a week has the same width everywhere (#1443).
+  for (const d of chartData) d.t = dayTime(d.date);
+  chartData.sort((a, b) => a.t - b.t);
+  const xTicks = chartData.length ? timeTicks(chartData[0].t, chartData[chartData.length - 1].t, 7) : [];
 
   // Interpolation helpers for tooltips — compute goal/prediction at any date
   const goalStart = goalLine?.[0];
@@ -274,14 +283,14 @@ export function BodyCompChart() {
       </Card>
 
       {/* Weight chart */}
-      <Card>
+      <Card data-testid="weight-trajectory">
         <CardContent className="py-4">
           <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-3">Weight Trajectory</div>
           <div className="flex items-center gap-3 text-[10px] text-muted-foreground mb-2">
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#3b82f6]" />actual</span>
             <span className="flex items-center gap-1"><span className="w-4 h-0.5 bg-[#3b82f6]" />smoothed</span>
             <span className="flex items-center gap-1"><span className="w-4 h-0.5" style={{borderTop: "2px dashed #3b82f6"}} />predicted</span>
-            <span className="flex items-center gap-1"><span className="w-4 h-0.5 bg-[#f97316]" />goal</span>
+            {goalShown.length > 0 && <span className="flex items-center gap-1"><span className="w-4 h-0.5 bg-[#f97316]" />goal</span>}
             <span className="flex items-center gap-1"><span className="w-4 h-0.5" style={{borderTop: "2px dashed rgba(255,255,255,0.5)"}} />target</span>
           </div>
           <div className="h-80">
@@ -289,10 +298,14 @@ export function BodyCompChart() {
               <ComposedChart data={chartData} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" opacity={0.3} />
                 <XAxis
-                  dataKey="date"
-                  tickFormatter={formatDate}
+                  dataKey="t"
+                  type="number"
+                  scale="time"
+                  domain={["dataMin", "dataMax"]}
+                  ticks={xTicks}
+                  tickFormatter={(t: number) => formatDate(timeDay(t))}
                   tick={{ fontSize: 12, fill: "rgba(255,255,255,0.6)" }}
-                  interval={Math.max(1, Math.floor(chartData.length / 6))}
+                  interval="preserveStartEnd"
                   angle={0}
                 />
                 <YAxis
@@ -304,13 +317,13 @@ export function BodyCompChart() {
                 <Tooltip
                   content={({ active, label }: ChartTooltipProps) => {
                     if (!active) return null;
-                    const point = chartData.find((d) => d.date === label);
+                    const point = chartData.find((d) => d.t === Number(label));
                     if (!point) return null;
-                    const goal = point.goalWeight ?? interpolateGoal(String(label));
-                    const pred = point.trendWeight ?? interpolatePrediction(String(label));
+                    const goal = point.goalWeight ?? interpolateGoal(point.date);
+                    const pred = point.trendWeight ?? interpolatePrediction(point.date);
                     return (
                       <div style={{ backgroundColor: "rgba(10,10,12,0.95)", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "8px", padding: "8px 12px", fontSize: "12px" }}>
-                        <div style={{ fontWeight: "bold", marginBottom: 4 }}>{formatDate(String(label))}</div>
+                        <div style={{ fontWeight: "bold", marginBottom: 4 }}>{formatDate(point.date)}</div>
                         {point.actual != null && <div style={{ color: "#3b82f6" }}>Weigh-in: {point.actual} kg</div>}
                         {point.smoothed != null && <div style={{ color: "#3b82f6" }}>Smoothed: {point.smoothed} kg</div>}
                         {pred != null && <div style={{ color: "#3b82f6", opacity: point.trendWeight != null ? 1 : 0.7 }}>Predicted: {pred} kg</div>}
@@ -349,7 +362,7 @@ export function BodyCompChart() {
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#3b82f6]" />actual</span>
             <span className="flex items-center gap-1"><span className="w-4 h-0.5 bg-[#3b82f6]" />smoothed</span>
             <span className="flex items-center gap-1"><span className="w-4 h-0.5" style={{borderTop: "2px dashed #3b82f6"}} />predicted</span>
-            <span className="flex items-center gap-1"><span className="w-4 h-0.5 bg-[#f97316]" />goal</span>
+            {goalShown.length > 0 && <span className="flex items-center gap-1"><span className="w-4 h-0.5 bg-[#f97316]" />goal</span>}
             <span className="flex items-center gap-1"><span className="w-4 h-0.5" style={{borderTop: "2px dashed rgba(255,255,255,0.5)"}} />target</span>
           </div>
           <div className="h-64">
@@ -357,10 +370,14 @@ export function BodyCompChart() {
               <ComposedChart data={chartData} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" opacity={0.3} />
                 <XAxis
-                  dataKey="date"
-                  tickFormatter={formatDate}
+                  dataKey="t"
+                  type="number"
+                  scale="time"
+                  domain={["dataMin", "dataMax"]}
+                  ticks={xTicks}
+                  tickFormatter={(t: number) => formatDate(timeDay(t))}
                   tick={{ fontSize: 12, fill: "rgba(255,255,255,0.6)" }}
-                  interval={Math.max(1, Math.floor(chartData.length / 6))}
+                  interval="preserveStartEnd"
                   angle={0}
                 />
                 <YAxis
@@ -372,13 +389,13 @@ export function BodyCompChart() {
                 <Tooltip
                   content={({ active, label }: ChartTooltipProps) => {
                     if (!active) return null;
-                    const point = chartData.find((d) => d.date === label);
+                    const point = chartData.find((d) => d.t === Number(label));
                     if (!point) return null;
-                    const goal = point.goalBf ?? interpolateGoalBf(String(label));
-                    const pred = point.trendBf ?? interpolatePredBf(String(label));
+                    const goal = point.goalBf ?? interpolateGoalBf(point.date);
+                    const pred = point.trendBf ?? interpolatePredBf(point.date);
                     return (
                       <div style={{ backgroundColor: "rgba(10,10,12,0.95)", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "8px", padding: "8px 12px", fontSize: "12px" }}>
-                        <div style={{ fontWeight: "bold", marginBottom: 4 }}>{formatDate(String(label))}</div>
+                        <div style={{ fontWeight: "bold", marginBottom: 4 }}>{formatDate(point.date)}</div>
                         {point.bf != null && <div style={{ color: "#3b82f6" }}>BF%: {point.bf}%</div>}
                         {point.smoothedBf != null && <div style={{ color: "#3b82f6" }}>Smoothed: {point.smoothedBf}%</div>}
                         {pred != null && <div style={{ color: "#3b82f6", opacity: 0.7 }}>Predicted: {pred}%</div>}

@@ -74,3 +74,32 @@ test("the weight trajectory says how many calories one kilogram counts as", { ta
   await page.waitForTimeout(2000);
   await page.screenshot({ fullPage: true, path: "demo-pages/trajectory.png" });
 });
+
+test("the goal line runs across the weight chart when tracking began long before it", { tag: "@live-data" }, async ({ page }) => {
+  // On a category axis the line fell straight down at the left edge (#1443).
+  const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  await page.route("**/api/nutrition/body-comp", async (route) => {
+    const data = await (await route.fetch()).json();
+    await route.fulfill({
+      json: {
+        ...data,
+        goalLine: [
+          { date: day(-400), weight: 88, bf: 26 },
+          { date: day(40), weight: data.profile.targetWeight, bf: data.profile.targetBf },
+        ],
+      },
+    });
+  });
+  await page.goto("/nutrition?view=trajectory");
+  const chart = page.getByTestId("weight-trajectory");
+  const line = chart.locator('path.recharts-line-curve[stroke="#f97316"]');
+  await expect(line).toBeVisible();
+  const plot = (await chart.locator(".recharts-cartesian-grid").boundingBox())!;
+  // About 130 of the 210 days shown.
+  expect((await line.boundingBox())!.width).toBeGreaterThan(plot.width * 0.4);
+  // The tooltip finds the day under the pointer.
+  await page.mouse.move(plot.x + 4, plot.y + plot.height / 2);
+  await expect(chart.getByText(/^Goal: \d+(\.\d+)? kg$/)).toBeVisible();
+  await page.waitForTimeout(2000);
+  await page.screenshot({ fullPage: true, path: "demo-pages/trajectory-goal.png" });
+});

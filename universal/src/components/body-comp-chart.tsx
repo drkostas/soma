@@ -3,6 +3,7 @@ import { Text, Card, Badge } from "soma-style";
 import { useBodyComp, type BodyComp } from "../lib/api";
 import { LineChart, ChartLegend, ExpandableChart, type LineChartProps } from "./line-chart";
 import { goalPaceSeries } from "../lib/body-comp-pace";
+import { dayTime, goalLineFrom, lastThreeMonths, lineOn } from "../lib/goal-line";
 
 const C = {
   actual: "#a9e4ec", // light teal — raw weigh-ins (dots)
@@ -21,10 +22,6 @@ const C = {
 };
 
 const dayMs = 86400000;
-function toDate(iso: string): number {
-  const [y, m, d] = iso.split("-").map(Number);
-  return Date.UTC(y, (m ?? 1) - 1, d ?? 1);
-}
 function isoOf(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
@@ -44,22 +41,6 @@ function alignBy(axis: string[], pts: { date: string }[], key: string): (number 
   const m = new Map(pts.map((p) => [p.date, (p as Record<string, unknown>)[key] as number]));
   return axis.map((d) => (m.has(d) ? (m.get(d) as number) : null));
 }
-/** A straight line between the first and last of `pts`, sampled on the axis
- *  (null outside their date span). Used for the 2-point goal line. */
-function interpLine(axis: string[], pts: { date: string }[], key: string): (number | null)[] {
-  if (pts.length < 2) return axis.map(() => null);
-  const a = pts[0], b = pts[pts.length - 1];
-  const t0 = toDate(a.date), t1 = toDate(b.date);
-  const y0 = (a as Record<string, unknown>)[key] as number;
-  const y1 = (b as Record<string, unknown>)[key] as number;
-  const span = t1 - t0 || 1;
-  return axis.map((d) => {
-    const t = toDate(d);
-    if (t < t0 || t > t1) return null;
-    return y0 + (y1 - y0) * ((t - t0) / span);
-  });
-}
-
 function kg(v: number | null | undefined): string {
   return v == null ? "–" : `${v.toFixed(1)} kg`;
 }
@@ -190,17 +171,21 @@ export function BodyCompChart({ visible }: { visible: boolean }) {
 
   const { profile, weights, goalLine, trendPrediction, dailyDeficits, goalDeficit } = data;
 
-  // Weight + BF% share one date axis (weigh-ins + goal + projection).
-  const wAxis = axisOf(weights, goalLine, trendPrediction);
+  // Weight + BF% share one time axis (weigh-ins + goal + projection), with the weigh-ins of the last
+  // three months like the website. The goal line starts at the first day shown (soma#1443).
+  const shown = lastThreeMonths(weights, new Date());
+  const goal = goalLineFrom(goalLine, axisOf(shown, trendPrediction)[0]);
+  const wAxis = axisOf(shown, goal, trendPrediction);
   const wLabels = wAxis.map(shortLabel);
-  const actual = alignBy(wAxis, weights, "weight");
-  const smoothed = alignBy(wAxis, weights, "smoothed");
-  const wTrend = alignBy(wAxis, trendPrediction, "weight");
-  const wGoal = interpLine(wAxis, goalLine, "weight");
-  const bfActual = alignBy(wAxis, weights, "bf");
-  const bfSmooth = alignBy(wAxis, weights, "smoothedBf");
-  const bfTrend = alignBy(wAxis, trendPrediction, "bf");
-  const bfGoal = interpLine(wAxis, goalLine, "bf");
+  const wXs = wAxis.map(dayTime);
+  const actual = alignBy(wAxis, shown, "weight");
+  const smoothed = lineOn(wAxis, shown, "smoothed");
+  const wTrend = lineOn(wAxis, trendPrediction, "weight");
+  const wGoal = lineOn(wAxis, goal, "weight");
+  const bfActual = alignBy(wAxis, shown, "bf");
+  const bfSmooth = lineOn(wAxis, shown, "smoothedBf");
+  const bfTrend = lineOn(wAxis, trendPrediction, "bf");
+  const bfGoal = lineOn(wAxis, goal, "bf");
 
   // Cumulative deficit on a daily axis extended by web's goal-pace line.
   const dAxis = dailyDeficits.map((d) => d.date);
@@ -257,7 +242,7 @@ export function BodyCompChart({ visible }: { visible: boolean }) {
     { color: C.actual, label: "Weigh-in" },
     { color: C.smooth, label: "Smoothed" },
     { color: C.trend, label: "Projected", dashed: true },
-    { color: C.goal, label: "Goal", dashed: true },
+    ...(goal.length ? [{ color: C.goal, label: "Goal", dashed: true }] : []),
   ];
 
   return (
@@ -269,6 +254,7 @@ export function BodyCompChart({ visible }: { visible: boolean }) {
         <LineChart
           height={140}
           labels={wLabels}
+          xs={wXs}
           yFormat={(v) => `${v.toFixed(1)}`}
           series={[
             { values: wGoal, color: C.goal, dashed: true, width: 1.5 },
@@ -285,6 +271,7 @@ export function BodyCompChart({ visible }: { visible: boolean }) {
         <LineChart
           height={140}
           labels={wLabels}
+          xs={wXs}
           yFormat={(v) => `${v.toFixed(1)}%`}
           series={[
             { values: bfGoal, color: C.goal, dashed: true, width: 1.5 },
