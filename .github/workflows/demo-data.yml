@@ -9,9 +9,10 @@ name: demo-data
 
 on:
   schedule:
-    # 05:40 UTC, when Europe, Africa and the east of America have the same calendar day.
-    # web-e2e.yml opens the live demo when this ends.
-    - cron: "40 5 * * *"
+    # Just after midnight UTC, when the site already counts the new day. GitHub starts the daily runs
+    # of this repository more than five hours late, so a later time left the demo a day behind until
+    # the afternoon (#1451). web-e2e.yml opens the live demo when this ends.
+    - cron: "10 0 * * *"
   push:
     branches: [main]
     paths:
