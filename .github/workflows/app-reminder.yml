@@ -1,0 +1,118 @@
+name: app-reminder
+
+# Builds the Android app and checks on an emulator that a reminder arrives (#1293). It takes about half
+# an hour, so it runs only when a change can touch the reminders on the phone, and by hand.
+on:
+  pull_request:
+    paths:
+      - "universal/src/lib/reminders.ts"
+      - "universal/src/components/reminder-settings.tsx"
+      - "universal/app.json"
+      - "universal/scripts/reminder-on-android.mjs"
+      - "web/app/api/nutrition/reminders/**"
+      - ".github/workflows/app-reminder.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-reminder-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: A reminder arrives on Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: soma
+          POSTGRES_PASSWORD: soma
+          POSTGRES_DB: soma
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U soma -d soma"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://soma:soma@127.0.0.1:5432/soma
+      # Not a secret. The server and the app of this job share it, and both end with the job.
+      API_TOKEN: only-for-this-job
+      API_URL: http://127.0.0.1:3471
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # npm 11, which made universal's lock file. npm 10 finds a package missing in it.
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            universal/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install both packages
+        run: |
+          (cd web && npm ci --no-audit --no-fund)
+          (cd universal && npm ci --no-audit --no-fund)
+      - name: Build the app for the emulator
+        working-directory: universal
+        env:
+          # The emulator reaches this machine at 10.0.2.2.
+          EXPO_PUBLIC_API_URL: http://10.0.2.2:3471
+          EXPO_PUBLIC_API_TOKEN: only-for-this-job
+        run: |
+          npx expo prebuild --platform android
+          cd android
+          ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --console=plain -q
+          ./gradlew --stop
+      - name: Start the web app on an empty database
+        working-directory: web
+        env:
+          SOMA_API_TOKEN: only-for-this-job
+          AUTH_SECRET: only-for-this-job
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f lib/db/schema.sql -f tests/e2e/seed.sql
+          nohup npx next dev -H 127.0.0.1 -p 3471 > "$RUNNER_TEMP/web.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -sf -m 60 -H "Authorization: Bearer $API_TOKEN" "$API_URL/api/nutrition/reminders" && exit 0
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/web.log"
+          exit 1
+      - name: Let the emulator use the processor's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Turn a reminder on and wait for it
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          OUT: ${{ runner.temp }}/shots
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          working-directory: universal
+          script: |
+            adb install -r android/app/build/outputs/apk/release/app-release.apk
+            node scripts/reminder-on-android.mjs
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reminder-pictures
+          path: |
+            ${{ runner.temp }}/shots
+            ${{ runner.temp }}/web.log
+          retention-days: 7
