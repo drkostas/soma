@@ -7,7 +7,10 @@
 /** Where the job has started soma's server. */
 export const server = "http://127.0.0.1:3471";
 
-/** A screen behind "More" has no tab, so its address opens it. */
+/**
+ * A screen behind "More" has no tab, so its address opens it. After Back the page stands where the row
+ * was, so its title is above the picture and the name of the card is what shows.
+ */
 export const screens = [
   { name: "01-food", shows: ["Day", "Trend"], pages: 8 },
   { name: "02-food-trend", tab: "Trend", shows: ["Trend"], pages: 4 },
@@ -16,11 +19,11 @@ export const screens = [
   { name: "05-more", tab: "More", shows: ["Everything beyond the main tabs"], pages: 3 },
   { name: "06-running", link: "running", shows: ["Running"], pages: 8 },
   { name: "07-running-route", row: "route-thumb-0", shows: [], pages: 3 },
-  { name: "08-back-from-route", back: true, shows: ["Running"] },
+  { name: "08-back-from-route", back: true, shows: ["Recent routes"] },
   { name: "09-activities", link: "activities", shows: ["Activities"], pages: 6 },
   { name: "10-workouts", link: "workouts", shows: ["Workouts"], pages: 8 },
   { name: "11-workout", row: "workout-row-0", shows: [], pages: 3 },
-  { name: "12-back-from-workout", back: true, shows: ["Workouts"] },
+  { name: "12-back-from-workout", back: true, shows: ["Recent workouts"] },
   { name: "13-sleep", link: "sleep", shows: ["Sleep & Recovery"], pages: 8 },
   { name: "14-playlist", link: "playlist", shows: ["Playlist"], pages: 4 },
   { name: "15-playlist-builder", link: "playlist-builder", shows: ["New playlist"], pages: 3 },
