@@ -32,6 +32,9 @@ export interface LineChartProps {
   series: ChartSeries[];
   /** x labels aligned to the value index. */
   labels?: string[];
+  /** Where each index stands on the x axis (a time, for uneven days), ascending. Without it every
+   *  index takes the same width (soma#1443). */
+  xs?: number[];
   height?: number;
   /** Format a left-axis y value (also the reference-line labels). */
   yFormat?: (v: number) => string;
@@ -72,7 +75,7 @@ export function chartDateLabel(iso: string): string {
 /** A compact react-native-svg line/scatter chart with y-axis labels, dated x
  *  ticks, an optional right axis, and optional tap-to-read cursor + callout. */
 export function LineChart(props: LineChartProps) {
-  const { series, labels, height = 120, yFormat, yFormatRight, refLine, refLines, refAreas, yMin, yMax, xTicks, yTicks, interactive, invertY, xBands, xLines, bands } = props;
+  const { series, labels, xs, height = 120, yFormat, yFormatRight, refLine, refLines, refAreas, yMin, yMax, xTicks, yTicks, interactive, invertY, xBands, xLines, bands } = props;
   const fmtL = yFormat ?? ((v: number) => String(Math.round(v)));
   const fmtR = yFormatRight ?? fmtL;
   const [active, setActive] = useState<number | null>(null);
@@ -125,7 +128,17 @@ export function LineChart(props: LineChartProps) {
   const padBottom = 6;
   const plotH = height - padTop - padBottom;
   const n = Math.max(...series.map((s) => s.values.length));
-  const xAt = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * VBW);
+  const xSpan = xs && xs.length === n && n > 1 ? xs[n - 1] - xs[0] : 0;
+  /** An index's place on the x axis, 0 at the left edge and 1 at the right. */
+  const fracAt = (i: number) => (n <= 1 ? 0 : xSpan > 0 ? (xs![i] - xs![0]) / xSpan : i / (n - 1));
+  const xAt = (i: number) => fracAt(i) * VBW;
+  /** The index nearest to a place on the x axis. */
+  const nearest = (f: number) => {
+    if (xSpan <= 0) return Math.max(0, Math.min(n - 1, Math.round(f * (n - 1))));
+    let best = 0;
+    for (let i = 1; i < n; i++) if (Math.abs(fracAt(i) - f) < Math.abs(fracAt(best) - f)) best = i;
+    return best;
+  };
   const yAtL = (v: number) => padTop + (invertY ? (v - loL) / rangeL : 1 - (v - loL) / rangeL) * plotH;
   const yAtR = (v: number) => padTop + (1 - (v - loR) / rangeR) * plotH;
   const yOf = (s: ChartSeries, v: number) => (s.axis === "right" ? yAtR(v) : yAtL(v));
@@ -133,13 +146,12 @@ export function LineChart(props: LineChartProps) {
   // x tick indices
   const tickCount = xTicks && xTicks > 2 ? Math.min(xTicks, n) : 2;
   const tickIdx = labels && labels.length >= 2
-    ? (tickCount <= 2 ? [0, n - 1] : Array.from({ length: tickCount }, (_, k) => Math.round((k / (tickCount - 1)) * (n - 1))))
+    ? (tickCount <= 2 ? [0, n - 1] : Array.from({ length: tickCount }, (_, k) => nearest(k / (tickCount - 1))))
     : [];
 
   const onTouchAt = (x: number) => {
     if (!interactive || plotW <= 0 || n <= 1) return;
-    const i = Math.max(0, Math.min(n - 1, Math.round((x / plotW) * (n - 1))));
-    setActive(i);
+    setActive(nearest(x / plotW));
   };
   const onLayout = (e: LayoutChangeEvent) => setPlotW(e.nativeEvent.layout.width);
   // SVG text is invisible to the accessibility tree; expose the reference labels so a
@@ -173,7 +185,7 @@ export function LineChart(props: LineChartProps) {
         rows: series
           .map((s) => ({ color: s.color, v: s.values[active], fmt: s.axis === "right" ? fmtR : fmtL, label: s.label }))
           .filter((r) => r.v != null && isFinite(Number(r.v))),
-        leftPct: n <= 1 ? 0 : (active / (n - 1)) * 100,
+        leftPct: fracAt(active) * 100,
       }
     : null;
 
@@ -349,7 +361,7 @@ export function LineChart(props: LineChartProps) {
             ) : (
               <View style={{ height: 14 }}>
                 {tickIdx.map((idx, k) => (
-                  <Text key={k} variant="micro" className="text-text-muted absolute" style={{ left: `${Math.max(0, Math.min(92, (idx / (n - 1)) * 100 - 3))}%` }}>
+                  <Text key={k} variant="micro" className="text-text-muted absolute" style={{ left: `${Math.max(0, Math.min(92, fracAt(idx) * 100 - 3))}%` }}>
                     {labels![idx] ? (String(labels![idx]).match(/^\d{4}-\d{2}-\d{2}/) ? chartDateLabel(String(labels![idx])) : String(labels![idx])) : ""}
                   </Text>
                 ))}
