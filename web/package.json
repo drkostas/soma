@@ -22,7 +22,7 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "fflate": "^0.8.3",
-    "garmin-auth": "^0.9.0",
+    "garmin-auth": "^0.9.1",
     "hevy2garmin": "^0.24.0",
     "lucide-react": "^0.575.0",
     "macro-engine-core": "https://github.com/drkostas/macro-engine/releases/download/core-v0.16.0/macro-engine-core-0.16.0.tgz",
