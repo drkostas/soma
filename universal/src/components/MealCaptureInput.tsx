@@ -10,7 +10,7 @@
  * Like the web box, it lets go of you immediately. The sentence is posted, an acknowledgement
  * appears, and the meal fills itself in behind you.
  */
-import { forwardRef, useEffect, useState } from "react";
+import { forwardRef, useEffect, useState, type ComponentRef } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Text, Card, Button } from "soma-style";
@@ -26,7 +26,7 @@ interface Props {
   onCaptured?: (id: number) => void;
 }
 
-export const MealCaptureInput = forwardRef<TextInput, Props>(function MealCaptureInput(
+export const MealCaptureInput = forwardRef<ComponentRef<typeof TextInput>, Props>(function MealCaptureInput(
   { slot, onCaptured }, ref,
 ) {
   const [text, setText] = useState("");

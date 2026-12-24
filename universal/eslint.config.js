@@ -16,6 +16,8 @@ const baseline = {
   "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", ignoreRestSiblings: true }],
   "@typescript-eslint/array-type": "warn",
   "import/no-duplicates": "warn",
+  // TypeScript already checks the names of a namespace, and this rule cannot read the enums that Expo 58 publishes.
+  "import/namespace": "off",
 };
 
 // A rule may only be tuned inside a config object that registers its plugin, so the overrides

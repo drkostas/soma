@@ -30,7 +30,7 @@ jobs:
           key: ${{ runner.os }}-node22-universal-${{ hashFiles('universal/package-lock.json') }}
       - name: Install
         if: steps.npm-cache.outputs.cache-hit != 'true'
-        run: npm ci || npm install
+        run: npm ci --no-audit --no-fund
       - name: Typecheck
         run: npm run typecheck
       - name: Lint

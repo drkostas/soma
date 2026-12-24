@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
 import { Pressable, View, type ScrollView } from "react-native";
 import { Text, Button } from "soma-style";
 import { tourBoxPosition, tourMove, type TourMove, type TourRect, type TourStep } from "macro-engine-core";
@@ -14,20 +14,20 @@ const STEPS: (TourStep & { target: TourTarget | "none" })[] = [
 ];
 
 const BOX_WIDTH = 340;
-const measured = (v: View) => new Promise<TourRect>((done) => v.measureInWindow((left, top, width, height) => done({ left, top, width, height })));
+const measured = (v: ComponentRef<typeof View>) => new Promise<TourRect>((done) => v.measureInWindow((left, top, width, height) => done({ left, top, width, height })));
 
 const settle = () => new Promise((r) => setTimeout(r, 120));
 
 /** The guided tour of the nutrition screen (#1376). It lies over the screen, scrolls each target into view and points at it. */
 export function NutritionTour({ scroll, targets, onDone }: {
-  scroll: RefObject<ScrollView | null>;
-  targets: RefObject<Partial<Record<TourTarget, View | null>>>;
+  scroll: RefObject<ComponentRef<typeof ScrollView> | null>;
+  targets: RefObject<Partial<Record<TourTarget, ComponentRef<typeof View> | null>>>;
   onDone: () => void;
 }) {
   const [index, setIndex] = useState(0);
   const [boxHeight, setBoxHeight] = useState(0);
   const [at, setAt] = useState<{ step: number; target: TourRect | null; width: number; height: number } | null>(null);
-  const cover = useRef<View>(null);
+  const cover = useRef<ComponentRef<typeof View>>(null);
   const offset = useRef(0);
   const started = useRef(false);
   const step = STEPS[index];
