@@ -67,7 +67,7 @@ jobs:
         run: |
           nohup npm run start -- --hostname 127.0.0.1 --port 3471 > "$RUNNER_TEMP/server.log" 2>&1 &
           curl -sSf --retry 60 --retry-delay 1 --retry-connrefused --max-time 10 http://127.0.0.1:3471/api/version
-      - uses: drkostas/soma-style/app-pictures@c3f029f0c94b729f8edf85f0e591e78b2bd99fc7
+      - uses: drkostas/soma-style/app-pictures@34d4f0f3b1de53f499d88d0605f7fb29f6d04ae5
       - name: What the server said
         if: always()
         run: tail -100 "$RUNNER_TEMP/server.log"
