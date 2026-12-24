@@ -1,15 +1,13 @@
 /**
  * Banister impulse-response fit — TS port of the DB glue in
- * sync/src/training_engine/banister.py. The model itself (predict + the
- * differential-evolution fit that matches scipy) lives in the `banister` npm
- * package (drkostas/banister, verified against scipy in Phase-0); this module
+ * sync/src/training_engine/banister.py. The model itself (predict + the fit)
+ * lives in the `banister` npm package (drkostas/banister); this module
  * is the soma-specific DB layer: anchor detection from Garmin runs, daily-load
  * loading (same cross-modal signal as the PMC), and fit_from_db which stores
  * banister_params. Stage: training engine (#187). DB-only.
  *
- * The DE fit is stochastic, so fitted params / current_vdot are close to but
- * not bit-identical to the Python (scipy) fit — this is a model fit, not a
- * deterministic transform.
+ * Since banister 0.16.0 the fit finds the best settings exactly, and the same
+ * data always gives the same answer. The Python version searched at random.
  */
 import { banisterPredict, fitBanister, DEFAULT_PARAMS, dailyLoadSeries, detectAnchorRuns, mergeRaceAnchors, daysBetween, type BanisterParams, type DailyLoad, type Anchor, type RunInput, type AnchorRun, type RaceResultInput } from "banister";
 import type { QueryFn } from "./db";
