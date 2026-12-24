@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ScrollView, View, RefreshControl, TextInput, Pressable } from "react-native";
 import { Text, Card, Badge, SegmentedControl, ProgressBar, Button, Modal, Pill, PillGroup, Sparkline } from "soma-style";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -110,15 +110,15 @@ export default function NutritionScreen() {
   // Arriving from the widget: ?capture=1 focuses the box so the keyboard, and therefore its
   // microphone, is already up. A home-screen widget cannot take text or voice itself, so this
   // deep link is the whole of "say what you ate from the widget".
-  const captureRef = useRef<TextInput>(null);
+  const captureRef = useRef<ComponentRef<typeof TextInput>>(null);
   // Bumped on every send so the status strip refetches at once. A counter, not a boolean,
   // because two sends in a row must both appear.
   const [captureVersion, setCaptureVersion] = useState(0);
   const { capture, tour } = useLocalSearchParams<{ capture?: string; tour?: string }>();
   // The guided tour (#1376), after the setup or from the settings screen.
   const router = useRouter();
-  const scrollRef = useRef<ScrollView>(null);
-  const tourTargets = useRef<Partial<Record<TourTarget, View | null>>>({});
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const tourTargets = useRef<Partial<Record<TourTarget, ComponentRef<typeof View> | null>>>({});
   // A change of the food log can make a reminder needless, or needed again.
   useEffect(() => { if (data) void syncReminders(); }, [data]);
   useEffect(() => {
