@@ -137,7 +137,8 @@
       "NATIVE_X_GARMIN_USER_AGENT": "used inside GarminClient, which soma uses",
       "NEEDS_MFA": "used inside GarminAuth, which soma uses",
       "rateLimitedCall": "used inside RateLimiter, which soma uses",
-      "TOKEN_FILE_NAME": "used inside GarminAuth, which soma uses"
+      "TOKEN_FILE_NAME": "used inside GarminAuth, which soma uses",
+      "WORKER_LOGIN_STATUSES": "the list behind the status type of createSsoWorkerClient, which soma uses"
     },
     "banister": {
       "computeCorrelations": "used inside calibrate, which soma uses",
