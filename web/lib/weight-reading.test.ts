@@ -9,9 +9,9 @@ const ok = (r: Parameters<typeof acceptWeight>[0], tz = "Europe/Helsinki") => {
 };
 
 describe("acceptWeight", () => {
-  it("takes a real Arboleaf reading and converts to grams", () => {
+  it("takes a reading of a scale and converts to grams", () => {
     const row = ok({ weightKg: 81.4, bodyFatPct: 18.2, at: "2026-09-24T05:12:00Z", externalId: "hc-1" });
-    expect(row.weightGrams).toBe(73400);
+    expect(row.weightGrams).toBe(81400);
     expect(row.bodyFatPct).toBe(18.2);
     expect(row.externalId).toBe("hc-1");
     expect(row.sourceType).toBe("HEALTH_CONNECT");
@@ -44,7 +44,7 @@ describe("acceptWeight", () => {
 
   it("drops a nonsense body composition instead of the whole reading", () => {
     const row = ok({ weightKg: 81.4, bodyFatPct: 180, bmi: 0, muscleMassKg: -2 });
-    expect(row.weightGrams).toBe(73400);
+    expect(row.weightGrams).toBe(81400);
     expect(row.bodyFatPct).toBeNull();
     expect(row.bmi).toBeNull();
     expect(row.muscleMassGrams).toBeNull();

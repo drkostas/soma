@@ -23,13 +23,13 @@ describe("distanceFields", () => {
 
 describe("previewLine", () => {
   it("asks for the time until it can be read", () => {
-    expect(previewLine("half", "", "1:4", null)).toBe("Type the time as 43:27 or 1:52:30.");
-    expect(previewLine("other", "", "33:10", null)).toBe("Type the time as 43:27 or 1:52:30.");
+    expect(previewLine("half", "", "1:4", null)).toBe("Type the time as 43:27 or 1:43:27.");
+    expect(previewLine("other", "", "33:10", null)).toBe("Type the time as 43:27 or 1:43:27.");
   });
 
   it("gives the VDOT the race implies, and the model's beside it when there is one", () => {
-    expect(previewLine("half", "", "1:52:30", null)).toMatch(/^This race means VDOT \d+\.\d\.$/);
-    expect(previewLine("half", "", "1:52:30", 47.25)).toMatch(/^This race means VDOT \d+\.\d\. The model's VDOT today is 47\.3\.$/);
+    expect(previewLine("half", "", "1:43:27", null)).toMatch(/^This race means VDOT \d+\.\d\.$/);
+    expect(previewLine("half", "", "1:43:27", 47.25)).toMatch(/^This race means VDOT \d+\.\d\. The model's VDOT today is 47\.3\.$/);
   });
 
   it("warns before saving when no real race gives that VDOT", () => {
