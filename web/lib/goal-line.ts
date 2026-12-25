@@ -33,3 +33,19 @@ export function goalLineFrom<T extends { date: string; weight: number; bf: numbe
   const at = (a: number, b: number) => Math.round((a + (b - a) * part) * 10) / 10;
   return [{ date: from, weight: at(start.weight, end.weight), bf: at(start.bf, end.bf) }, end];
 }
+
+/**
+ * The first point of the goal line (#1455). A goal starts on the day it was set, at the weight known
+ * on that day, so a weigh-in weeks later does not move the start. When that day is not known, it is
+ * the first tracked day, at the first weight from then on. The weights are in order of date.
+ */
+export function goalLineStart(
+  weights: readonly { date: string; weight: number }[],
+  setOn: string | null | undefined,
+  firstTracked: string,
+): { date: string; weight: number | null } {
+  const date = setOn || firstTracked;
+  const before = setOn ? weights.filter((w) => w.date <= date).at(-1) : undefined;
+  const at = before ?? weights.find((w) => w.date >= date) ?? weights.at(-1);
+  return { date, weight: at?.weight ?? null };
+}

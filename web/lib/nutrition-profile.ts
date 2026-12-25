@@ -53,14 +53,21 @@ export function checkProfilePatch(patch: unknown, today: string): Checked {
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, values: r.values };
 }
 
-/** Stores checked values. A new body fat estimate changes the fat-free mass that is stored beside it. */
-export async function saveProfile(sql: QueryFn, values: Partial<ProfileValues>): Promise<void> {
+/**
+ * Stores checked values. A new body fat estimate changes the fat-free mass that is stored beside it.
+ * A different goal, in its body fat or its date, begins on `today`, and the charts draw its line from
+ * that day (#1455). Saving the same goal again leaves its first day alone.
+ */
+export async function saveProfile(sql: QueryFn, values: Partial<ProfileValues>, today: string): Promise<void> {
   const change = JSON.stringify(values);
   await sql`
     UPDATE nutrition_profile p SET
       target_bf_pct = n.target_bf_pct, target_date = n.target_date, estimated_bf_pct = n.estimated_bf_pct,
       daily_deficit = n.daily_deficit, tdee_estimate = n.tdee_estimate, height_cm = n.height_cm, sex = n.sex,
       estimated_ffm_kg = CASE WHEN ${change}::jsonb ? 'estimated_bf_pct' THEN p.weight_kg * (1 - n.estimated_bf_pct / 100) ELSE p.estimated_ffm_kg END,
+      deficit_phase_start_date = CASE
+        WHEN (n.target_bf_pct, n.target_date) IS DISTINCT FROM (cur.target_bf_pct, cur.target_date) THEN ${today}::date
+        ELSE p.deficit_phase_start_date END,
       updated_at = now()
     FROM nutrition_profile cur, jsonb_populate_record(cur, ${change}::jsonb) n
     WHERE p.id = 1 AND cur.id = 1`;
