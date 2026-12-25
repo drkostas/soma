@@ -225,10 +225,9 @@ export async function POST(req: NextRequest) {
   const sentinelJson =
     sentinel_exercises != null ? JSON.stringify(sentinel_exercises) : null;
 
-  // The goal line starts on the day the goal was set (#1455), so a setup done again with the same goal keeps its day.
   const today = await todayForRequest();
   await sql`
-    INSERT INTO nutrition_profile AS p (
+    INSERT INTO nutrition_profile (
       id, weight_kg, estimated_bf_pct, target_bf_pct,
       target_date, tdee_estimate, daily_deficit, estimated_ffm_kg,
       height_cm, age, sex, vo2max, sentinel_exercises,
@@ -253,7 +252,11 @@ export async function POST(req: NextRequest) {
       sex                 = EXCLUDED.sex,
       vo2max              = EXCLUDED.vo2max,
       sentinel_exercises  = EXCLUDED.sentinel_exercises,
-      deficit_phase_start_date = CASE WHEN (EXCLUDED.target_bf_pct, EXCLUDED.target_date) IS DISTINCT FROM (p.target_bf_pct, p.target_date) THEN EXCLUDED.deficit_phase_start_date ELSE p.deficit_phase_start_date END,
+      -- A different goal begins now, the same one keeps the day it was set (#1455).
+      deficit_phase_start_date = CASE
+        WHEN (EXCLUDED.target_bf_pct, EXCLUDED.target_date)
+          IS DISTINCT FROM (nutrition_profile.target_bf_pct, nutrition_profile.target_date)
+        THEN EXCLUDED.deficit_phase_start_date ELSE nutrition_profile.deficit_phase_start_date END,
       updated_at          = NOW()
   `;
 

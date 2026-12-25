@@ -1,4 +1,4 @@
-/** Places dates on a time axis, says where the goal line begins (#1455) and cuts it to the part a chart shows (#1443). */
+/** Places dates on a time axis and cuts the goal line to the part a chart shows (#1443). */
 const DAY_MS = 86400000;
 
 /** Noon UTC of a calendar day, so a day has the same place in every time zone. */
@@ -35,15 +35,30 @@ export function goalLineFrom<T extends { date: string; weight: number; bf: numbe
 }
 
 /**
- * The day the goal line begins: the day the goal was last changed or the day the present phase began,
- * whichever is later. When neither is known, the start of the present stretch of counted days, and
- * without one the first tracked day. A line from the first tracked day says nothing to a person who
- * has tracked for a year, because it ended months before the chart begins.
+ * The day the present goal began: the day it was last changed or the day the present phase began,
+ * whichever is later. When neither is known, the start of the present stretch of counted days. Null
+ * when there is none, and the line then starts on the first tracked day.
  */
-export function goalStartDay(
-  days: { goalSetOn?: string | null; phaseSince?: string | null; stretchSince?: string | null; firstTracked?: string | null },
+export function goalBegan(
+  days: { goalSetOn?: string | null; phaseSince?: string | null; stretchSince?: string | null },
   today: string,
-): string {
+): string | null {
   const known = [days.goalSetOn, days.phaseSince].filter((d): d is string => Boolean(d) && d! <= today).sort();
-  return known.at(-1) ?? days.stretchSince ?? days.firstTracked ?? today;
+  return known.at(-1) ?? days.stretchSince ?? null;
+}
+
+/**
+ * The first point of the goal line (#1455). A goal starts on the day it was set, at the weight known
+ * on that day, so a weigh-in weeks later does not move the start. When that day is not known, it is
+ * the first tracked day, at the first weight from then on. The weights are in order of date.
+ */
+export function goalLineStart(
+  weights: readonly { date: string; weight: number }[],
+  setOn: string | null | undefined,
+  firstTracked: string,
+): { date: string; weight: number | null } {
+  const date = setOn || firstTracked;
+  const before = setOn ? weights.filter((w) => w.date <= date).at(-1) : undefined;
+  const at = before ?? weights.find((w) => w.date >= date) ?? weights.at(-1);
+  return { date, weight: at?.weight ?? null };
 }

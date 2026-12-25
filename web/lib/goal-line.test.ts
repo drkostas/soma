@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayTime, goalLineFrom, goalStartDay, timeDay, timeTicks } from "./goal-line";
+import { dayTime, goalBegan, goalLineFrom, goalLineStart, timeDay, timeTicks } from "./goal-line";
 
 const line = [
   { date: "2026-01-01", weight: 80, bf: 20 },
@@ -39,23 +39,42 @@ describe("the time axis", () => {
   });
 });
 
-describe("goalStartDay", () => {
-  const today = "2026-12-25", firstTracked = "2025-12-25";
+describe("goalBegan", () => {
+  const today = "2026-12-25";
   it("is the later of the goal's day and the phase's day", () => {
-    expect(goalStartDay({ goalSetOn: "2026-10-19", phaseSince: "2026-09-01", firstTracked }, today)).toBe("2026-10-19");
-    expect(goalStartDay({ goalSetOn: "2026-08-01", phaseSince: "2026-09-01", firstTracked }, today)).toBe("2026-09-01");
-    expect(goalStartDay({ goalSetOn: null, phaseSince: "2026-09-01", firstTracked }, today)).toBe("2026-09-01");
+    expect(goalBegan({ goalSetOn: "2026-10-19", phaseSince: "2026-09-01" }, today)).toBe("2026-10-19");
+    expect(goalBegan({ goalSetOn: "2026-08-01", phaseSince: "2026-09-01" }, today)).toBe("2026-09-01");
+    expect(goalBegan({ goalSetOn: null, phaseSince: "2026-09-01" }, today)).toBe("2026-09-01");
   });
   it("is the start of the present stretch when neither is known, and only then", () => {
-    expect(goalStartDay({ goalSetOn: null, phaseSince: null, stretchSince: "2026-11-02", firstTracked }, today)).toBe("2026-11-02");
-    expect(goalStartDay({ goalSetOn: "2026-10-19", stretchSince: "2026-11-02", firstTracked }, today)).toBe("2026-10-19");
-  });
-  it("is the first tracked day without a stretch, and today without any day", () => {
-    expect(goalStartDay({ goalSetOn: null, phaseSince: null, stretchSince: null, firstTracked }, today)).toBe(firstTracked);
-    expect(goalStartDay({}, today)).toBe(today);
+    expect(goalBegan({ goalSetOn: null, phaseSince: null, stretchSince: "2026-11-02" }, today)).toBe("2026-11-02");
+    expect(goalBegan({ goalSetOn: "2026-10-19", stretchSince: "2026-11-02" }, today)).toBe("2026-10-19");
+    expect(goalBegan({}, today)).toBeNull();
   });
   it("leaves out a day that has not come yet", () => {
-    expect(goalStartDay({ goalSetOn: "2026-12-26", phaseSince: "2026-09-01", firstTracked }, today)).toBe("2026-09-01");
-    expect(goalStartDay({ goalSetOn: today, phaseSince: null, firstTracked }, today)).toBe(today);
+    expect(goalBegan({ goalSetOn: "2026-12-26", phaseSince: "2026-09-01" }, today)).toBe("2026-09-01");
+    expect(goalBegan({ goalSetOn: today, phaseSince: null }, today)).toBe(today);
+  });
+});
+
+describe("goalLineStart", () => {
+  const weights = [
+    { date: "2026-01-01", weight: 80 },
+    { date: "2026-03-01", weight: 78 },
+    { date: "2026-03-20", weight: 76 },
+  ];
+  it("starts on the day the goal was set, at the weight known that day", () => {
+    expect(goalLineStart(weights, "2026-03-05", "2026-01-01")).toEqual({ date: "2026-03-05", weight: 78 });
+    expect(goalLineStart(weights, "2026-03-20", "2026-01-01")).toEqual({ date: "2026-03-20", weight: 76 });
+  });
+  it("takes the first weigh-in after a goal set before any weigh-in", () => {
+    expect(goalLineStart(weights, "2025-12-30", "2026-01-01")).toEqual({ date: "2025-12-30", weight: 80 });
+  });
+  it("starts on the first tracked day when the goal's day is not known", () => {
+    expect(goalLineStart(weights, null, "2026-02-01")).toEqual({ date: "2026-02-01", weight: 78 });
+    expect(goalLineStart(weights, null, "2026-04-01")).toEqual({ date: "2026-04-01", weight: 76 });
+  });
+  it("has no weight without a weigh-in", () => {
+    expect(goalLineStart([], "2026-03-05", "2026-01-01")).toEqual({ date: "2026-03-05", weight: null });
   });
 });

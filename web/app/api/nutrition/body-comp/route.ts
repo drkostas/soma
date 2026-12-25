@@ -10,9 +10,9 @@ import { readDayEstimates } from "@/lib/day-estimate";
 import { isMissingRelation, warnMissingRelationOnce } from "@/lib/missing-relation";
 import { todayForRequest } from "@/lib/request-tz";
 import { bodyCompositionOn } from "@/lib/body-composition";
+import { goalBegan, goalLineStart } from "@/lib/goal-line";
 import { modePhaseOn, readModes, readModeSettings } from "@/lib/diet-mode";
 import { energyDensityText, readEnergyDensity } from "@/lib/energy-density";
-import { goalStartDay } from "@/lib/goal-line";
 
 
 /** What the trajectory looks like before any nutrition table exists. */
@@ -354,15 +354,14 @@ async function trajectory() {
   // earlier phase. A bulk and the cut after it add up to about nothing, which says nothing about either (#1455).
   const inPhase = dailyDeficits.filter(d => !phaseSince || d.date >= phaseSince);
   const win = deficitWindow(inPhase.map(d => ({ date: d.date, closed: d.closed, coverage: d.coverage, deficit: d.deficit, counted: d.counted })), todayStr);
-  // Goal line: from the day this goal or this phase began (goalStartDay), loses the deficit over the calories in a kilogram each day
+  // Goal line: from the day this goal or this phase began, else the first tracked day, loses the deficit over the calories in a kilogram each day
   const goalLine: { date: string; weight: number; bf: number }[] = [];
-  const dietStartDate = goalStartDay(
-    { goalSetOn: profile.goal_set_on, phaseSince, stretchSince: win.active ? win.start : null, firstTracked: firstNutritionDay[0]?.d },
-    today,
+  const { date: dietStartDate, weight: startWeight } = goalLineStart(
+    weights,
+    goalBegan({ goalSetOn: profile.goal_set_on, phaseSince, stretchSince: win.active ? win.start : null }, today),
+    firstNutritionDay[0]?.d || today,
   );
-  // Find the weight closest to diet start date
-  const dietStartWeight = weights.find(w => w.date >= dietStartDate)?.weight
-    || weights[weights.length - 1]?.weight || currentWeight;
+  const dietStartWeight = startWeight ?? currentWeight;
   if (dietStartWeight > targetWeight) {
     const startDate = new Date(dietStartDate + "T12:00");
     const dailyLossKg = deficit / density.kcalPerKg;
