@@ -42,7 +42,7 @@ interface BodyCompData {
     closedDeficitDays: number;
     totalActualDeficit: number;
     /** The window every summed number refers to (#728). Absent on older payloads. */
-    window?: { start: string | null; end: string | null; countedDays: number; active: boolean; label: string };
+    window?: { start: string | null; end: string | null; countedDays: number; active: boolean; label: string; estimate?: string | null };
   };
   weights: { date: string; weight: number; smoothed: number; bf: number; smoothedBf: number }[];
   goalLine: { date: string; weight: number; bf: number }[];
@@ -259,6 +259,11 @@ export function BodyCompChart() {
             <span className="text-muted-foreground">&middot;</span>
             <span className={`font-medium ${statusColor}`}>{statusText}</span>
           </div>
+          {profile.window?.active && profile.window.estimate && (
+            <div className="text-[10px] text-center text-muted-foreground mt-1" data-testid="bodycomp-estimate">
+              {profile.window.estimate}
+            </div>
+          )}
           {profile.targetDatePassed && (
             <div className="text-[10px] text-center text-rose-500 mt-1">
               Consider extending your target date or adjusting your goal

@@ -148,6 +148,9 @@ function StatusCard({ p }: { p: BodyComp["profile"] }) {
           {p.window.start ? ` · last window ${shortLabel(p.window.start)} → ${shortLabel(p.window.end ?? p.window.start)}, ${p.window.countedDays} counted day${p.window.countedDays === 1 ? "" : "s"}` : ""}
         </Text>
       ) : null}
+      {p.window?.active && p.window.estimate ? (
+        <Text variant="micro" className="text-text-muted" testID="bodycomp-estimate">{p.window.estimate}</Text>
+      ) : null}
       {p.requiredDeficit != null && p.requiredDeficit > 0 ? (
         <Text variant="micro" className="text-text-muted">
           Need {Math.round(p.requiredDeficit).toLocaleString()} kcal/day{p.targetDate ? ` to hit ${shortLabel(p.targetDate)}` : ""}
