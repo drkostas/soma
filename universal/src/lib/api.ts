@@ -1322,13 +1322,13 @@ export interface IngredientProposal {
   fat_per_100g: number | null; fiber_per_100g: number | null;
   source: string; source_id: string; source_url: string; confidence: number; rationale: string; flags: string[];
 }
-export async function researchIngredient(query: string): Promise<{ query: string; proposals: IngredientProposal[]; warnings: string[] }> {
+export async function researchIngredient(query: string): Promise<{ query: string; proposals: IngredientProposal[]; warnings: string[]; known: { id: string; name: string } | null }> {
   const r = await fetch(`${API_BASE}/api/nutrition/ingredients/research`, {
     method: "POST", headers: { "Content-Type": "application/json", ...AUTH_HEADERS }, body: JSON.stringify({ query }),
   });
-  const j = (await r.json().catch(() => ({}))) as { error?: string; query?: string; proposals?: IngredientProposal[]; warnings?: string[] };
+  const j = (await r.json().catch(() => ({}))) as { error?: string; query?: string; proposals?: IngredientProposal[]; warnings?: string[]; known?: { id: string; name: string } | null };
   if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
-  return { query: j.query ?? query, proposals: j.proposals ?? [], warnings: j.warnings ?? [] };
+  return { query: j.query ?? query, proposals: j.proposals ?? [], warnings: j.warnings ?? [], known: j.known ?? null };
 }
 /** The third source (soma#933): the local Claude Code estimates a food neither table has. Slow (10-30 s);
  *  the answer is a proposal marked as an estimate (source "claude", flag "estimated", capped confidence). */

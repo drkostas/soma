@@ -52,6 +52,15 @@
           "speechRecognitionPermission": "soma turns what you say about a meal into text on your device."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "soma uses the camera to read the barcode of a food you want to log.",
+          "microphonePermission": "soma uses the microphone so you can say what you ate instead of typing it.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
       "expo-background-task",
       [
         "expo-notifications",

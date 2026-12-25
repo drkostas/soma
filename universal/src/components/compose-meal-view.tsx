@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { View, ScrollView, TextInput, Pressable, ActivityIndicator } from "react-native";
 import { IngredientResearchSheet } from "./ingredient-research-sheet";
+import { BarcodeScanner } from "./barcode-scanner";
 import { Text, Button } from "soma-style";
 import {
   logComposedMeal, deleteMeal, restoreLog, savePreset,
@@ -10,7 +11,7 @@ import {
 } from "../lib/api";
 import {
   solvePortions, computeItemMacros, rankIngredients, recentlyUsed, quickAddDefaults, canQuickAdd, isEstimated,
-  favouriteIngredients, withFavourite, startVariations, activeVariation, addVariation, setActivePortions, switchVariation, removeVariation,
+  favouriteIngredients, withFavourite, startVariations, activeVariation, addVariation, setActivePortions, switchVariation, removeVariation, cleanBarcode,
   type Ingredient as MEIngredient,
 } from "macro-engine-core";
 import { VariationStrip } from "./variation-strip";
@@ -75,6 +76,7 @@ export function ComposeMealView({
 }) {
   const [search, setSearch] = useState("");
   const [researchOpen, setResearchOpen] = useState(false);
+  const [scanning, setScanning] = useState(false);
   // Beyond the catalog (soma#934): candidates from USDA / Open Food Facts loaded on demand, a Claude
   // estimate, the ingredients confirmed in this session (usable before the parent's refetch lands),
   // and the candidate being edited in the sheet.
@@ -217,12 +219,21 @@ export function ComposeMealView({
   }
 
   // ── Beyond the catalog: search more (USDA + Open Food Facts), estimate with Claude, one-tap add ──
-  async function searchMore() {
-    if (query.length < 2) return;
+  async function searchMore(q = query) {
+    if (q.length < 2) return;
     setMoreBusy(true); setSourceErr(null);
-    try { const r = await researchIngredient(query); setMore({ query, proposals: r.proposals, warnings: r.warnings }); }
+    try {
+      const r = await researchIngredient(q);
+      // A barcode that is already in the catalog goes straight into the meal.
+      if (r.known && byId.has(r.known.id)) { if (!grams[r.known.id]) add(r.known.id); setSearch(""); return; }
+      setMore({ query: q, proposals: r.proposals, warnings: r.warnings });
+    }
     catch (e) { setSourceErr(String((e as Error).message ?? e)); }
     finally { setMoreBusy(false); }
+  }
+  function scanned(code: string) {
+    setScanning(false); setSearch(code);
+    void searchMore(code);
   }
   async function askClaude() {
     if (query.length < 2) return;
@@ -505,14 +516,18 @@ export function ComposeMealView({
       ) : null}
 
       {/* Search + category-grouped ingredient picker */}
-      <TextInput
-        testID="compose-search"
-        placeholder="Search ingredients…"
-        placeholderTextColor="#5a7a8a"
-        value={search}
-        onChangeText={setSearch}
-        className="rounded-md border border-border-subtle px-3 py-2 text-text"
-      />
+      <View className="flex-row items-center gap-2">
+        <TextInput
+          testID="compose-search"
+          placeholder="Search ingredients…"
+          placeholderTextColor="#5a7a8a"
+          value={search}
+          onChangeText={setSearch}
+          className="flex-1 rounded-md border border-border-subtle px-3 py-2 text-text"
+        />
+        <Button testID="scan-barcode" label="Scan" variant="ghost" size="sm" accessibilityLabel="Scan a barcode" onPress={() => setScanning(true)} />
+      </View>
+      {scanning ? <BarcodeScanner onCode={scanned} onClose={() => setScanning(false)} /> : null}
       {sourceErr ? <Text variant="micro" className="text-danger">{sourceErr}</Text> : null}
       <ScrollView className="max-h-72" keyboardShouldPersistTaps="handled">
         {query ? (
@@ -551,12 +566,12 @@ export function ComposeMealView({
                 {more.warnings.map((w) => <Text key={w} variant="micro" className="text-warm">{w}</Text>)}
               </View>
             ) : (
-              <Pressable testID="search-more" onPress={searchMore} disabled={moreBusy} className="flex-row items-center justify-center gap-2 rounded-md border border-border-subtle py-2">
+              <Pressable testID="search-more" onPress={() => void searchMore()} disabled={moreBusy} className="flex-row items-center justify-center gap-2 rounded-md border border-border-subtle py-2">
                 {moreBusy ? <ActivityIndicator size="small" /> : null}
                 <Text variant="caption" className="text-teal">{moreBusy ? "Searching USDA & Open Food Facts\u2026" : "Search USDA & Open Food Facts for \u201c" + query + "\u201d"}</Text>
               </Pressable>
             )}
-            {more?.query === query ? (
+            {more?.query === query && !cleanBarcode(query) ? (
               estimate?.query === query ? (
                 <View className="gap-1">
                   <Text variant="micro" className="text-text-muted">Estimated by Claude</Text>
