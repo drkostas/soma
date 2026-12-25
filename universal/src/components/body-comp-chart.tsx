@@ -188,10 +188,11 @@ export function BodyCompChart({ visible }: { visible: boolean }) {
   const bfGoal = lineOn(wAxis, goal, "bf");
 
   // Cumulative deficit on a daily axis extended by web's goal-pace line.
-  const dAxis = dailyDeficits.map((d) => d.date);
   const counted = dailyDeficits.filter((d) => d.cumulative != null);
   const firstCounted = counted.length ? counted[0].date : null;
-  const { axis: cAxis, pace: goalPace } = goalPaceSeries(dAxis, profile, goalDeficit, firstCounted);
+  // The chart begins with the current window. Nothing is summed before it (#1455).
+  const sumDays = dailyDeficits.map((d) => d.date).filter((d) => !firstCounted || d >= firstCounted);
+  const { axis: cAxis, pace: goalPace } = goalPaceSeries(sumDays, profile, goalDeficit, firstCounted);
   const cLabels = cAxis.map(shortLabel);
   const cumulative = alignBy(cAxis, dailyDeficits.filter((d) => d.cumulative != null), "cumulative");
   const countedDays = profile.window?.countedDays ?? counted.length;
@@ -215,7 +216,7 @@ export function BodyCompChart({ visible }: { visible: boolean }) {
   // Burn vs eaten: web stacks the burn components (BMR + daily activity + run + gym) per day,
   // draws the eaten calories as dots, and a stepped goal line (burn − daily deficit goal).
   // Days outside the current window are faded, not summed.
-  const dLabels = dAxis.map(shortLabel);
+  const dLabels = dailyDeficits.map((d) => shortLabel(d.date));
   const has = (k: "bmr" | "dailyActivity" | "runCal" | "gymCal") => dailyDeficits.some((d) => d[k] != null);
   const comp = (k: "bmr" | "dailyActivity" | "runCal" | "gymCal") => dailyDeficits.map((d) => (d[k] != null ? (d[k] as number) : d.totalBurn != null && k === "bmr" && !has("dailyActivity") ? d.totalBurn : null));
   const eaten = dailyDeficits.map((d) => (d.consumed != null ? d.consumed : null));
