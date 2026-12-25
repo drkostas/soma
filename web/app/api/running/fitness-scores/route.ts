@@ -9,7 +9,7 @@ import { todayForRequest } from "@/lib/request-tz";
  * app/running/page.tsx.
  */
 export async function GET() {
-  // His calendar date on the device making this request, never the database's New York clock.
+  // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   // Match web exactly: getFitnessScores uses a fixed 12-month window and ignores
   // the range selector, so the app must too (else its scores diverge from web).

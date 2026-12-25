@@ -1,14 +1,14 @@
 /**
- * What he actually said, read by a real model on the Mac rather than by the phone.
+ * What the person actually said, read by a real model on the Mac rather than by the phone.
  *
  * ⛔ NO CLAUDE MODEL TAKES AUDIO. This was worth checking before building anything, because the
  * ask was for the voice itself to reach the agent the way it reaches the Claude app. It does not:
  * the Claude app transcribes too. So the honest best is a far better transcript, and keeping the
  * recording so a bad one can be re-read later instead of being the only record of the meal.
  *
- * The phone's recogniser still runs, because he needs to see words appear while he talks and to be
+ * The phone's recogniser still runs, because they need to see words appear while they talk and to be
  * able to fix one before sending. Its transcript is the fallback, not the source: see
- * `textForAgent`, which hands his own edit back the moment he touches the box.
+ * `textForAgent`, which hands their own edit back the moment they touch the box.
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -74,7 +74,7 @@ export function parseTranscription(stdout: string): Transcription | null {
 }
 
 /**
- * The text his own words became, or null on any failure.
+ * The text their own words became, or null on any failure.
  *
  * Null is a normal answer, not an error to propagate: a missing python, a model that will not load
  * or a file that will not decode must all leave the phone's transcript standing rather than lose
@@ -115,9 +115,9 @@ export async function transcribeAudio(
 /**
  * Which words the agent should read for one message.
  *
- * ⛔ HIS EDIT ALWAYS WINS. The phone fills the box while he speaks and he can correct a word before
+ * ⛔ THEIR EDIT ALWAYS WINS. The phone fills the box while they speak and they can correct a word before
  * sending, so replacing the box's text with whisper's reading would throw that correction away.
- * `heard` is what the recogniser put there; when the box still matches it he never touched it, and
+ * `heard` is what the recogniser put there; when the box still matches it they never touched it, and
  * the better reading is safe to use.
  */
 export function textForAgent(

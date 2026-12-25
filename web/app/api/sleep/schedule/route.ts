@@ -17,7 +17,7 @@ const stddev = (a: number[]) => {
  * getSleepSchedule + getSleepRegularity in app/sleep/page.tsx.
  */
 export async function GET(request: Request) {
-  // His calendar date on the device making this request, never the database's New York clock.
+  // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   const { searchParams } = new URL(request.url);
   const range = searchParams.get("range") || "30d";

@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
    training status stay all-time, as on web. */
 
 export async function GET(request: Request) {
-  // His calendar date on the device making this request, never the database's New York clock.
+  // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   const sql = getDb();
   // Match web: scope summary/HR-dist/recent-runs and the pace/VO2max/mileage trend

@@ -6,7 +6,7 @@ import { todayForRequest } from "@/lib/request-tz";
 
 
 export async function GET(request: Request) {
-  // His calendar date on the device making this request, never the database's New York clock.
+  // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   const { searchParams } = new URL(request.url);
   const days = parseInt(searchParams.get("days") || "30", 10);
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
  * `external_id`, and the older `UNIQUE (date, weight_grams)` which predates this. A targeted
  * clause can only name one of them, and the untargeted form catches either.
  *
- * Pushing outward to Garmin and Strava is NOT done here. A reading he has taken must land even if
+ * Pushing outward to Garmin and Strava is NOT done here. A reading they have taken must land even if
  * Garmin is down, so the row is stored first and the sync retries the push until it sticks.
  */
 export async function POST(request: NextRequest) {

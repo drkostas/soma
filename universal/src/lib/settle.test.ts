@@ -6,7 +6,7 @@ describe("settle", () => {
     expect(await settle(Promise.resolve("ref"), 50)).toBe("ref");
   });
 
-  it("gives up rather than making him wait for an upload that is stuck", async () => {
+  it("gives up rather than making them wait for an upload that is stuck", async () => {
     const never = new Promise<string>(() => { /* never resolves */ });
     const started = Date.now();
     expect(await settle(never, 30)).toBeNull();

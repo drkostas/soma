@@ -67,8 +67,8 @@ export function dictateLabel(recording: boolean): string {
  * remembering what was on it. The silence timeouts are set explicitly for the same reason: a pause
  * mid-sentence is thinking, not finishing.
  *
- * `contextualStrings` is his own food vocabulary. The words this destroys are Greek food names,
- * and they are sitting in his log.
+ * `contextualStrings` is the person's own food vocabulary. The words this destroys are Greek food names,
+ * and they are sitting in their log.
  *
  * ⭐ `keepAudio` KEEPS THE RECORDING, and that is the point of the spoken path. The phone's
  * recogniser is a small on-device model that has never heard of a loukoumas, and whatever it mangles

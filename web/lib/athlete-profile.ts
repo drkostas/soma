@@ -8,16 +8,16 @@
  * it as the day's actual gym burn, and the gym description prints it.
  *
  * ⛔ THE THREE FIELDS MUST MOVE TOGETHER, AND THIS IS THE WHOLE REASON THE PROFILE IS ALL OR
- * NOTHING. Measured against his real values, each one alone pulls in a different direction:
- * weight 80 to 73.2 is -38 kcal/h, age 36 to 32 is -16 kcal/h, and VO2max 45 to 51.9 is
- * +40 kcal/h. Together they are -14 kcal/h, a 4.6% over-statement. Correct one field and leave
- * the others at the default and the error grows rather than shrinks, so a per-field fallback would
- * be worse than no fix at all. Hence: either every value is real, or every value is the default.
+ * NOTHING. Each one alone pulls in a different direction. For somebody lighter, younger and fitter
+ * than the default, the weight and the age lower the estimate and the VO2max raises it by about as
+ * much, so together they change it by a few per cent. Correct one field and leave the others at the
+ * default and the error grows rather than shrinks, so a per-field fallback would be worse than no
+ * fix at all. Hence: either every value is real, or every value is the default.
  *
- * The source is Garmin's own record of him, one call to `/userprofile-service/userprofile/
+ * The source is Garmin's own record of the person, one call to `/userprofile-service/userprofile/
  * user-settings`, stored by the ingest at `endpoint_name = 'user_settings'`. It carries an exact
  * `birthDate` rather than a rounded age, it is the same profile Garmin uses for its own calorie
- * arithmetic, and it maintains itself when he changes a value in Garmin Connect. Reading it from
+ * arithmetic, and it maintains itself when they change a value in Garmin Connect. Reading it from
  * the database rather than calling Garmin here matters: `enrichNewWorkouts` runs before the sync
  * pipeline has built a Garmin client.
  */

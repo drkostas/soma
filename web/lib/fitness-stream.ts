@@ -64,7 +64,7 @@ export async function updateFitnessTrajectory(sql: QueryFn, targetDate: string):
     }
   }
 
-  // ⛔ This was `ORDER BY date DESC LIMIT 1`, so a single mistyped weigh-in became his weight here
+  // ⛔ This was `ORDER BY date DESC LIMIT 1`, so a single mistyped weigh-in became the weight here
   // until the next one arrived, and the VDOT and race prediction are computed from it.
   // `latestWeighIn` judges the newest reading against its neighbours before trusting it.
   const latest = await latestWeighIn(sql, targetDate, "fitness-stream");

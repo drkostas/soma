@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 
 /**
- * ⛔ THE DATABASE'S CLOCK IS NEW YORK'S, AND HIS IS NOT.
+ * ⛔ THE DATABASE'S CLOCK IS NEW YORK'S, AND THE PERSON'S IS NOT.
  *
- * soma's Postgres session runs on America/New_York while he is in Athens, so for the seven hours after
- * his midnight `CURRENT_DATE` is yesterday. 91 places used it until soma#1123. Run against a copy of
+ * soma's Postgres session runs on America/New_York. For somebody seven hours ahead of that, `CURRENT_DATE`
+ * is the day before for the seven hours after their midnight. 91 places used it until soma#1123. Run against a copy of
  * the database with only the session clock moved to Pacific/Kiritimati, 14 of 37 routes changed their
  * answer; after the sweep, none did.
  *

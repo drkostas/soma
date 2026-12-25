@@ -27,7 +27,7 @@ describe("hourInTz", () => {
   // 05:10 UTC, which is 08:10 in Athens, 01:10 in New York and 14:10 in Tokyo.
   const t = new Date("2026-09-22T05:10:00Z");
 
-  it("is the hour where HE is, not where the code runs", () => {
+  it("is the hour where the PERSON is, not where the code runs", () => {
     expect(hourInTz(t, "Europe/Athens")).toBe(8);
     expect(hourInTz(t, "America/New_York")).toBe(1);
     expect(hourInTz(t, "Asia/Tokyo")).toBe(14);
@@ -41,7 +41,7 @@ describe("hourInTz", () => {
   });
 
   it("changes the slot near a boundary, which is why this matters", () => {
-    // 18:30 UTC is 21:30 in Athens. Dinner where the server is, pre-sleep where he is.
+    // 18:30 UTC is 21:30 in a zone three hours ahead. Dinner where the server is, pre-sleep there.
     const evening = new Date("2026-09-22T18:30:00Z");
     expect(hourInTz(evening, "UTC")).toBe(18);
     expect(hourInTz(evening, "Europe/Athens")).toBe(21);

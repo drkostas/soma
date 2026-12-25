@@ -569,7 +569,7 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   const rangeDays = rangeToDays(params.range);
   const cutoff = cutoffIso(rangeDays);
-  // Which calendar day a workout falls on is a question about his calendar, so it is asked in the
+  // Which calendar day a workout falls on is a question about their calendar, so it is asked in the
   // zone of the device asking rather than the one this was built with.
   const tz = await requestTz();
   const [recent, weeklyVolume, configurableProgression, stats, topExercises, programSplit, exercisePRs, calendar, weeklyFreqDetailed, monthlyMuscle, calorieStats, totalWorkoutCount, bodyMapVolumes, hrTrend, workoutTimeline] =

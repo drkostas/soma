@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * training span are derived client-side from `calendar` to keep this lean.
  */
 export async function GET(request: Request) {
-  // Bucketing a workout into a month or a day is a question about his calendar, so it is asked in
+  // Bucketing a workout into a month or a day is a question about their calendar, so it is asked in
   // the zone of the device asking, not the one this code was built with.
   const tz = await requestTz();
   const { searchParams } = new URL(request.url);

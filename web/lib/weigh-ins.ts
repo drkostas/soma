@@ -7,8 +7,8 @@
  * this ecosystem. Each keeps its own query, because their date windows differ and changing those
  * would be a behaviour change smuggled in beside a bug fix, but they all pass through `keepPlausible`.
  *
- * ⛔ AND `ORDER BY date DESC LIMIT 1` IS THE DANGEROUS SHAPE. Two readers wanted "his current weight"
- * and took the newest row, so one mistyped weigh-in would become his current weight until the next
+ * ⛔ AND `ORDER BY date DESC LIMIT 1` IS THE DANGEROUS SHAPE. Two readers wanted "the current weight"
+ * and took the newest row, so one mistyped weigh-in would become the current weight until the next
  * arrived. Judging a reading needs its neighbours, so `latestWeighIn` reads a window and takes the
  * newest survivor rather than asking the database for a single row.
  *
@@ -23,7 +23,7 @@ export type { WeighIn } from "./weight-plausibility";
 /**
  * How far back `latestWeighIn` looks for neighbours to judge the newest reading against.
  *
- * Wide enough that a sparse stretch still gives it something to compare with, and his log has months
+ * Wide enough that a sparse stretch still gives it something to compare with, because a log can have months
  * holding one or two. A reading with no neighbours inside the window is kept, which is the right
  * answer when there is nothing to compare it with.
  */
@@ -47,7 +47,7 @@ export function keepPlausible(rows: readonly WeighIn[], where: string): WeighIn[
 }
 
 /**
- * His most recent plausible weigh-in on or before a date, or null when there is none at all.
+ * The most recent plausible weigh-in on or before a date, or null when there is none at all.
  *
  * Returns null rather than a number it does not believe. Both callers already handle having no
  * weight, and a wrong weight is worse than a missing one, because the VDOT and the race prediction
@@ -81,8 +81,8 @@ export async function latestWeighIn(
   }
 
   // Nothing recent enough to have neighbours. Take the newest there is and say so, rather than
-  // reporting no weight for someone with four years of them. This is his situation today: the last
-  // real weigh-in is months old.
+  // reporting no weight for someone with years of them whose last
+  // weigh-in is months old.
   const fallback = (await sql`
     SELECT date::text AS date, weight_grams / 1000.0 AS weight_kg, body_fat_pct
     FROM weight_log

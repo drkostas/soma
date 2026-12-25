@@ -154,7 +154,7 @@ async function getTodayHealth() {
 }
 
 async function getWeeklyAverages() {
-  // His calendar date on the device making this request, never the database's New York clock.
+  // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   const sql = getDb();
   const rows = await sql`
@@ -172,7 +172,7 @@ async function getWeeklyAverages() {
 }
 
 async function getPreviousWeekAverages() {
-  // His calendar date on the device making this request, never the database's New York clock.
+  // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   const sql = getDb();
   const rows = await sql`
@@ -223,7 +223,7 @@ async function getWorkoutStats(cutoff: string) {
 async function getGymFrequency(cutoff: string) {
   const sql = getDb();
   // Hevy's start_time is UTC. Cast to a plain timestamp it keeps the UTC wall clock, so a session just
-  // after his midnight on the 1st landed in the previous month. Same conversion as workouts/page.tsx.
+  // after their midnight on the 1st landed in the previous month. Same conversion as workouts/page.tsx.
   const tz = await requestTz();
   const rows = await sql`
     SELECT
@@ -384,7 +384,7 @@ async function getRecentActivities(cutoff: string) {
 }
 
 async function getWeeklyTrainingSummary() {
-  // His calendar date on the device making this request, never the database's New York clock.
+  // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   const sql = getDb();
   // This week (Mon-Sun) and last week

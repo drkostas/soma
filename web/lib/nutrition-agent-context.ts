@@ -41,7 +41,7 @@ export interface AgentContext {
 }
 
 /**
- * When the meal was eaten, as far as anything knows: what he said, or failing that when the row
+ * When the meal was eaten, as far as anything knows: what was said, or failing that when the row
  * was written. Never an empty string for a row that has a time, because a blank reads as unknown.
  */
 export function eatenAt(saidAt: string | null, loggedAt: string | null, tz?: string): string {
@@ -57,10 +57,10 @@ export function eatenAt(saidAt: string | null, loggedAt: string | null, tz?: str
  * One clock for both the logged times and "now", so "soon after" is a real comparison.
  *
  * ⚠️ NAME THE ZONE. Every date here comes from `athleteTz`, and this was taking the process's zone
- * instead, so the clock and the calendar would disagree the moment the worker ran anywhere but his
- * own machine. Related and worse: the DATABASE session is New York while he is in Athens, so a
- * timestamp formatted in SQL reads seven hours early. His eight in the morning looked like one at
- * night to me, and I built prompt guidance on it. Never format a timestamp in SQL.
+ * instead, so the clock and the calendar would disagree the moment the worker ran anywhere but on a
+ * machine in that zone. Related and worse: the DATABASE session can be on New York time, so a
+ * timestamp formatted in SQL reads seven hours early for somebody in Eastern Europe, and eight in the
+ * morning looks like one at night. Never format a timestamp in SQL.
  */
 export function hhmm(d: Date, tz: string = athleteTz()): string {
   return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz });
@@ -72,7 +72,7 @@ export { DAY_SLOTS, emptySlots, nextMealSlot };
 
 export async function buildAgentContext(
   sql: QueryFn, date: string, slot: string, slotBudgetKcal: number, dayRemainingKcal: number,
-  /** The zone the capture was made in, so every time in the block is on the clock he was reading. */
+  /** The zone the capture was made in, so every time in the block is on the clock of that device. */
   tz: string = athleteTz(),
 ): Promise<AgentContext> {
   const bands = await getPortionBands(sql);
@@ -98,8 +98,8 @@ export async function buildAgentContext(
   // project, so it would have sat quiet until the first logged meal of a day. Worse, the database
   // session is on America/New_York while the owner and this process are on Athens, so a time
   // formatted by Postgres would have been seven hours out and "soon after" would be nonsense.
-  // ⛔ `logged_at` is when the ROW was written, which is when the drain ran, not when he ate. On a
-  // repaired meal it is the repair time, and his day read 13:32 for a breakfast he had said at
+  // ⛔ `logged_at` is when the ROW was written, which is when the drain ran, not when the meal was eaten. On
+  // a repaired meal it is the repair time, and the day read 13:32 for a breakfast that was told at
   // 10:47. The capture's first message carries the real time, so prefer it and fall back.
   const loggedRows = (await sql`
     SELECT m.meal_slot, m.calories, m.logged_at,

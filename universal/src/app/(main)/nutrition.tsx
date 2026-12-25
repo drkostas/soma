@@ -625,7 +625,7 @@ export default function NutritionScreen() {
                 {bd.runEnabled ? burnRow(
                   `Run${runIsPlanned(bd) ? " (planned)" : ""}`,
                   // ⛔ `runKcal(bd)`, never `bd.runActual`. That field is a FLAG; passing it here
-                  // rendered his 222 kcal run as "1 kcal". The choice lives in `burn-row.ts` so a
+                  // rendered a 222 kcal run as "1 kcal". The choice lives in `burn-row.ts` so a
                   // test can hold it, which is what this screen cannot have.
                   runKcal(bd),
                   {

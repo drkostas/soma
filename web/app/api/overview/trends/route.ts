@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 const n = (v: unknown): number | null => (v == null ? null : Number(v));
 
 export async function GET() {
-  // His calendar date on the device making this request, never the database's New York clock.
+  // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   const sql = getDb();
   try {

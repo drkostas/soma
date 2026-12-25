@@ -9,7 +9,7 @@
 import type { QueryFn } from "./db";
 import { dayBack } from "./calendar-days";
 
-/** The day a meal belongs to, counted back from the day he was talking (lib/calendar-days). */
+/** The day a meal belongs to, counted back from the day they were talking (lib/calendar-days). */
 export { dayBack };
 import { claimNextCapture, finishCapture, getCapture, MAX_ATTEMPTS, saveMessages, type CaptureMessage, type CaptureRow, type CaptureStatus } from "./meal-capture";
 import { fastParse, type CatalogEntry } from "./meal-fast-path";
@@ -125,8 +125,8 @@ async function writeMeal(
   const notes = cap.messages.filter((m) => m.role === "user").map((m) => m.text).join(" / ").slice(0, 1000);
   const source = cap.messages.some((m) => m.image) ? "photo" : "chat";
 
-  // ⛔ `date`, NOT `cap.date`. The capture's date is when he said it; this is when he ate it, and
-  // they differ every time he logs something retroactively.
+  // ⛔ `date`, NOT `cap.date`. The capture's date is when they said it; this is when they ate it, and
+  // they differ every time they log something retroactively.
   await sql`INSERT INTO nutrition_day (date) VALUES (${date}) ON CONFLICT (date) DO NOTHING`;
   // ⛔ A capture owns at most ONE meal. A follow-up re-runs the whole conversation, which is
   // right, and this used to INSERT a second row while the capture's meal_log_id moved on, so the
@@ -161,7 +161,7 @@ async function notify(
  * looking at the same sentence.
  *
  * A reading already stored is reused rather than made again, so a follow-up does not quietly change
- * what he is recorded as having said.
+ * what they are recorded as having said.
  */
 export async function readAloud(sql: QueryFn, id: number, messages: CaptureMessage[]): Promise<CaptureMessage[]> {
   if (!messages.some((m) => m.audio)) return messages;
@@ -183,7 +183,7 @@ export async function readAloud(sql: QueryFn, id: number, messages: CaptureMessa
     }
     out.push({ ...m, text: textForAgent(m, said) });
   }
-  // The thread he can see has to say what was logged, so the better reading is kept.
+  // The thread they can see has to say what was logged, so the better reading is kept.
   if (out.some((m, i) => m.text !== messages[i].text)) await saveMessages(sql, id, out);
   return out;
 }
@@ -220,7 +220,7 @@ export async function processCapture(sql: QueryFn, row: CaptureRow): Promise<voi
       summary = `Logged ${slot}: ${lastUser!.text}`;
     } else {
       // The capture carries the zone the device was in, so the times the agent reads are the ones
-      // that were on his screen rather than the ones on this machine.
+      // that were on their screen rather than the ones on this machine.
       const ctx = renderContext(
         await buildAgentContext(sql, cap.date, slot, slotKcal, dayLeft, cap.tz ?? undefined),
       );
@@ -265,7 +265,7 @@ export async function processCapture(sql: QueryFn, row: CaptureRow): Promise<voi
     }
 
     // ⛔ RE-READ THE BUDGET FOR THE DAY THE FOOD WAS EATEN. The first read was today's, which is
-    // what the agent should see, because today is what he is looking at. Portioning an unstated
+    // what the agent should see, because today is what they are looking at. Portioning an unstated
     // amount is a different question: "how much was left that day" is only the same number when
     // the meal is today's.
     let budget = { slotKcal, dayConsumed };
@@ -281,8 +281,8 @@ export async function processCapture(sql: QueryFn, row: CaptureRow): Promise<voi
     });
     if (!raw.length) throw new Error("nothing left after resolving quantities");
 
-    // The backstop. Amounts he stated are never touched; amounts we guessed are pulled back when
-    // the meal is nothing like anything in his log. It says so when it does, so the strip shows it.
+    // The backstop. Amounts they stated are never touched; amounts we guessed are pulled back when
+    // the meal is nothing like anything in their log. It says so when it does, so the strip shows it.
     const stats = await getHistoryStats(sql);
     const check = enforcePlausibility({
       items: raw, weighMethod, slot: resolvedSlot, consumedToday: budget.dayConsumed, stats,

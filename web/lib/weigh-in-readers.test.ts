@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 
 /**
  * ⛔ A GARMIN PROFILE WEIGHT IS NOT A WEIGH-IN (soma#1108, decided 2026-10-01: keep it stored, never
- * count it). `source_type = 'USER_SETTING'` is the weight in his Garmin profile, and the one row of it
- * (2026-08-26, 73.2 kg) only repeated his 12 May reading. Counted, it made "the latest weigh-in" 106 days
- * newer than any real one and read three months of drift as flat.
+ * count it). `source_type = 'USER_SETTING'` is the weight in the Garmin profile, which only repeats
+ * an older reading. Counted, it made "the latest weigh-in" months newer than any real one and read the
+ * drift of those months as flat.
  *
  * Every query that reads weigh-ins must exclude it. This reads each reader's source, so a new query that
  * forgets cannot ship silently. Writers, the Garmin push (Health Connect rows only) and the plain row

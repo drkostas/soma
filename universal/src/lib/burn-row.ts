@@ -13,7 +13,7 @@ export interface RunBurn {
   runActual?: boolean;
 }
 
-/** The calories to show for the run: what he did, or what was planned, or nothing yet. */
+/** The calories to show for the run: what was run, or what was planned, or nothing yet. */
 export function runKcal(bd: RunBurn | null | undefined): number {
   const n = bd?.runCalories ?? bd?.runPredicted ?? 0;
   // A flag arriving here from an older build, or a string from a hand-edited response, is not a
@@ -28,7 +28,7 @@ export function runIsPlanned(bd: RunBurn | null | undefined): boolean {
 
 /**
  * The "~N kcal predicted" aside, which is only worth saying when there was a prediction AND it
- * differs from what he actually did.
+ * differs from what was actually run.
  */
 export function runPredictionNote(bd: RunBurn | null | undefined): string | null {
   const predicted = bd?.runPredicted ?? 0;

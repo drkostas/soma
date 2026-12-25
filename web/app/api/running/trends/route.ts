@@ -10,7 +10,7 @@ import { todayForRequest } from "@/lib/request-tz";
  * getTrainingLoadTrend + getCadenceStride in app/running/page.tsx.
  */
 export async function GET(request: Request) {
-  // His calendar date on the device making this request, never the database's New York clock.
+  // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   const { searchParams } = new URL(request.url);
   // Match web exactly: the app sends the 10 range tokens (1w..all); map each to

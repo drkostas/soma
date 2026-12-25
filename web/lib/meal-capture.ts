@@ -15,7 +15,7 @@ export interface CaptureMessage {
   text: string;
   image: string | null;
   at: string;
-  /** A `db:` reference to the recording, when he spoke it rather than typed it. */
+  /** A `db:` reference to the recording, when they spoke it rather than typed it. */
   audio?: string | null;
   /** What the phone's recogniser put in the box, so an edit can be told from a dictation.
    *  `textForAgent` needs this to know whether a better reading may replace the text. */
@@ -55,7 +55,7 @@ export function nextStatus(current: CaptureStatus, event: CaptureEvent, attempts
 
 export interface CaptureRow {
   id: number; date: string; meal_slot: string | null; mode: CaptureMode;
-  /** The zone the device was in when he sent it. Null on captures that predate this. */
+  /** The zone the device was in when they sent it. Null on captures that predate this. */
   tz: string | null;
   status: CaptureStatus; messages: CaptureMessage[];
   proposal: unknown | null; resolved: unknown | null;
@@ -100,7 +100,7 @@ export async function getCapture(sql: QueryFn, id: number): Promise<CaptureRow |
 /**
  * Write the thread back after a recording has been read properly.
  *
- * ⛔ THE STRIP READS `messages`, so without this it showed him the phone's mangled words above a
+ * ⛔ THE STRIP READS `messages`, so without this it showed them the phone's mangled words above a
  * meal containing the right food, which reads as soma having invented the food. The phone's version
  * is not lost: it stays in `heard`, which is also what tells a re-run that the text it now holds is
  * already the better reading.

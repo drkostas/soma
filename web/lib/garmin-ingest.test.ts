@@ -17,7 +17,7 @@ describe("toPath — connectapi query serialization", () => {
   });
 });
 
-describe("athleteToday, his date in his zone (was misnamed todayNyc)", () => {
+describe("athleteToday, their date in their zone (was misnamed todayNyc)", () => {
   it("returns YYYY-MM-DD in the athlete's timezone, Athens by default (soma#872)", () => {
     // 2026-07-12 21:30 UTC is already 2026-07-13 in Athens (EEST, +3); New York would still say the 12th.
     expect(athleteToday(new Date("2026-07-12T21:30:00Z"))).toBe("2026-07-13");
@@ -70,15 +70,15 @@ describe("getStaleDates", () => {
 });
 
 /**
- * ⛔ TWO CLOCKS IN ONE FUNCTION (soma#1123). `getStaleDates` took "today" from his zone in TypeScript
- * and measured its windows from `CURRENT_DATE`, which is New York's. Just after his midnight they
+ * ⛔ TWO CLOCKS IN ONE FUNCTION (soma#1123). `getStaleDates` took "today" from their zone in TypeScript
+ * and measured its windows from `CURRENT_DATE`, which is New York's. Just after their midnight they
  * disagree by a day. The windows must be measured from the same date the function calls today.
  */
-describe("getStaleDates measures its windows from HIS date, not the database's", () => {
+describe("getStaleDates measures its windows from THEIR date, not the database's", () => {
   // 00:30 on 2 October in Athens is still 1 October in New York.
   const justAfterHisMidnight = new Date("2026-10-01T21:30:00Z");
 
-  it("hands his date to every query that has a window", async () => {
+  it("hands their date to every query that has a window", async () => {
     const seen: Array<{ text: string; values: unknown[] }> = [];
     const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
       seen.push({ text: strings.join("?"), values });

@@ -21,7 +21,7 @@ export {
   enforcePlausibility,
 } from "macro-engine-core";
 
-/** His own distribution, from his own log. 180 days, which is long enough to be stable. */
+/** The person's own distribution, from their own log. 180 days, which is long enough to be stable. */
 export async function getHistoryStats(sql: QueryFn, today: string = todayAthlete()): Promise<HistoryStats> {
   const rows = (await sql`
     WITH m AS (

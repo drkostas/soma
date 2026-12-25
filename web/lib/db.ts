@@ -246,7 +246,7 @@ function localDb(url: string): QueryFn {
   // it, because it always passes the same DATABASE_URL. A script that wanted two databases at once
   // got one: it created the pool on `soma`, then asked for `verify_soma`, was silently handed
   // `soma`, and its SELECT returned nothing and its UPDATE hit the wrong database. Both looked like
-  // success. That cost 29 unwanted weigh-ins written into his live Garmin account, because the
+  // success. That cost unwanted weigh-ins written into a live Garmin account, because the
   // cleanup that should have removed them queried an empty result and reported "nothing to do".
   let pool = pools.get(url);
   if (!pool) {
@@ -289,7 +289,7 @@ function isBuildPhase(): boolean {
 /**
  * A connection to a named database, for the rare caller that needs two at once.
  *
- * ⚠️ WHY THIS EXISTS. A check script writes its probe rows to `verify_soma` so his real log is
+ * ⚠️ WHY THIS EXISTS. A check script writes its probe rows to `verify_soma` so the real log is
  * untouched, but the GARMIN TOKENS live only in `soma`, and a token store pointed at the wrong
  * database reports "Login needs MFA / fresh SSO" — which reads as an expired credential and is
  * nothing of the kind. `getDb()` remains the one connection every route and the sync should use.

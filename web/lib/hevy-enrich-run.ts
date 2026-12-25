@@ -90,7 +90,7 @@ export async function enrichNewWorkouts(sql: QueryFn, now: Date = new Date()): P
   const existing = new Map<string, ExistingEnrichment>();
   for (const r of exRows) existing.set(r.hevy_id, { hrSource: r.hr_source, garminActivityId: r.garmin_activity_id });
 
-  // Garmin's record of him, or the default when it is not stored yet. Read ONCE per pass rather
+  // Garmin's record of the athlete, or the default when it is not stored yet. Read ONCE per pass rather
   // than per workout, and all-or-nothing by construction; see athlete-profile.ts for why a
   // per-field fallback would make the estimate worse than leaving it alone (soma#986).
   const athlete = await getAthleteProfile(sql);

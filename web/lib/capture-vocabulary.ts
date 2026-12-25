@@ -1,9 +1,9 @@
 /**
- * The words he actually says about food.
+ * The words a person actually says about food.
  *
- * Speech recognition destroys exactly the words that matter here, because they are Greek food
+ * Speech recognition destroys exactly the words that matter here, because many of them are Greek food
  * names: loukoumades, mpiskotogluko, ekmek kataifi, mpifteki. Both the recogniser on the phone and
- * the transcriber on this Mac can be told what to expect, and the answer is sitting in his own log.
+ * the transcriber on this Mac can be told what to expect, and the answer is sitting in their own log.
  *
  * One list, two uses, so they cannot drift: `contextualStrings` for the on-device pass, and
  * whisper's `initial_prompt` for the real one.
@@ -14,7 +14,7 @@ import { todayAthlete } from "./athlete-tz";
 /** How many words to send. Both consumers degrade with a very long list, and the tail is noise. */
 export const MAX_WORDS = 120;
 
-/** Words worth hinting even before he has logged them, because they are what he eats. */
+/** Words worth hinting even before they have logged them, because they are what they eat. */
 export const SEED_WORDS: readonly string[] = [
   "loukoumades", "mpiskotogluko", "ekmek kataifi", "mpifteki", "pastitsio", "horta",
   "tzatziki", "spanakopita", "tiropita", "gyros", "souvlaki", "fasolada", "gemista",
@@ -55,7 +55,7 @@ export function buildVocabulary(names: readonly string[], seeds: readonly string
   return out;
 }
 
-/** His own food words, the ones he logs most first. */
+/** Their own food words, the ones they log most first. */
 export async function getVocabulary(sql: QueryFn, today: string = todayAthlete()): Promise<string[]> {
   const rows = (await sql`
     WITH used AS (

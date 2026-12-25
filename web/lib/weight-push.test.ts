@@ -4,12 +4,12 @@ import { garminWeightBody, pushWeightsToGarmin, PUSHABLE_SOURCES } from "./weigh
 
 describe("garminWeightBody", () => {
   it("sends kilograms, because grams are soma's unit and not Garmin's", () => {
-    expect(garminWeightBody({ id: 1, date: "2026-09-24", weight_grams: 73400, measured_at: null }))
-      .toEqual({ dateTimestamp: "2026-09-24T08:00:00.000", unitKey: "kg", value: 73.4 });
+    expect(garminWeightBody({ id: 1, date: "2026-09-24", weight_grams: 81400, measured_at: null }))
+      .toEqual({ dateTimestamp: "2026-09-24T08:00:00.000", unitKey: "kg", value: 81.4 });
   });
 
-  it("uses the moment he stood on the scale when it is known", () => {
-    const b = garminWeightBody({ id: 1, date: "2026-09-24", weight_grams: 73400, measured_at: "2026-09-24T05:12:00.000Z" });
+  it("uses the moment of the weigh-in when it is known", () => {
+    const b = garminWeightBody({ id: 1, date: "2026-09-24", weight_grams: 81400, measured_at: "2026-09-24T05:12:00.000Z" });
     expect(b.dateTimestamp).toBe("2026-09-24T05:12:00.000");
     expect(b.dateTimestamp).not.toContain("Z");
   });
@@ -17,8 +17,8 @@ describe("garminWeightBody", () => {
 
 describe("pushWeightsToGarmin", () => {
   const rows = [
-    { id: 1, date: "2026-09-24", weight_grams: 73400, measured_at: null },
-    { id: 2, date: "2026-09-23", weight_grams: 73800, measured_at: null },
+    { id: 1, date: "2026-09-24", weight_grams: 81400, measured_at: null },
+    { id: 2, date: "2026-09-23", weight_grams: 81800, measured_at: null },
   ];
 
   function fakeSql(owed: typeof rows) {
@@ -52,7 +52,7 @@ describe("pushWeightsToGarmin", () => {
     expect(r.failed).toBe(1);
     // Only the one that succeeded is marked; the other stays owed and is retried next run.
     expect(marked).toEqual([1]);
-    expect(r.errors[0]).toContain("2026-09-23 73.8kg");
+    expect(r.errors[0]).toContain("2026-09-23 81.8kg");
   });
 
   it("names which weigh-in failed, rather than counting them", async () => {
@@ -64,7 +64,7 @@ describe("pushWeightsToGarmin", () => {
 
   it("⛔ pushes ONLY what soma originates, because every other source is Garmin's own", () => {
     // I had MANUAL in this list, which reads as "typed into soma" and means "typed into Garmin".
-    // A check run then duplicated 29 of his March-to-May weigh-ins back into his account.
+    // A check run then copied weigh-ins of the account back into it.
     expect([...PUSHABLE_SOURCES]).toEqual(["HEALTH_CONNECT", "SOMA_TYPED"]);
     for (const garminOwned of ["MANUAL", "manual", "USER_SETTING", "INDEX_SCALE", "MFP"]) {
       expect(PUSHABLE_SOURCES as readonly string[]).not.toContain(garminOwned);
@@ -105,14 +105,13 @@ describe("the hourly pipeline actually calls it", () => {
 });
 
 /**
- * ⛔ THE FIRST REAL PUSH DUPLICATED TWO OF HIS WEIGH-INS (2026-09-25). On 2025-11-29 and 2025-12-04
- * he had already typed the scale's reading into Garmin, rounded, and soma added the scale's own value
- * beside it. The grams differed by 50, so no equality check on soma's side could have caught it.
+ * ⛔ THE FIRST REAL PUSH DUPLICATED TWO WEIGH-INS. The scale's reading had already been typed into
+ * Garmin, rounded, and soma added the scale's own value beside it. The grams differed by 50, so no equality check on soma's side could have caught it.
  */
 describe("a day Garmin already holds", () => {
   const rows = [
-    { id: 1, date: "2025-11-29", weight_grams: 80050, measured_at: null },
-    { id: 2, date: "2026-09-24", weight_grams: 74500, measured_at: null },
+    { id: 1, date: "2026-03-01", weight_grams: 80050, measured_at: null },
+    { id: 2, date: "2026-09-24", weight_grams: 82500, measured_at: null },
   ];
   function fakeSql() {
     const marked: number[] = [];
@@ -126,14 +125,14 @@ describe("a day Garmin already holds", () => {
   }
   const holds = (date: string) => (path: string) =>
     path.includes(`/${date}/${date}`)
-      ? { dailyWeightSummaries: [{ allWeightMetrics: [{ weight: 80000, samplePk: 1764448076401 }] }] }
+      ? { dailyWeightSummaries: [{ allWeightMetrics: [{ weight: 80000, samplePk: 1700000000001 }] }] }
       : { dailyWeightSummaries: [] };
 
   it("⛔ is skipped, not given a second copy of the same weigh-in", async () => {
     const { sql } = fakeSql();
     const posted: string[] = [];
     const r = await pushWeightsToGarmin(sql, {
-      connectapi: async <T>(path: string) => holds("2025-11-29")(path) as T,
+      connectapi: async <T>(path: string) => holds("2026-03-01")(path) as T,
       post: async <T>(_p: string, b: unknown) => { posted.push(JSON.stringify(b)); return {} as T; },
     });
     expect(r.skipped).toBe(1);
@@ -145,7 +144,7 @@ describe("a day Garmin already holds", () => {
   it("is marked settled, so it is not asked about again on every run", async () => {
     const { sql, marked } = fakeSql();
     await pushWeightsToGarmin(sql, {
-      connectapi: async <T>(path: string) => holds("2025-11-29")(path) as T,
+      connectapi: async <T>(path: string) => holds("2026-03-01")(path) as T,
       post: async <T>() => ({}) as T,
     });
     expect(marked.sort()).toEqual([1, 2]);
@@ -158,7 +157,7 @@ describe("a day Garmin already holds", () => {
       connectapi: async <T>(path: string) => { asked.push(path); return { dailyWeightSummaries: [] } as T; },
       post: async <T>() => ({}) as T,
     });
-    expect(asked).toContain("/weight-service/weight/range/2025-11-29/2025-11-29?includeAll=true");
+    expect(asked).toContain("/weight-service/weight/range/2026-03-01/2026-03-01?includeAll=true");
   });
 
   it("⛔ does NOT push blind when Garmin cannot be asked, and leaves it owed for the next run", async () => {

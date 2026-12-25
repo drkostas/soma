@@ -26,9 +26,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "text, image or audio is required" }, { status: 400 });
   }
 
-  // ⛔ HIS CLOCK, NOT THIS MACHINE'S. `new Date().getHours()` is the hour where the code runs, and
-  // this runs on Vercel, so an evening meal was guessed against a clock three hours behind him: at
-  // half past nine his time it is half past six there, which is dinner rather than pre-sleep. The
+  // ⛔ THE PERSON'S CLOCK, NOT THIS MACHINE'S. `new Date().getHours()` is the hour where the code runs, and
+  // this runs on Vercel, so an evening meal was guessed against a clock three hours behind them: at
+  // half past nine their time it is half past six there, which is dinner rather than pre-sleep. The
   // date had the same problem either side of midnight. The device sends its zone and we use it.
   const tz = readTz(body.tz);
   const now = new Date();

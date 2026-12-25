@@ -27,7 +27,7 @@ export function ReferencePanel({ metrics }: { metrics: RefMetric[] }) {
             <View className="flex-row items-center justify-between gap-2">
               <Text variant="body" className="tabular-nums shrink-0" style={{ color: m.color }}>{m.value}</Text>
               {/* The sparkline measures its container; give it the remaining width so a wide value
-                  ("1:43:44", "73.2 kg") does not push it past the card edge (soma#786). */}
+                  ("1:52:30", "81.5 kg") does not push it past the card edge (soma#786). */}
               {m.spark.length >= 2 ? <View className="flex-1 min-w-0 overflow-hidden" style={{ minWidth: 36 }}><Sparkline data={m.spark} color={m.color} height={20} baseline /></View> : null}
             </View>
             {m.note ? <Text variant="micro" className="text-text-muted">{m.note}</Text> : null}

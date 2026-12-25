@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { runKcal, runIsPlanned, runPredictionNote } from "./burn-row";
 
-// His real day: a 3.09 km run that Garmin scored at 222 kcal, with no prediction because the plan
+// A day with a 3 km run that Garmin scored at 222 kcal, and no prediction because the plan
 // had finished. The API sends runActual as a boolean and the calories in runCalories.
 const realDay = { runActual: true, runCalories: 222, runPredicted: 0 };
 
 describe("runKcal", () => {
-  it("shows what he actually burned", () => {
+  it("shows what was actually burned", () => {
     expect(runKcal(realDay)).toBe(222);
   });
 
