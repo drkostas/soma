@@ -24,6 +24,8 @@ const withSerwist = withSerwistInit({
  */
 
 const nextConfig: NextConfig = {
+  // Next can write an AGENTS.md beside the app while it runs. That file does not belong in the repository.
+  agentRules: false,
   turbopack: {},
   transpilePackages: ["soma-style"],
   async headers() {

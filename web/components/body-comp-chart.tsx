@@ -5,6 +5,7 @@ import { KCAL_PER_KG_FAT, daysBetween, isEstimate } from "macro-engine-core";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ChartTooltipProps } from "@/lib/chart-types";
 import { dayTime, goalLineFrom, timeDay, timeTicks } from "@/lib/goal-line";
+import { PREDICTION_DAYS, predictedWeight } from "@/lib/weight-prediction";
 import {
   Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   ReferenceLine, ComposedChart, Bar, Cell } from "recharts";
@@ -61,7 +62,6 @@ interface BodyCompData {
 export function BodyCompChart() {
   const [data, setData] = useState<BodyCompData | null>(null);
   const [loading, setLoading] = useState(true);
-  const curvature = 50; // fixed default curvature
 
   useEffect(() => {
     fetch("/api/nutrition/body-comp")
@@ -98,16 +98,13 @@ export function BodyCompChart() {
     dateSet.add(w.date);
     chartData.push({ date: w.date, actual: w.weight, smoothed: w.smoothed, bf: w.bf, smoothedBf: w.smoothedBf });
   }
-  // Trend prediction: recompute client-side using curvature slider
-  const curveScale = curvature / 50; // 0 = no curve (straight), 1 = default, 2 = max curve
   const { trendAnchor: anchor, trendLinB: linB, trendC2Raw: c2Raw, trendLastDate: lastDateStr } = profile;
-  const effectiveC2 = (c2Raw || 0) * curveScale;
   if (anchor && linB && lastDateStr) {
     const lastDateMs = new Date(lastDateStr + "T12:00").getTime();
-    for (let dayNum = 0; dayNum <= 365; dayNum += 7) {
+    for (let dayNum = 0; dayNum <= PREDICTION_DAYS; dayNum += 7) {
       const d = new Date(lastDateMs + dayNum * 86400000);
       const dateStr = d.toISOString().slice(0, 10);
-      const predicted = anchor + linB * dayNum + effectiveC2 * dayNum * dayNum;
+      const predicted = predictedWeight({ anchor, perDay: linB, bend: c2Raw || 0 }, dayNum);
       const predWeight = Math.round(predicted * 10) / 10;
       if (predWeight <= profile.targetWeight) {
         // Add final point at target and stop
@@ -162,14 +159,11 @@ export function BodyCompChart() {
     if (t < 0 || t > 1) return null;
     return Math.round((goalStart.bf + (goalEnd.bf - goalStart.bf) * t) * 10) / 10;
   };
-  const { trendAnchor: tAnchor, trendLinB: tLinB, trendC2Raw: tC2, trendLastDate: tLastDate } = profile;
-  const cScale = curvature / 50;
-  const effC2 = (tC2 || 0) * cScale;
   const interpolatePrediction = (dateStr: string): number | null => {
-    if (!tAnchor || !tLinB || !tLastDate) return null;
-    const days = daysBetween(tLastDate, dateStr);
+    if (!anchor || !linB || !lastDateStr) return null;
+    const days = daysBetween(lastDateStr, dateStr);
     if (days < 0) return null;
-    const val = tAnchor + tLinB * days + effC2 * days * days;
+    const val = predictedWeight({ anchor, perDay: linB, bend: c2Raw || 0 }, days);
     return val <= profile.targetWeight ? null : Math.round(val * 10) / 10;
   };
   const interpolatePredBf = (dateStr: string): number | null => {

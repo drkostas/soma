@@ -13,6 +13,7 @@ import { bodyCompositionOn } from "@/lib/body-composition";
 import { goalBegan, goalLineStart } from "@/lib/goal-line";
 import { modePhaseOn, readModes, readModeSettings } from "@/lib/diet-mode";
 import { energyDensityText, readEnergyDensity } from "@/lib/energy-density";
+import { PREDICTION_DAYS, limitBend, predictedWeight } from "@/lib/weight-prediction";
 
 
 /** What the trajectory looks like before any nutrition table exists. */
@@ -159,7 +160,7 @@ async function trajectory() {
   // Captures mild curvature but can't extrapolate wildly
   const trendPrediction: { date: string; weight: number; bf: number }[] = [];
   let trendSlope = 0;
-  let trendC2Raw = 0; // unclamped c2 for client slider
+  let trendC2Raw = 0; // the bend after its limit, for the web chart
   let trendAnchor = 0;
   let trendLastDate = "";
   let trendTargetDate: string | null = null;
@@ -192,21 +193,18 @@ async function trajectory() {
       if (Math.abs(D) > 1e-10) {
         c2 = (n * (Sx2 * Sx2y - Sx3 * Sxy) - Sx * (Sx * Sx2y - Sxy * Sx2) + Sy * (Sx * Sx3 - Sx2 * Sx2)) / D;
       }
-      // Constrain c2: max ±2kg deviation over 100 days → |c2| < 2/10000 = 0.0002
-      c2 = Math.max(-0.0002, Math.min(0.0002, c2));
+      c2 = limitBend(c2);
     }
 
     const anchorWeight = trendWeights[trendWeights.length - 1].smoothed;
     trendAnchor = anchorWeight;
     trendC2Raw = c2;
     trendLastDate = lastDate.toISOString().slice(0, 10);
-    const maxProjDays = 365;
 
-    for (let dayNum = 0; dayNum <= maxProjDays; dayNum += 7) {
+    for (let dayNum = 0; dayNum <= PREDICTION_DAYS; dayNum += 7) {
       const d = new Date(lastDate);
       d.setDate(d.getDate() + dayNum);
-      // Polynomial: anchor + linear slope * x + mild curvature * x²
-      const predicted = anchorWeight + linB * dayNum + c2 * dayNum * dayNum;
+      const predicted = predictedWeight({ anchor: anchorWeight, perDay: linB, bend: c2 }, dayNum);
       const predWeight = Math.round(predicted * 10) / 10;
       const predFat = Math.max(0, predWeight - ffm);
       const predBf = Math.round((predFat / Math.max(predWeight, 1)) * 1000) / 10;
