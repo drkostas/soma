@@ -2,13 +2,12 @@ import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Sidebar } from "@/components/sidebar";
+import { AppFrame } from "@/components/app-frame";
 import { DemoBanner } from "@/components/demo-banner";
 import { Toaster } from "sonner";
 import { SWRegister } from "@/components/sw-register";
 import { TzBeacon } from "@/components/tz-beacon";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
-import { NavProgress } from "@/components/nav-progress";
 import { SignedInChat } from "@/components/signed-in-chat";
 import { chatReachable } from "@/lib/chat-transport";
 import { clientErrorScript } from "@/lib/visit-counter";
@@ -61,11 +60,7 @@ export default function RootLayout({
           {isDemo && (
             <DemoBanner repoUrl="https://github.com/drkostas/soma" />
           )}
-          <NavProgress />
-          <Sidebar />
-          <main className={`min-h-screen bg-background pb-[env(safe-area-inset-bottom,0.5rem)] pt-[calc(env(safe-area-inset-top,0px)+3rem)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] lg:pl-16 xl:pl-56 2xl:pl-64 lg:pt-6${isDemo ? " md:pt-8" : ""}`}>
-            {children}
-          </main>
+          <AppFrame demo={isDemo}>{children}</AppFrame>
           <Toaster richColors />
         </TooltipProvider>
         {/* Tells the server which timezone this device is in. See `lib/request-tz.ts`. */}
