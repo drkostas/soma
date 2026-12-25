@@ -15,9 +15,8 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: h.host
 vi.mock("next/font/google", () => ({ Inter: () => ({ variable: "font" }) }));
 vi.mock("@/app/globals.css", () => ({}));
 vi.mock("@/components/ui/tooltip", () => ({ TooltipProvider: () => null }));
-vi.mock("@/components/sidebar", () => ({ Sidebar: () => null }));
+vi.mock("@/components/app-frame", () => ({ AppFrame: () => null }));
 vi.mock("@/components/demo-banner", () => ({ DemoBanner: () => null }));
-vi.mock("@/components/nav-progress", () => ({ NavProgress: () => null }));
 vi.mock("@/components/pwa-install-prompt", () => ({ PWAInstallPrompt: () => null }));
 vi.mock("@/components/chat-widget", () => ({ ChatWidget: () => null }));
 

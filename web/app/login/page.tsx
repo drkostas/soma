@@ -17,7 +17,7 @@ export default async function LoginPage({
   const { error } = await searchParams;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm space-y-6 rounded-xl border border-border bg-card p-8 shadow-lg">
         <div className="space-y-2 text-center">
           <Image src="/soma-icon.png" alt="soma" width={48} height={48} className="mx-auto h-12 w-12" priority />
