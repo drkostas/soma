@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayTime, goalLineFrom, goalLineStart, timeDay, timeTicks } from "./goal-line";
+import { dayTime, goalBegan, goalLineFrom, goalLineStart, timeDay, timeTicks } from "./goal-line";
 
 const line = [
   { date: "2026-01-01", weight: 80, bf: 20 },
@@ -36,6 +36,24 @@ describe("the time axis", () => {
     ]);
     expect(timeTicks(dayTime("2026-01-01"), dayTime("2026-01-03"), 7).map(timeDay)).toEqual(["2026-01-01", "2026-01-02", "2026-01-03"]);
     expect(timeTicks(dayTime("2026-01-01"), dayTime("2026-01-01"), 7)).toHaveLength(1);
+  });
+});
+
+describe("goalBegan", () => {
+  const today = "2026-12-25";
+  it("is the later of the goal's day and the phase's day", () => {
+    expect(goalBegan({ goalSetOn: "2026-10-19", phaseSince: "2026-09-01" }, today)).toBe("2026-10-19");
+    expect(goalBegan({ goalSetOn: "2026-08-01", phaseSince: "2026-09-01" }, today)).toBe("2026-09-01");
+    expect(goalBegan({ goalSetOn: null, phaseSince: "2026-09-01" }, today)).toBe("2026-09-01");
+  });
+  it("is the start of the present stretch when neither is known, and only then", () => {
+    expect(goalBegan({ goalSetOn: null, phaseSince: null, stretchSince: "2026-11-02" }, today)).toBe("2026-11-02");
+    expect(goalBegan({ goalSetOn: "2026-10-19", stretchSince: "2026-11-02" }, today)).toBe("2026-10-19");
+    expect(goalBegan({}, today)).toBeNull();
+  });
+  it("leaves out a day that has not come yet", () => {
+    expect(goalBegan({ goalSetOn: "2026-12-26", phaseSince: "2026-09-01" }, today)).toBe("2026-09-01");
+    expect(goalBegan({ goalSetOn: today, phaseSince: null }, today)).toBe(today);
   });
 });
 

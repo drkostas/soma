@@ -148,6 +148,7 @@ export function BodyCompChart() {
 
   // Interpolation helpers for tooltips — compute goal/prediction at any date
   const goalStart = goalLine?.[0];
+  const cumulativeDays = dailyDeficits.filter((d) => !profile.window?.start || d.date >= profile.window.start);
   const goalEnd = goalLine?.[1];
   const interpolateGoal = (dateStr: string): number | null => {
     if (!goalStart || !goalEnd) return null;
@@ -560,7 +561,7 @@ export function BodyCompChart() {
         );
       })()}
 
-      {/* Cumulative Deficit Trajectory — full card, same X-axis range as weight chart */}
+      {/* Cumulative Deficit Trajectory — full card, from the first day of the current window */}
       {dailyDeficits && dailyDeficits.length > 0 && (
         <Card>
           <CardContent className="py-4">
@@ -580,11 +581,11 @@ export function BodyCompChart() {
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={(() => {
-                  // Build cumulative data matching weight chart X-axis range
+                  // The chart begins with the current window. Nothing is summed before it (#1455).
                   const _totalDeficitNeeded = -Math.round((profile.fatToLose || 5.5) * (profile.energyDensity?.kcalPerKg ?? KCAL_PER_KG_FAT));
                   const deficitData: { date: string; cumulative: number | null; goalPace: number | null; source?: string }[] = [];
                   // Add actual deficit data points
-                  for (const d of dailyDeficits) {
+                  for (const d of cumulativeDays) {
                     deficitData.push({ date: d.date, cumulative: d.cumulative, goalPace: null, source: d.source });
                   }
                   // Add goal pace line: daily samples so it renders as a smooth straight line
@@ -612,7 +613,7 @@ export function BodyCompChart() {
                     dataKey="date"
                     tickFormatter={formatDate}
                     tick={{ fontSize: 11, fill: "rgba(255,255,255,0.6)" }}
-                    interval={Math.max(1, Math.floor(dailyDeficits.length / 6))}
+                    interval={Math.max(1, Math.floor(cumulativeDays.length / 6))}
                   />
                   <YAxis
                     tick={{ fontSize: 11, fill: "rgba(255,255,255,0.6)" }}

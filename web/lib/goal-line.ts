@@ -35,6 +35,19 @@ export function goalLineFrom<T extends { date: string; weight: number; bf: numbe
 }
 
 /**
+ * The day the present goal began: the day it was last changed or the day the present phase began,
+ * whichever is later. When neither is known, the start of the present stretch of counted days. Null
+ * when there is none, and the line then starts on the first tracked day.
+ */
+export function goalBegan(
+  days: { goalSetOn?: string | null; phaseSince?: string | null; stretchSince?: string | null },
+  today: string,
+): string | null {
+  const known = [days.goalSetOn, days.phaseSince].filter((d): d is string => Boolean(d) && d! <= today).sort();
+  return known.at(-1) ?? days.stretchSince ?? null;
+}
+
+/**
  * The first point of the goal line (#1455). A goal starts on the day it was set, at the weight known
  * on that day, so a weigh-in weeks later does not move the start. When that day is not known, it is
  * the first tracked day, at the first weight from then on. The weights are in order of date.
