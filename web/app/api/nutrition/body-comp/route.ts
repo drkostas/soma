@@ -10,8 +10,9 @@ import { readDayEstimates } from "@/lib/day-estimate";
 import { isMissingRelation, warnMissingRelationOnce } from "@/lib/missing-relation";
 import { todayForRequest } from "@/lib/request-tz";
 import { bodyCompositionOn } from "@/lib/body-composition";
-import { readModeSettings } from "@/lib/diet-mode";
+import { modePhaseOn, readModes, readModeSettings } from "@/lib/diet-mode";
 import { energyDensityText, readEnergyDensity } from "@/lib/energy-density";
+import { goalStartDay } from "@/lib/goal-line";
 
 
 /** What the trajectory looks like before any nutrition table exists. */
@@ -42,7 +43,7 @@ async function trajectory() {
   const sql = getDb();
 
   const [profileRows, rawWeightRows] = await Promise.all([
-    sql`SELECT weight_kg, estimated_bf_pct, target_bf_pct, target_date, daily_deficit, estimated_ffm_kg FROM nutrition_profile WHERE id = 1`,
+    sql`SELECT weight_kg, estimated_bf_pct, target_bf_pct, target_date, daily_deficit, estimated_ffm_kg, deficit_phase_start_date::text AS goal_set_on FROM nutrition_profile WHERE id = 1`,
     sql`SELECT date::text AS date, weight_grams / 1000.0 AS weight_kg FROM weight_log WHERE coalesce(upper(source_type), '') <> 'USER_SETTING' AND weight_grams IS NOT NULL ORDER BY date`,
   ]);
 
@@ -153,26 +154,6 @@ async function trajectory() {
     kcalPerKg: density.kcalPerKg,
   });
   const requiredDeficit = targetDatePassed ? 0 : goal.required_deficit;
-
-  // Goal line: starts from first nutrition tracking day, loses the deficit over the calories in a kilogram each day
-  const goalLine: { date: string; weight: number; bf: number }[] = [];
-  const firstNutritionDay = await sql`SELECT MIN(date)::text AS d FROM nutrition_day`;
-  const dietStartDate = firstNutritionDay[0]?.d || today;
-  // Find the weight closest to diet start date
-  const dietStartWeight = weights.find(w => w.date >= dietStartDate)?.weight
-    || weights[weights.length - 1]?.weight || currentWeight;
-  if (dietStartWeight > targetWeight) {
-    const startDate = new Date(dietStartDate + "T12:00");
-    const dailyLossKg = deficit / density.kcalPerKg;
-    const daysToTarget = dailyLossKg > 0 ? Math.ceil((dietStartWeight - targetWeight) / dailyLossKg) : 365;
-    const goalEndDate = new Date(startDate);
-    goalEndDate.setDate(goalEndDate.getDate() + daysToTarget);
-    const startBfVal = Math.round(((Math.max(0, dietStartWeight - ffm)) / dietStartWeight) * 1000) / 10;
-    goalLine.push(
-      { date: dietStartDate, weight: Math.round(dietStartWeight * 10) / 10, bf: startBfVal },
-      { date: goalEndDate.toISOString().slice(0, 10), weight: targetWeight, bf: targetBf },
-    );
-  }
 
   // Trend prediction: constrained polynomial (degree 2) on raw weights
   // Captures mild curvature but can't extrapolate wildly
@@ -369,6 +350,29 @@ async function trajectory() {
   }
   // The current window: cumulative and goal pace run over its counted days only.
   const win = deficitWindow(dailyDeficits.map(d => ({ date: d.date, closed: d.closed, coverage: d.coverage, deficit: d.deficit, counted: d.counted })), todayStr);
+  // Goal line: from the day this goal or this phase began (goalStartDay), loses the deficit over the calories in a kilogram each day
+  const goalLine: { date: string; weight: number; bf: number }[] = [];
+  const [firstNutritionDay, modes] = await Promise.all([sql`SELECT MIN(date)::text AS d FROM nutrition_day`, readModes(sql)]);
+  const dietStartDate = goalStartDay(
+    { goalSetOn: profile.goal_set_on, phaseSince: modePhaseOn(modes.profileMode, modes.log, today).since, stretchSince: win.active ? win.start : null, firstTracked: firstNutritionDay[0]?.d },
+    today,
+  );
+  // Find the weight closest to diet start date
+  const dietStartWeight = weights.find(w => w.date >= dietStartDate)?.weight
+    || weights[weights.length - 1]?.weight || currentWeight;
+  if (dietStartWeight > targetWeight) {
+    const startDate = new Date(dietStartDate + "T12:00");
+    const dailyLossKg = deficit / density.kcalPerKg;
+    const daysToTarget = dailyLossKg > 0 ? Math.ceil((dietStartWeight - targetWeight) / dailyLossKg) : 365;
+    const goalEndDate = new Date(startDate);
+    goalEndDate.setDate(goalEndDate.getDate() + daysToTarget);
+    const startBfVal = Math.round(((Math.max(0, dietStartWeight - ffm)) / dietStartWeight) * 1000) / 10;
+    goalLine.push(
+      { date: dietStartDate, weight: Math.round(dietStartWeight * 10) / 10, bf: startBfVal },
+      { date: goalEndDate.toISOString().slice(0, 10), weight: targetWeight, bf: targetBf },
+    );
+  }
+
   let cumulativeDeficit = 0;
   let windowIndex = 0;
   for (const d of dailyDeficits) {

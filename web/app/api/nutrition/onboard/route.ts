@@ -225,18 +225,20 @@ export async function POST(req: NextRequest) {
   const sentinelJson =
     sentinel_exercises != null ? JSON.stringify(sentinel_exercises) : null;
 
+  // The goal line starts on the day the goal was set (#1455), so a setup done again with the same goal keeps its day.
+  const today = await todayForRequest();
   await sql`
-    INSERT INTO nutrition_profile (
+    INSERT INTO nutrition_profile AS p (
       id, weight_kg, estimated_bf_pct, target_bf_pct,
       target_date, tdee_estimate, daily_deficit, estimated_ffm_kg,
       height_cm, age, sex, vo2max, sentinel_exercises,
-      updated_at
+      deficit_phase_start_date, updated_at
     ) VALUES (
       1, ${weight_kg}, ${estimated_bf_pct}, ${target_bf_pct},
       ${target_date ?? null}, ${tdee_estimate}, ${daily_deficit}, ${estimatedFfmKg},
       ${height_cm ?? null}, ${age ?? null}, ${sex ?? null},
       ${vo2max ?? null}, ${sentinelJson}::jsonb,
-      NOW()
+      ${today}::date, NOW()
     )
     ON CONFLICT (id) DO UPDATE SET
       weight_kg           = EXCLUDED.weight_kg,
@@ -251,11 +253,11 @@ export async function POST(req: NextRequest) {
       sex                 = EXCLUDED.sex,
       vo2max              = EXCLUDED.vo2max,
       sentinel_exercises  = EXCLUDED.sentinel_exercises,
+      deficit_phase_start_date = CASE WHEN (EXCLUDED.target_bf_pct, EXCLUDED.target_date) IS DISTINCT FROM (p.target_bf_pct, p.target_date) THEN EXCLUDED.deficit_phase_start_date ELSE p.deficit_phase_start_date END,
       updated_at          = NOW()
   `;
 
   // Generate today's plan immediately
-  const today = await todayForRequest();
   try {
     const baseUrl = process.env.SOMA_WEB_URL || process.env.VERCEL_URL
       ? `https://${process.env.VERCEL_URL}`
