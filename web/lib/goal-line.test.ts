@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayTime, goalLineFrom, timeDay, timeTicks } from "./goal-line";
+import { dayTime, goalLineFrom, goalLineStart, timeDay, timeTicks } from "./goal-line";
 
 const line = [
   { date: "2026-01-01", weight: 80, bf: 20 },
@@ -36,5 +36,27 @@ describe("the time axis", () => {
     ]);
     expect(timeTicks(dayTime("2026-01-01"), dayTime("2026-01-03"), 7).map(timeDay)).toEqual(["2026-01-01", "2026-01-02", "2026-01-03"]);
     expect(timeTicks(dayTime("2026-01-01"), dayTime("2026-01-01"), 7)).toHaveLength(1);
+  });
+});
+
+describe("goalLineStart", () => {
+  const weights = [
+    { date: "2026-01-01", weight: 80 },
+    { date: "2026-03-01", weight: 78 },
+    { date: "2026-03-20", weight: 76 },
+  ];
+  it("starts on the day the goal was set, at the weight known that day", () => {
+    expect(goalLineStart(weights, "2026-03-05", "2026-01-01")).toEqual({ date: "2026-03-05", weight: 78 });
+    expect(goalLineStart(weights, "2026-03-20", "2026-01-01")).toEqual({ date: "2026-03-20", weight: 76 });
+  });
+  it("takes the first weigh-in after a goal set before any weigh-in", () => {
+    expect(goalLineStart(weights, "2025-12-30", "2026-01-01")).toEqual({ date: "2025-12-30", weight: 80 });
+  });
+  it("starts on the first tracked day when the goal's day is not known", () => {
+    expect(goalLineStart(weights, null, "2026-02-01")).toEqual({ date: "2026-02-01", weight: 78 });
+    expect(goalLineStart(weights, null, "2026-04-01")).toEqual({ date: "2026-04-01", weight: 76 });
+  });
+  it("has no weight without a weigh-in", () => {
+    expect(goalLineStart([], "2026-03-05", "2026-01-01")).toEqual({ date: "2026-03-05", weight: null });
   });
 });

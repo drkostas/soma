@@ -13,10 +13,11 @@ export async function GET() {
 
 /** Change one or more. PATCH `{ target_bf_pct: 14 }` answers the stored `{ values }`, or 400 with an error per setting. */
 export async function PATCH(req: NextRequest) {
-  const checked = checkProfilePatch(await req.json().catch(() => null), await todayForRequest());
+  const today = await todayForRequest();
+  const checked = checkProfilePatch(await req.json().catch(() => null), today);
   if (!checked.ok) return NextResponse.json({ errors: checked.errors }, { status: 400 });
   const sql = getDb();
   if (!(await readProfile(sql))) return NextResponse.json({ errors: { _: "set up nutrition first" } }, { status: 404 });
-  await saveProfile(sql, checked.values);
+  await saveProfile(sql, checked.values, today);
   return NextResponse.json({ values: await readProfile(sql) });
 }
