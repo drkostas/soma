@@ -1,11 +1,10 @@
 /**
  * Turning Health Connect records into weigh-ins soma can store.
  *
- * ⛔ THERE IS NO WATERMARK, ON PURPOSE. He asked for the full history: "Make sure it can read
- * backlog from arboleaf. Its imorotmant we pull the full hisotry". So every run reads from a fixed
- * origin rather than "since last time". A watermark would be faster and would permanently miss
- * anything Arboleaf backfills with an old date, which is exactly the case that matters here, since
- * a month of weigh-ins already exists inside its app and has never left.
+ * ⛔ THERE IS NO WATERMARK, ON PURPOSE. The full history is wanted, with everything a scale's app
+ * held before soma was installed. So every run reads from a fixed origin rather than "since last
+ * time". A watermark would be faster and would permanently miss anything Arboleaf backfills with an
+ * old date, which is exactly the case that matters here.
  *
  * Re-reading everything is only safe because the server is idempotent on Health Connect's own
  * record id. The two halves are designed together: the phone forgets nothing because it remembers
@@ -38,7 +37,7 @@ export function isFeedback(origin: string | undefined | null): boolean {
   return typeof origin === "string" && FEEDBACK_ORIGINS.includes(origin);
 }
 
-/** Far enough back to predate any scale he has owned. Weight records are tiny and few. */
+/** Far enough back to predate any scale they have owned. Weight records are tiny and few. */
 export const HISTORY_ORIGIN = "2015-01-01T00:00:00.000Z";
 
 /** Health Connect stores weight and body fat as SEPARATE records, even from one step on the scale. */
@@ -198,8 +197,8 @@ export type AskStep = "data" | "extras" | "none";
 /**
  * What to ask for next, given what Health Connect has granted.
  *
- * ⛔ TWO STEPS, NOT ONE. On his phone a single request for all four granted Weight and BodyFat and
- * left history and background false, with no follow-up screen, even though he chose "Allow all".
+ * ⛔ TWO STEPS, NOT ONE. A single request for all four granted Weight and BodyFat and left history
+ * and background false on a real phone, with no follow-up screen, even after "Allow all".
  * Android's own examples ask for background and history as a request of their own, after a data
  * permission exists. So the data types come first and the extras second.
  *

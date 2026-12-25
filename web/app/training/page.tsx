@@ -132,7 +132,7 @@ async function getFitnessLatest() {
 }
 
 async function getReferenceData() {
-  // His calendar date on the device making this request, never the database's New York clock.
+  // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   const sql = getDb();
   const [readinessHistory, fitnessHistory, weightHistory] = await Promise.all([

@@ -1,9 +1,9 @@
 /**
  * The timezone of the device making this request.
  *
- * ⛔ THE SERVER HAS NO IDEA WHAT TIME IT IS FOR HIM. Node's clock is the host's, Postgres's is the
+ * ⛔ THE SERVER HAS NO IDEA WHAT TIME IT IS FOR THE PERSON. Node's clock is the host's, Postgres's is the
  * session's (New York), and `athleteTz()` is a build-time constant that is right at home and wrong
- * the moment he travels. He asked for the app to follow whatever he is holding, so the native app
+ * the moment they travel. The app follows whatever device they are holding, so the native app
  * sends its zone in a header and the browser writes it into a cookie, and every request reads those.
  *
  * `athleteTz()` remains the fallback, and it is a real one: the drain, the daemons and the scripts

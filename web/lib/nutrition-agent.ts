@@ -35,7 +35,7 @@ export interface ProposalItem {
   grams_per_unit: number | null;
   /** What to call one of them: "donut", "slice", "egg". Only meaningful beside a unit weight. */
   unit_name: string | null;
-  /** The food's category, which is what selects both the solver's bounds and his portion band.
+  /** The food's category, which is what selects both the solver's bounds and the portion band.
    *  `ensureIngredient` used to hardcode "restaurant", which is why nuts were sized like a
    *  restaurant dish at 113 g. */
   category: string | null;
@@ -58,13 +58,13 @@ export interface MealProposal {
 /**
  * How far back a meal may be placed.
  *
- * ⛔ THE AGENT USED TO SAY "yesterday" AND THE MEAL STILL LANDED TODAY. On 2026-09-22 he wrote
- * "Yesterday i ate 400g of yogurt..." and the summary came back "Logged dinner (yesterday)", which
+ * ⛔ THE AGENT USED TO SAY "yesterday" AND THE MEAL STILL LANDED TODAY. For
+ * "Yesterday i ate 400g of yogurt..." the summary came back "Logged dinner (yesterday)", which
  * read as though it had understood, while the row went to today's date. Two days were wrong at
  * once: one short of a dinner, one carrying a meal that was not eaten then. There was no field for
  * a day at all, so the agent could only ever say it in prose.
  *
- * A week is enough for anything he would remember eating, and the bound matters: the day decides
+ * A week is enough for anything a person remembers eating, and the bound matters: the day decides
  * which budget, which targets and which "observed versus extrapolated" reading the food lands in.
  */
 export const MAX_DAYS_BACK = 7;
@@ -74,7 +74,7 @@ export function readDayOffset(v: unknown): number {
   const n = num(v);
   if (n == null || !Number.isFinite(n)) return 0;
   // Never the future, never further back than the bound. Out of range means today, not a refusal:
-  // losing the meal over a bad day number would be worse than putting it where he is looking.
+  // losing the meal over a bad day number would be worse than putting it on the day on the screen.
   return Math.min(MAX_DAYS_BACK, Math.max(0, Math.round(n)));
 }
 

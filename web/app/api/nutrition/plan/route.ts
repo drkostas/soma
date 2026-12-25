@@ -207,7 +207,7 @@ async function planForDay(req: NextRequest) {
     // Use latest weight from weight_log (more current than profile)
     try {
       // ⛔ This was `ORDER BY date DESC LIMIT 1` with no date bound, so a mistyped weigh-in would
-      // have set his calorie target until the next one arrived. Judged against its neighbours.
+      // have set their calorie target until the next one arrived. Judged against its neighbours.
       const latest = await latestWeighIn(sql, date < todayStr ? date : new Date().toISOString().slice(0, 10), "plan");
       if (latest) {
         const lw = latest.weightKg;

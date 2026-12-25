@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { eatenAt, emptySlots, hhmm, nextMealSlot, renderContext, type AgentContext } from "./nutrition-agent-context";
 
 const CTX: AgentContext = {
-  date: "2026-09-19", slot: "dinner", weightKg: 73.2, now: "19:40",
+  date: "2026-09-19", slot: "dinner", weightKg: 81.5, now: "19:40",
   slotBudgetKcal: 640, dayRemainingKcal: 900,
   logged: [
     { slot: "breakfast", at: "07:47", calories: 1007, what: "loukoumades, sheep milk yogurt, whole eggs" },
@@ -21,7 +21,7 @@ describe("renderContext", () => {
     expect(s).toContain("2026-09-19");
     expect(s).toContain("dinner");
     expect(s).toContain("640");
-    expect(s).toContain("73.2");
+    expect(s).toContain("81.5");
   });
 
   it("lists every ingredient with the owner's own small, usual and large", () => {
@@ -102,7 +102,7 @@ describe("hhmm", () => {
    * Postgres would be seven hours out and "soon after breakfast" would be nonsense. One clock, one
    * formatter.
    *
-   * ⛔ THE INSTANTS ARE UTC AND THE EXPECTATIONS ARE HIS ZONE. These assertions used to build a
+   * ⛔ THE INSTANTS ARE UTC AND THE EXPECTATIONS ARE THE PERSON'S ZONE. These assertions used to build a
    * date with `new Date(y, m, d, h, m)`, which is the PROCESS's zone, and then expect that same
    * zone back: a round trip that agreed with itself on any machine and therefore tested nothing
    * about whose clock it is. It only came apart when `hhmm` was given the athlete's zone by name,
@@ -111,13 +111,13 @@ describe("hhmm", () => {
    */
   const ATHENS = "Europe/Athens";
 
-  it("is 24-hour, zero-padded, with no seconds, on his clock", () => {
+  it("is 24-hour, zero-padded, with no seconds, on the person's clock", () => {
     expect(hhmm(new Date("2026-09-20T04:47:00Z"), ATHENS)).toBe("07:47");
     expect(hhmm(new Date("2026-09-20T16:05:00Z"), ATHENS)).toBe("19:05");
     expect(hhmm(new Date("2026-09-19T21:00:00Z"), ATHENS)).toBe("00:00");
   });
 
-  it("⛔ is his zone and not the runner's, which is the thing worth pinning", () => {
+  it("⛔ is the person's zone and not the runner's, which is the thing worth pinning", () => {
     const t = new Date("2026-09-20T04:47:00Z");
     expect(hhmm(t, ATHENS)).toBe("07:47");
     expect(hhmm(t, "UTC")).toBe("04:47");
@@ -181,16 +181,16 @@ describe("renderContext names where a new meal belongs", () => {
 
 describe("eatenAt", () => {
   /**
-   * `logged_at` is when the drain wrote the row, not when he ate. After repairing a meal it is
-   * the repair time, and his live day showed 13:32 for a breakfast he had said at 10:47, so
+   * `logged_at` is when the drain wrote the row, not when the meal was eaten. After repairing a meal it
+   * is the repair time, and the day showed 13:32 for a breakfast that was told at 10:47, so
    * "soon after" was being judged against a clock with nothing to do with eating.
    */
-  // UTC instants, read back on his clock. Athens is UTC+3 in September, so these are 10:47 and
-  // 13:32 to him wherever the test happens to run.
+  // UTC instants, read back on the person's clock, three hours ahead in September. So these are 10:47
+  // and 13:32 wherever the test happens to run.
   const said = "2026-09-20T07:47:00Z";
   const written = "2026-09-20T10:32:00Z";
 
-  it("prefers when he said it over when the row was written", () => {
+  it("prefers when it was said over when the row was written", () => {
     expect(eatenAt(said, written)).toBe("10:47");
   });
   it("falls back to the row's time when there is no capture behind it", () => {

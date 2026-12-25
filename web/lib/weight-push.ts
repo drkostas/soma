@@ -1,24 +1,22 @@
 /**
  * Sending a weigh-in outwards, to Garmin.
  *
- * He asked for this: "updatinign garmin and strava with hte wieght data is our sync job too". The
- * scale writes to Health Connect, the phone hands it to soma, and soma is then the only thing that
- * knows his weight, so Garmin's own calorie and VO2 maths would keep working off a figure from
- * August unless something tells it.
+ * Updating Garmin with the weight is part of soma's sync. The scale writes to Health Connect, the
+ * phone hands it to soma, and soma is then the only thing that knows the weight, so Garmin's own
+ * calorie and VO2 maths would keep working off an old figure unless something tells it.
  */
 import type { QueryFn } from "./db";
 
 /**
  * ⛔ EVERY OTHER SOURCE IN `weight_log` BELONGS TO GARMIN, so this list has exactly one entry.
  *
- * `garmin-parse-day.ts` is the ONLY other writer of that table, and all 267 existing rows carry a
- * source Garmin minted: MANUAL 139, INDEX_SCALE 72, MFP 54, USER_SETTING 1. `MANUAL` reads like
- * "someone typed it into soma" and means "he typed it into Garmin".
+ * `garmin-parse-day.ts` is the ONLY other writer of that table, and its rows carry a source
+ * Garmin minted: MANUAL, INDEX_SCALE, MFP or USER_SETTING. `MANUAL` reads like "someone typed it into
+ * soma" and means "someone typed it into Garmin".
  *
- * I got this wrong first, with `MANUAL` in the list, and a check script then pushed 29 of his own
- * March-to-May weigh-ins back into Garmin as duplicates beside the originals. Removed by comparing
- * `samplePk` ages. The rule is therefore narrower than "not from Garmin": only what soma itself
- * originates goes out: Health Connect, and a weigh-in typed into soma itself (`SOMA_TYPED`, #1293),
+ * I got this wrong first, with `MANUAL` in the list, and a check script then pushed weigh-ins that
+ * came from Garmin back into it, as duplicates beside the originals. The rule is therefore narrower
+ * than "not from Garmin": only what soma itself originates goes out: Health Connect, and a weigh-in typed into soma itself (`SOMA_TYPED`, #1293),
  * which is a name Garmin never uses.
  */
 export const PUSHABLE_SOURCES = ["HEALTH_CONNECT", "SOMA_TYPED"] as const;
@@ -33,7 +31,7 @@ export interface PushableWeight {
 /** What a Garmin weigh-in POST needs. Kept separate so it can be tested without a client. */
 export function garminWeightBody(w: PushableWeight): { dateTimestamp: string; unitKey: string; value: number } {
   // Garmin wants a local-looking timestamp with no zone, and the day is what matters. When we know
-  // the instant we use it; otherwise mid-morning, which is when he actually stands on the scale.
+  // the instant we use it; otherwise mid-morning, which is when most people stand on the scale.
   const stamp = w.measured_at
     ? new Date(w.measured_at).toISOString().replace("Z", "").slice(0, 23)
     : `${w.date}T08:00:00.000`;
@@ -72,13 +70,13 @@ export function garminHoldsWeighIn(res: unknown): boolean {
  * Push every owed weigh-in to Garmin, marking each as it goes.
  *
  * Marked one at a time rather than in a batch at the end: a failure halfway through must not
- * re-send the ones that already landed, because Garmin keeps every sample and he would see the same
+ * re-send the ones that already landed, because Garmin keeps every sample and they would see the same
  * weigh-in several times.
  *
- * ⛔ A DAY GARMIN ALREADY HOLDS IS SKIPPED, NOT GIVEN A SECOND COPY. He reads the scale and types it
- * into Garmin rounded, so on 2025-11-29 Garmin had his 80.00 and soma added the scale's 80.05 beside
+ * ⛔ A DAY GARMIN ALREADY HOLDS IS SKIPPED, NOT GIVEN A SECOND COPY. Somebody reads the scale
+ * and types it into Garmin rounded, so Garmin has 80.00 and soma would add the scale's 80.05 beside
  * it. The grams differ, so no equality check here could catch it; asking Garmin about the day can.
- * His entry is the record for that day, and the row is marked settled so it is not asked about again.
+ * The typed entry is the record for that day, and the row is marked settled so it is not asked about again.
  * This gives up a second genuine weigh-in on one day, which Garmin does not need: it keeps a daily
  * weight, and soma still holds both.
  *

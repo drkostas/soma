@@ -1,7 +1,7 @@
 /**
- * The background job that keeps his weight flowing without him opening anything.
+ * The background job that keeps the weight flowing without anybody opening the app.
  *
- * He asked for it fully automated with no manual input, so this is the piece that makes it so:
+ * It is meant to need no manual input, and this is the piece that makes it so:
  * Android wakes the app roughly every quarter of an hour, it reads Health Connect and posts
  * whatever is there. Weight changes once a day at most, so the interval is generous.
  *
@@ -37,7 +37,7 @@ TaskManager.defineTask(WEIGHT_TASK, async () => {
   // The same wake-up keeps the week of reminders full and drops one whose meal was logged elsewhere (#1376).
   await syncReminders();
   // ⚠️ A MISSING PERMISSION IS NOT A FAILURE. Reporting Failed for it would have Android back off
-  // and eventually stop scheduling, so the job would be dead by the time he grants it.
+  // and eventually stop scheduling, so the job would be dead by the time it is granted.
   return BackgroundTask.BackgroundTaskResult.Success;
 });
 
@@ -65,7 +65,7 @@ let askedThisRun = false;
  *    background and history as a SEPARATE request. Android stops showing a sheet after two
  *    refusals, so this cannot become a nag.
  * 3. Sync now, in the foreground. This is what makes opening soma sync even before background access
- *    is granted, and it means the tap on "Allow" is followed straight away by his history arriving.
+ *    is granted, and it means the tap on "Allow" is followed straight away by the history arriving.
  */
 export async function startWeightSync(): Promise<void> {
   await registerWeightSync();
@@ -76,7 +76,7 @@ export async function startWeightSync(): Promise<void> {
     }
     if (!askedThisRun) {
       askedThisRun = true;
-      // Two steps, because one request for all four granted only the data types on his phone. The
+      // Two steps, because one request for all four granted only the data types on a real phone. The
       // data types first; the extras (background, history) as a request of their own afterwards.
       let got = await grantedWeightAccess();
       if (nextAsk(got) === "data") {

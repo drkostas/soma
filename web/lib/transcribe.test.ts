@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { promptFor, parseTranscription, textForAgent, MAX_PROMPT_CHARS } from "./transcribe";
 
 describe("promptFor", () => {
-  it("names his foods, because that is the whole reason the prompt exists", () => {
+  it("names the person's foods, because that is the whole reason the prompt exists", () => {
     const p = promptFor(["loukoumades", "mpiskotogluko", "ekmek kataifi"]);
     expect(p).toContain("loukoumades");
     expect(p).toContain("mpiskotogluko");
@@ -51,12 +51,12 @@ describe("parseTranscription", () => {
 });
 
 describe("textForAgent", () => {
-  it("uses the better reading when he never touched the box", () => {
+  it("uses the better reading when they never touched the box", () => {
     const m = { text: "I ate biscuit glucose", heard: "I ate biscuit glucose" };
     expect(textForAgent(m, "I ate mpiskotogluko")).toBe("I ate mpiskotogluko");
   });
 
-  it("⛔ keeps HIS correction, which is the bug this function exists to prevent", () => {
+  it("⛔ keeps THEIR correction, which is the bug this function exists to prevent", () => {
     const m = { text: "I ate two mpifteki", heard: "I ate two beef teky" };
     expect(textForAgent(m, "I ate two beefsteak")).toBe("I ate two mpifteki");
   });

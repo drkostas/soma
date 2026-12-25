@@ -3,7 +3,7 @@
  *
  * ⛔ THIS IS A PURE MODULE ON PURPOSE. The route around it cannot be tested here, and the parts
  * worth pinning are the bounds and the unit conversion: a scale that reports pounds, a stray zero,
- * or a body fat of 180% must not reach his log, because every downstream figure (TDEE, the deficit,
+ * or a body fat of 180% must not reach the log, because every downstream figure (TDEE, the deficit,
  * the trajectory) is computed from this number.
  */
 
@@ -45,7 +45,7 @@ export interface AcceptedWeight {
 }
 
 /**
- * Bounds a human weigh-in. Anything outside is a unit mistake or a broken scale, not him.
+ * Bounds a human weigh-in. Anything outside is a unit mistake or a broken scale, not a person.
  *
  * 30 to 250 kg. Narrower would be presumptuous and wider would let a pounds-for-kilos error
  * through: 73 kg read as 73 lb is 33 kg, which this still admits, so the app sends kilograms and
@@ -86,7 +86,7 @@ function kgToGrams(v: unknown): number | null {
  * Turn one incoming record into a row, or say why not.
  *
  * `tz` is the device's zone, because the calendar day a weigh-in belongs to is the day it was on
- * HIS clock. A 00:30 weigh-in in Athens is not the previous day just because the server is in UTC.
+ * THEIR clock. A 00:30 weigh-in in Eastern Europe is not the previous day just because the server is in UTC.
  */
 export function acceptWeight(
   r: IncomingWeight,
@@ -103,7 +103,7 @@ export function acceptWeight(
 
   const measured = r.at ? new Date(r.at) : now;
   if (Number.isNaN(measured.getTime())) return { ok: false, why: "unreadable timestamp" };
-  // A scale cannot weigh him tomorrow. A clock skewed forward would otherwise write a future day,
+  // A scale cannot weigh anybody tomorrow. A clock skewed forward would otherwise write a future day,
   // which the planner reads as a plan rather than a record.
   if (measured.getTime() > now.getTime() + 60 * 60 * 1000) return { ok: false, why: "measured in the future" };
 

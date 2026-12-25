@@ -2,13 +2,13 @@
  * The Speak control, in one place for both boxes that have one.
  *
  * ⭐ THE RECORDING IS KEPT AND UPLOADED, which is the whole reason this is not four lines. The
- * phone's recogniser fills the box as he talks, because he has to see that it is working and be
+ * phone's recogniser fills the box as a person talks, because they have to see that it is working and be
  * able to fix a word. That transcript is not what the agent reads: a real model on the Mac reads
- * the recording afterwards, primed with his own food names, and that is what is logged. The phone's
+ * the recording afterwards, primed with their own food names, and that is what is logged. The phone's
  * words are the fallback.
  *
  * ⛔ THE AUDIO IS ONLY KEPT WHEN IT ACCOUNTS FOR THE WHOLE BOX. A better reading of the recording
- * REPLACES the text, so if he typed something first, or spoke twice, the recording covers only part
+ * REPLACES the text, so if they typed something first, or spoke twice, the recording covers only part
  * of what is in the box and replacing all of it would throw the rest away. In that case no audio is
  * sent and the phone's transcript stands, which is the behaviour this feature had before.
  */
@@ -29,7 +29,7 @@ export interface Dictation {
   spoken: () => Promise<Spoken>;
   /** After a send, so the next message does not inherit this one's recording. */
   clear: () => void;
-  /** Why the microphone did not work, in words he can act on. */
+  /** Why the microphone did not work, in words they can act on. */
   error: string | null;
   /** Null until the mic has been asked for, which the first press does. */
   permitted: boolean | null;
@@ -53,7 +53,7 @@ export function useDictation(opts: {
   // are settled and partials replace only the guess in progress. See `dictation.ts`.
   const running = useRef<Heard>({ committed: "", live: "" });
   // What the recogniser last put in the box. The server compares the sent text against this to know
-  // whether he corrected a word, in which case his correction wins over any better reading.
+  // whether they corrected a word, in which case their correction wins over any better reading.
   const heard = useRef<string | null>(null);
   const ref = useRef<string | null>(null);
   const upload = useRef<Promise<PhotoUpload> | null>(null);

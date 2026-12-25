@@ -113,7 +113,7 @@ export async function saveTranscript(sql: QueryFn, ref: string, transcript: stri
  *
  * A follow-up re-runs the whole thread, and transcribing the same recording again would cost two
  * seconds per clip and could return slightly different words, which reads as the agent changing its
- * mind about what he said.
+ * mind about what they said.
  */
 export async function transcriptOf(sql: QueryFn, ref: string): Promise<string | null> {
   const id = refToId(ref);

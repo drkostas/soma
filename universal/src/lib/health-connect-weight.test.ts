@@ -3,9 +3,8 @@ import { toReadings, historyWindow, HISTORY_ORIGIN, PAIR_WINDOW_MS, FEEDBACK_ORI
 
 describe("historyWindow", () => {
   it("⛔ always starts at the origin, never at a watermark", () => {
-    // He asked for the full history. A watermark would permanently miss anything Arboleaf
-    // backfills with an old date, which is the case that matters: a month of weigh-ins already
-    // exists inside its app and has never left.
+    // The full history is wanted. A watermark would permanently miss anything Arboleaf backfills
+    // with an old date, such as the weigh-ins its app held before soma was installed.
     const a = historyWindow(new Date("2026-09-24T18:00:00Z"));
     const b = historyWindow(new Date("2026-12-31T18:00:00Z"));
     expect(a.startTime).toBe(HISTORY_ORIGIN);
@@ -13,8 +12,7 @@ describe("historyWindow", () => {
     expect(a.endTime).toBe("2026-09-24T18:00:00.000Z");
   });
 
-  it("reaches back before any scale he has owned", () => {
-    // His last body-composition readings came from an Index scale and stopped in April 2022.
+  it("reaches back before any scale that writes here", () => {
     expect(Date.parse(HISTORY_ORIGIN)).toBeLessThan(Date.parse("2021-01-01T00:00:00Z"));
   });
 });
@@ -24,15 +22,15 @@ describe("toReadings", () => {
 
   it("pairs the body fat written by the same step on the scale", () => {
     const r = toReadings(
-      [w("a", "2026-09-24T06:00:00.000Z", 73.4)],
+      [w("a", "2026-09-24T06:00:00.000Z", 81.4)],
       [{ time: "2026-09-24T06:00:02.000Z", percentage: 18.2 }],
     );
-    expect(r).toEqual([{ externalId: "a", origin: null, at: "2026-09-24T06:00:00.000Z", weightKg: 73.4, bodyFatPct: 18.2, source: "HEALTH_CONNECT" }]);
+    expect(r).toEqual([{ externalId: "a", origin: null, at: "2026-09-24T06:00:00.000Z", weightKg: 81.4, bodyFatPct: 18.2, source: "HEALTH_CONNECT" }]);
   });
 
   it("takes the nearest body fat when a day has two weigh-ins", () => {
     const r = toReadings(
-      [w("a", "2026-09-24T06:00:00.000Z", 73.4), w("b", "2026-09-24T19:00:00.000Z", 74.1)],
+      [w("a", "2026-09-24T06:00:00.000Z", 81.4), w("b", "2026-09-24T19:00:00.000Z", 82.1)],
       [
         { time: "2026-09-24T06:00:01.000Z", percentage: 18.2 },
         { time: "2026-09-24T19:00:01.000Z", percentage: 18.9 },
@@ -43,7 +41,7 @@ describe("toReadings", () => {
 
   it("leaves body fat null when nothing was measured near it", () => {
     const r = toReadings(
-      [w("a", "2026-09-24T06:00:00.000Z", 73.4)],
+      [w("a", "2026-09-24T06:00:00.000Z", 81.4)],
       [{ time: "2026-09-24T09:00:00.000Z", percentage: 18.2 }],
     );
     expect(r[0].bodyFatPct).toBeNull();
@@ -55,20 +53,20 @@ describe("toReadings", () => {
       { metadata: { id: "a" }, time: "2026-09-24T06:00:00.000Z", weight: {} },
       { metadata: { id: "b" }, time: "not a date", weight: { inKilograms: 73 } },
       { metadata: { id: "c" }, time: "2026-09-24T06:00:00.000Z" },
-      w("d", "2026-09-24T07:00:00.000Z", 73.4),
+      w("d", "2026-09-24T07:00:00.000Z", 81.4),
     ]);
     expect(r.map((x) => x.externalId)).toEqual(["d"]);
   });
 
   it("carries Health Connect's record id, which is what makes re-reading safe", () => {
-    expect(toReadings([w("hc-uuid-1", "2026-09-24T06:00:00.000Z", 73.4)])[0].externalId).toBe("hc-uuid-1");
+    expect(toReadings([w("hc-uuid-1", "2026-09-24T06:00:00.000Z", 81.4)])[0].externalId).toBe("hc-uuid-1");
     // A record with no id still goes, and the server's older unique key catches a repeat.
-    expect(toReadings([{ time: "2026-09-24T06:00:00.000Z", weight: { inKilograms: 73.4 } }])[0].externalId).toBeNull();
+    expect(toReadings([{ time: "2026-09-24T06:00:00.000Z", weight: { inKilograms: 81.4 } }])[0].externalId).toBeNull();
   });
 
   it("returns the backlog oldest first, so a partial send walks forwards", () => {
     const r = toReadings([
-      w("new", "2026-09-24T06:00:00.000Z", 73.4),
+      w("new", "2026-09-24T06:00:00.000Z", 81.4),
       w("old", "2026-08-23T06:00:00.000Z", 75.0),
       w("mid", "2026-09-01T06:00:00.000Z", 74.2),
     ]);
@@ -178,7 +176,7 @@ describe("reading with a fallback to the last 30 days", () => {
 /**
  * ⛔ `readRecords` RETURNS ONE PAGE, 1000 RECORDS BY DEFAULT, AND A `pageToken` WHEN THERE IS MORE.
  * One call silently drops everything past the first page, which for years of daily weigh-ins is the
- * oldest part of the history, the part he asked for.
+ * oldest part of the history.
  */
 describe("reading every page", () => {
   it("follows the page token to the end", async () => {
@@ -215,7 +213,7 @@ describe("reading every page", () => {
 });
 
 /**
- * ⛔ ONE REQUEST FOR ALL FOUR GRANTED ONLY THE DATA TYPES (2026-09-25). He chose "Allow all" and the
+ * ⛔ ONE REQUEST FOR ALL FOUR GRANTED ONLY THE DATA TYPES. After "Allow all" the
  * extras stayed false, with no follow-up screen. Android asks for background and history access as a
  * request of their own, after a data permission exists, so the app asks in two steps.
  */
@@ -224,7 +222,7 @@ describe("what to ask for next", () => {
     expect(nextAsk({ weight: false, background: false })).toBe("data");
   });
 
-  it("⛔ asks for the extras SEPARATELY once Weight is granted, which is where he is now", () => {
+  it("⛔ asks for the extras SEPARATELY once Weight is granted", () => {
     expect(nextAsk({ weight: true, background: false })).toBe("extras");
   });
 

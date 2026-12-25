@@ -1,5 +1,5 @@
 /**
- * The owner's portion bands, read from his meal log. The band logic itself lives in
+ * A person's portion bands, read from their meal log. The band logic itself lives in
  * macro-engine-core (portion-bands); see the comment there for why large is the 90th percentile.
  */
 import type { QueryFn } from "./db";

@@ -23,7 +23,7 @@ export interface CaptureMessage {
 export { slotForHour } from "macro-engine-core";
 
 /**
- * The phone's own timezone, so the day and the slot are decided on the clock he is holding.
+ * The phone's own timezone, so the day and the slot are decided on the clock they are holding.
  *
  * The server used to decide both from ITS clock, which is Vercel's, so at half past nine here it
  * was half past six there: dinner rather than pre-sleep, and the wrong calendar day either side of
@@ -100,7 +100,7 @@ export async function uploadCapturePhoto(uri: string): Promise<PhotoUpload> {
 }
 
 /**
- * Upload the recording of him speaking, so a real model on the Mac can read it.
+ * Upload the recording of the person speaking, so a real model on the Mac can read it.
  *
  * The phone's own recogniser has already filled the box by the time this runs. This is the copy the
  * worker transcribes properly, and it stays in the database so a wrong reading can be compared

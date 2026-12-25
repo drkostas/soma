@@ -64,11 +64,11 @@ describe("dayBack", () => {
 
 describe("hhmm, the clock the agent is shown", () => {
   // 05:10 UTC is 08:10 in Athens and 01:10 in New York. That gap is the whole story: the database
-  // session is New York, so his ordinary breakfast at 08:10 read as 01:10 out of a SQL `to_char`,
-  // and I took it for late-night eating and wrote prompt guidance on top of it.
+  // session is New York, so an ordinary breakfast at 08:10 read as 01:10 out of a SQL `to_char`,
+  // and looked like late-night eating.
   const t = new Date("2026-09-22T05:10:00Z");
 
-  it("is his clock, not the machine's and not the database's", () => {
+  it("is the person's clock, not the machine's and not the database's", () => {
     expect(hhmm(t, "Europe/Athens")).toBe("08:10");
   });
 

@@ -24,8 +24,8 @@ export async function GET(req: NextRequest) {
   // The day is the unit the nutrition screen works in, so the strip follows the day it is showing.
   //
   // ⛔ NOT `CURRENT_DATE`. Postgres evaluates that in the SESSION's zone, which here is New York,
-  // so between midnight and seven in the morning his time the strip listed the previous day's
-  // captures and his own sentence from ten minutes earlier was missing from it. The day is computed
+  // so between midnight and seven in the morning their time the strip listed the previous day's
+  // captures and their own sentence from ten minutes earlier was missing from it. The day is computed
   // from the device's zone, or the fallback, and never by the database.
   const asked = req.nextUrl.searchParams.get("date");
   const tz = readTz(req.nextUrl.searchParams.get("tz"));

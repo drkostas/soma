@@ -3,12 +3,11 @@
  *
  * `athleteTz` is the FALLBACK, for the drain, the daemons and the scripts, which have no device to
  * ask. Anything serving a request should prefer the zone the device sent, through `readTz`, because
- * the answer that matters is the one on the screen he is looking at. He asked for exactly that:
- * "Just use my phone or browser (whatever im accessing it from) timezones".
+ * the answer that matters is the one on the screen the person is looking at.
  *
  * ⛔ NEVER the server's own zone. `new Date().getHours()` in a route is the hour where the code
  * runs, which on Vercel is UTC, so an evening meal near a slot boundary was being guessed against a
- * clock three hours behind him. And never a time formatted by Postgres: that session is on New York.
+ * clock three hours behind. And never a time formatted by Postgres: that session is on New York.
  */
 export function athleteTz(env: Record<string, string | undefined> = process.env): string {
   return env.SOMA_TZ?.trim() || "Europe/Athens";

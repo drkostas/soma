@@ -58,7 +58,7 @@ describe("speechOptions", () => {
    * utterance on its own silence timer. Ten seconds is not long enough to describe a plate,
    * especially while remembering what was on it.
    */
-  it("does not let Android decide when he has finished", () => {
+  it("does not let Android decide when they have finished", () => {
     expect(speechOptions([]).continuous).toBe(true);
   });
 
@@ -69,7 +69,7 @@ describe("speechOptions", () => {
     expect(o.androidIntentOptions.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS).toBe(MIN_SPEECH_MS);
   });
 
-  it("tells the recogniser his own words, which are the ones it destroys", () => {
+  it("tells the recogniser their own words, which are the ones it destroys", () => {
     const o = speechOptions(["loukoumades", "mpiskotogluko"]);
     expect(o.contextualStrings).toEqual(["loukoumades", "mpiskotogluko"]);
   });
@@ -112,7 +112,7 @@ describe("a segmented continuous session", () => {
       .toBe("eight loukoumades");
   });
 
-  it("keeps what he typed before pressing Speak", () => {
+  it("keeps what they typed before pressing Speak", () => {
     expect(fold("two eggs", [["and toast", true]])).toBe("two eggs and toast");
   });
 
@@ -122,7 +122,7 @@ describe("a segmented continuous session", () => {
 });
 
 describe("speechOptions", () => {
-  it("does not stop at the first pause, which is what cut him off at ten seconds", () => {
+  it("does not stop at the first pause, which is what cut them off at ten seconds", () => {
     expect(speechOptions([]).continuous).toBe(true);
     expect(SILENCE_MS).toBeGreaterThanOrEqual(10000);
   });
@@ -133,7 +133,7 @@ describe("speechOptions", () => {
     expect(speechOptions([]).recordingOptions.persist).toBe(false);
   });
 
-  it("hands his own food words to the recogniser", () => {
+  it("hands their own food words to the recogniser", () => {
     expect(speechOptions(["loukoumades"]).contextualStrings).toContain("loukoumades");
   });
 });

@@ -8,7 +8,7 @@
  * the root layout, so every page benefits without importing anything.
  *
  * ⚠️ THE FIRST RENDER OF A NEW SESSION CANNOT HAVE IT. The cookie is written after that render has
- * already been sent, so the fallback applies once and every render after it is his own zone. The
+ * already been sent, so the fallback applies once and every render after it is their own zone. The
  * alternative is blocking the first paint on it, which is not worth being right one page sooner.
  */
 import { useEffect } from "react";
@@ -23,7 +23,7 @@ export function TzBeacon() {
       return;
     }
     if (!tz) return;
-    // Rewrite it every mount rather than only when absent: he may have flown, and the cost is a
+    // Rewrite it every mount rather than only when absent: they may have flown, and the cost is a
     // string assignment.
     document.cookie = `${TZ_COOKIE}=${encodeURIComponent(tz)}; path=/; max-age=${TZ_COOKIE_MAX_AGE}; samesite=lax`;
   }, []);

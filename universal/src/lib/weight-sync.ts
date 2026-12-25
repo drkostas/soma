@@ -2,9 +2,8 @@
  * Reading weigh-ins out of Health Connect and handing them to soma.
  *
  * ⛔ THE PHONE REMEMBERS NOTHING, ON PURPOSE. Every run reads the whole history and posts all of
- * it. He asked for the backlog specifically, and a "since last time" marker would permanently miss
- * anything Arboleaf backfills with an old date, which is the case that matters: a month of weigh-ins
- * already exists inside its app and has never left. The server is idempotent on Health Connect's own
+ * it. A "since last time" marker would permanently miss anything Arboleaf backfills with an old
+ * date, such as the weigh-ins its app held before soma was installed. The server is idempotent on Health Connect's own
  * record id, so re-sending costs a request and changes nothing.
  *
  * ⚠️ NOTHING HERE CAN BE UNIT TESTED. The native module cannot load under this package's vitest,
@@ -37,8 +36,8 @@ export const DATA_PERMISSIONS: Parameters<typeof requestPermission>[0] = [
 ];
 
 /**
- * The two extras that make the sync do what he asked for, requested SEPARATELY once a data
- * permission exists (see `nextAsk`). Asked for together with the data types, on his phone, they were
+ * The two extras that make the sync complete, requested SEPARATELY once a data
+ * permission exists (see `nextAsk`). Asked for together with the data types, on a real phone, they were
  * silently left ungranted.
  *
  * - `BackgroundAccessPermission` is "fully automated". Without it the 15-minute background task cannot
@@ -88,7 +87,7 @@ export async function requestWeightAccess(step: "data" | "extras"): Promise<{ we
   return grantedWeightAccess();
 }
 
-/** Whether he has granted soma the reads. Checked rather than assumed, so a refusal is not an error. */
+/** Whether soma was granted the reads. Checked rather than assumed, so a refusal is not an error. */
 export async function hasWeightPermission(): Promise<boolean> {
   const granted = await getGrantedPermissions();
   const has = (r: string) =>

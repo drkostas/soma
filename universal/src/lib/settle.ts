@@ -1,8 +1,8 @@
 /**
  * Wait a little for something already in flight, then give up on it.
  *
- * The recording is uploaded the moment he stops talking, and Send is usually pressed after that has
- * landed. When it has not, this waits a beat rather than either blocking him or throwing the better
+ * The recording is uploaded the moment they stop talking, and Send is usually pressed after that has
+ * landed. When it has not, this waits a beat rather than either blocking them or throwing the better
  * transcript away. Giving up is a normal answer: the phone's own words are still in the box and the
  * meal goes either way.
  */

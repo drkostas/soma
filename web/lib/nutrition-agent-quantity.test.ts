@@ -1,7 +1,7 @@
 /**
  * The words the owner uses for amounts.
  *
- * His sentence was "I ate a few bites of a mpiskotogluko and a few more from an ekmek", and the
+ * The sentence was "I ate a few bites of a mpiskotogluko and a few more from an ekmek", and the
  * agent answered `{"kind":"bites","value":"a few"}`. `num()` could not read it, `parseProposal`
  * returned null, and the whole meal was discarded over one word. Worse, it was intermittent: the
  * same capture had succeeded earlier when the model happened to send `3`.
@@ -17,7 +17,7 @@ describe("readCount", () => {
     expect(readCount(0)).toBe(0);
   });
 
-  it("reads the words he actually writes", () => {
+  it("reads the words people actually write", () => {
     expect(readCount("a few")).toBe(3);
     expect(readCount("a couple")).toBe(2);
     expect(readCount("a couple of")).toBe(2);

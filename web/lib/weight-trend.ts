@@ -18,7 +18,7 @@ export async function getWeightTrend(sql: QueryFn, today: string, windowDays = W
     `) as unknown as { date: string; weight_kg: number }[];
 
     // A hand-entered weigh-in is a real one, and a typo is not. `keepPlausible` judges the number
-    // against his own neighbouring weigh-ins rather than where it came from.
+    // against their own neighbouring weigh-ins rather than where it came from.
     const kept = keepPlausible(
       rows.map((r) => ({ date: r.date, weightKg: Number(r.weight_kg) })),
       "weight-trend",

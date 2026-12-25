@@ -3,7 +3,7 @@
  *
  * There is a Speak button, because the keyboard's own microphone key was not enough: it needs the
  * keyboard up, it is a different key on every keyboard, and the owner asked for one thing to press.
- * The phone's own recogniser fills the box while he talks, so he can see it working and fix a word,
+ * The phone's own recogniser fills the box while a person talks, so they can see it working and fix a word,
  * and the recording itself is uploaded so a real model on the Mac can read it properly. All of that
  * lives in `use-dictation.ts`.
  *
@@ -35,7 +35,7 @@ export const MealCaptureInput = forwardRef<ComponentRef<typeof TextInput>, Props
   const [sending, setSending] = useState(false);
   const [ack, setAck] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** His own food words, so neither recogniser is guessing at "loukoumades". */
+  /** The person's own food words, so neither recogniser is guessing at "loukoumades". */
   const [vocabulary, setVocabulary] = useState<string[]>([]);
   const speech = useDictation({ value: text, onText: setText, vocabulary });
 
