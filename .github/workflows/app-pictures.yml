@@ -68,6 +68,10 @@ jobs:
           nohup npm run start -- --hostname 127.0.0.1 --port 3471 > "$RUNNER_TEMP/server.log" 2>&1 &
           curl -sSf --retry 60 --retry-delay 1 --retry-connrefused --max-time 10 http://127.0.0.1:3471/api/version
       - uses: drkostas/soma-style/app-pictures@f84af71b63baaffa10dfbbfc46aee4d653e4223c
+      # No picture shows the home screen widget, so its parts are looked for in the app file that was just built.
+      - name: Is the widget in the app
+        working-directory: universal
+        run: npm run verify:widget
       - name: What the server said
         if: always()
         run: tail -100 "$RUNNER_TEMP/server.log"
