@@ -12,12 +12,15 @@ import { existsSync } from "node:fs";
 const DEFAULT_APK = "android/app/build/outputs/apk/release/app-release.apk";
 const apk = process.argv[2] ?? DEFAULT_APK;
 
-/** What the widget must have put into the APK, and where it comes from. */
+/**
+ * What the widget must have put into the APK, and where it comes from. Only texts and resource names can
+ * stand here. A release build renames its own classes and methods, so their names are never in the file. It
+ * also leaves out code that nothing calls, so the deep link is there only while the button uses it.
+ */
 const MARKERS = [
   { needle: "say_what_you_ate", from: "the capture button's view id, in both nutrition layouts" },
   { needle: "Say what you ate", from: "the capture button's label" },
-  { needle: "universal://nutrition", from: "the deep link the button fires" },
-  { needle: "openCapture", from: "the provider method that builds the PendingIntent" },
+  { needle: "universal://nutrition?capture=1", from: "the deep link the button fires" },
 ];
 
 if (!existsSync(apk)) {
