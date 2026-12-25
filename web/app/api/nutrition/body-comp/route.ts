@@ -348,13 +348,16 @@ async function trajectory() {
       intervalEnd: o.intervalEnd,
     });
   }
-  // The current window: cumulative and goal pace run over its counted days only.
-  const win = deficitWindow(dailyDeficits.map(d => ({ date: d.date, closed: d.closed, coverage: d.coverage, deficit: d.deficit, counted: d.counted })), todayStr);
+  const [firstNutritionDay, modes] = await Promise.all([sql`SELECT MIN(date)::text AS d FROM nutrition_day`, readModes(sql)]);
+  const phaseSince = modePhaseOn(modes.profileMode, modes.log, today).since;
+  // The current window: cumulative and goal pace run over its counted days only, and never over an
+  // earlier phase. A bulk and the cut after it add up to about nothing, which says nothing about either (#1455).
+  const inPhase = dailyDeficits.filter(d => !phaseSince || d.date >= phaseSince);
+  const win = deficitWindow(inPhase.map(d => ({ date: d.date, closed: d.closed, coverage: d.coverage, deficit: d.deficit, counted: d.counted })), todayStr);
   // Goal line: from the day this goal or this phase began (goalStartDay), loses the deficit over the calories in a kilogram each day
   const goalLine: { date: string; weight: number; bf: number }[] = [];
-  const [firstNutritionDay, modes] = await Promise.all([sql`SELECT MIN(date)::text AS d FROM nutrition_day`, readModes(sql)]);
   const dietStartDate = goalStartDay(
-    { goalSetOn: profile.goal_set_on, phaseSince: modePhaseOn(modes.profileMode, modes.log, today).since, stretchSince: win.active ? win.start : null, firstTracked: firstNutritionDay[0]?.d },
+    { goalSetOn: profile.goal_set_on, phaseSince, stretchSince: win.active ? win.start : null, firstTracked: firstNutritionDay[0]?.d },
     today,
   );
   // Find the weight closest to diet start date

@@ -74,9 +74,11 @@ test("the weight trajectory says how many calories one kilogram counts as", { ta
   await page.waitForTimeout(2000);
   await page.screenshot({ fullPage: true, path: "demo-pages/trajectory.png" });
   // The athlete has a year of days and changes the phase twice a year. The goal line belongs to the present phase (#1455).
-  const { goalLine } = await (await page.request.get("/api/nutrition/body-comp")).json();
+  const { goalLine, profile } = await (await page.request.get("/api/nutrition/body-comp")).json();
   const halfYearAgo = new Date(Date.now() - 200 * 86400000).toISOString().slice(0, 10);
   if (goalLine.length) expect(goalLine[0].date > halfYearAgo).toBe(true);
+  // So does the average. Over the whole year it said "-4/day" to a person who eats 300 kcal less than they burn.
+  expect(profile.window.start > halfYearAgo).toBe(true);
 });
 
 test("the goal line runs across the weight chart when tracking began long before it", { tag: "@live-data" }, async ({ page }) => {
