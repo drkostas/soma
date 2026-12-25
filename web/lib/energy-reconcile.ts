@@ -5,5 +5,6 @@ export {
   type DaySource,
   type DayOut,
   KCAL_PER_KG,
+  isEstimate,
   reconcile,
 } from "macro-engine-core";

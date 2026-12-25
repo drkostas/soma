@@ -79,6 +79,21 @@ test("the weight trajectory says how many calories one kilogram counts as", { ta
   if (goalLine.length) expect(goalLine[0].date > halfYearAgo).toBe(true);
   // So does the average. Over the whole year it said "-4/day" to a person who eats 300 kcal less than they burn.
   expect(profile.window.start > halfYearAgo).toBe(true);
+  // Every day of the average was logged, so nothing is said about estimates (#1483).
+  expect(profile.window.estimate).toBeNull();
+  await expect(page.getByTestId("bodycomp-estimate")).toHaveCount(0);
+});
+
+test("the average deficit says that it is an estimate", { tag: "@live-data" }, async ({ page }) => {
+  const estimate = "All 12 days are estimates, because not all food was logged. The last weigh-in is from 10 March, and a new one makes the average better.";
+  await page.route("**/api/nutrition/body-comp", async (route) => {
+    const data = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...data, profile: { ...data.profile, window: { ...data.profile.window, active: true, estimate } } } });
+  });
+  await page.goto("/nutrition?view=trajectory");
+  await expect(page.getByTestId("bodycomp-estimate")).toHaveText(estimate);
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: "demo-pages/trajectory-estimate.png" });
 });
 
 test("the goal line runs across the weight chart when tracking began long before it", { tag: "@live-data" }, async ({ page }) => {

@@ -1409,7 +1409,7 @@ export interface BodyCompProfile {
   /** The calories one kilogram counts as, and a line that says so. Missing from a server older than #1343. */
   energyDensity?: { kcalPerKg: number; source: "measured" | "standard"; text: string };
   /** The window every summed deficit number refers to (#728): counted days only, gaps > 7 d break it. */
-  window?: { start: string | null; end: string | null; countedDays: number; active: boolean; label: string };
+  window?: { start: string | null; end: string | null; countedDays: number; active: boolean; label: string; estimate?: string | null };
 }
 export interface BodyComp {
   profile: BodyCompProfile;

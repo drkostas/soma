@@ -13,6 +13,7 @@ import { bodyCompositionOn } from "@/lib/body-composition";
 import { goalBegan, goalLineStart } from "@/lib/goal-line";
 import { modePhaseOn, readModes, readModeSettings } from "@/lib/diet-mode";
 import { energyDensityText, readEnergyDensity } from "@/lib/energy-density";
+import { estimateNote } from "@/lib/estimate-note";
 import { PREDICTION_DAYS, limitBend, predictedWeight } from "@/lib/weight-prediction";
 
 
@@ -452,6 +453,8 @@ async function trajectory() {
         countedDays: win.countedDays,
         active: win.active,
         label: windowLabel(win),
+        /** Said under the average when some of its days are estimates, null when none is (#1483). */
+        estimate: estimateNote(dailyDeficits.filter(d => win.countedDates.has(d.date)), weights.at(-1)?.date ?? null),
       },
     },
     weights,
