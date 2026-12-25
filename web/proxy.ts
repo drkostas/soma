@@ -1,4 +1,5 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { noteAppAsked } from "@/lib/app-asked";
 import { tailnetIdentityOk } from "@/lib/chat-transport";
 import { devSessionAllowed } from "@/lib/dev-session";
 import { countVisit } from "@/lib/visit-counter";
@@ -125,6 +126,8 @@ async function requireSession(req: NextRequest, event: NextFetchEvent) {
 export default function proxy(req: NextRequest, event: NextFetchEvent) {
   // Optional visit counter: does nothing unless COLLECTOR_URL and COLLECTOR_TOKEN are set.
   countVisit(req, event);
+  // Optional note of when the phone app last asked: does nothing unless SOMA_APP_ASKED_FILE is set.
+  noteAppAsked(req, event);
   // The public demo serves static, public pages, so next-auth has nothing to do on
   // them. /api still goes through withoutSession, which refuses every write in the demo.
   if (process.env.DEMO_MODE?.trim() === "true" && !req.nextUrl.pathname.startsWith("/api/")) {

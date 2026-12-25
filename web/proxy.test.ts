@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readdirSync } from "node:fs";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { NextRequest, type NextFetchEvent } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
@@ -126,6 +127,30 @@ describe("the public demo", () => {
 
   it("the app's token still writes", async () => {
     expect(await ask("/api/nutrition/day", { method: "POST", headers: TOKEN })).toBe("open");
+  });
+});
+
+describe("the note of the app's last request", () => {
+  const APP = { ...TOKEN, "tailscale-user-login": "me@example.org", "x-soma-tz": "Asia/Tokyo" };
+  const dir = mkdtempSync(path.join(tmpdir(), "proxy-asked-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("is written for the app and for nobody else", async () => {
+    const file = path.join(dir, "asked");
+    vi.stubEnv("SOMA_APP_ASKED_FILE", file);
+    expect(await ask("/api/nutrition/day", { headers: TOKEN })).toBe("open");
+    expect(await ask("/running")).toBe("login");
+    expect(existsSync(file)).toBe(false);
+    expect(await ask("/api/nutrition/day", { headers: APP })).toBe("open");
+    await vi.waitFor(() => expect(readFileSync(file, "utf8")).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z\n$/));
+  });
+
+  it("does not change the answer when it cannot be written", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("SOMA_APP_ASKED_FILE", path.join(__filename, "asked"));
+    expect(await ask("/api/nutrition/day", { headers: APP })).toBe("open");
+    await vi.waitFor(() => expect(log).toHaveBeenCalledOnce());
+    log.mockRestore();
   });
 });
 
