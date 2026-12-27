@@ -193,8 +193,7 @@ export function WorkoutCalendar({ data, today }: Props) {
           {dayLabels.map((label, i) => (
             <div
               key={i}
-              className="flex items-center justify-end"
-              style={{ minHeight: "14px", aspectRatio: "auto" }}
+              className="flex flex-1 min-h-0 items-center justify-end"
             >
               <span className="text-[10px] text-muted-foreground w-5 text-right leading-none">
                 {label}
