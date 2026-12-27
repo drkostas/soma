@@ -144,8 +144,18 @@ export function reconcile(input: ReconcileInput): Reconciled {
   return { tdee, target: floored, targetCarbs: carbs, keptBecause: null, floor, deficit: tdee - floored };
 }
 
-/** The day's steps, runs and gym work. */
-export async function readDayActivity(sql: QueryFn, date: string): Promise<DayActivity> {
+/** When a food day was closed, from its stored row, or null while it is open. */
+export function closedAt(row: { status?: unknown; plan?: unknown } | null | undefined): string | null {
+  if (row?.status !== "closed") return null;
+  const plan = typeof row.plan === "string" ? JSON.parse(row.plan) : row.plan;
+  return plan?.reconciled?.reconciled_at ?? null;
+}
+
+/**
+ * The day's steps, runs and gym work. A workout deleted in Hevy (lib/hevy-deleted) is left out,
+ * except on a day closed before it was hidden (`closed`, see closedAt), which keeps its numbers.
+ */
+export async function readDayActivity(sql: QueryFn, date: string, closed: string | null = null): Promise<DayActivity> {
   const [stepRows, runRows, gymRows] = await Promise.all([
     sql`SELECT total_steps FROM daily_health_summary WHERE date = ${date}`,
     sql`
@@ -158,7 +168,15 @@ export async function readDayActivity(sql: QueryFn, date: string): Promise<DayAc
         AND raw_json->'activityType'->>'typeKey' = ANY(${[...RUN_TYPE_KEYS]})
         AND (raw_json->>'startTimeLocal')::date = ${date}::date
     `,
-    sql`SELECT hevy_title, calories FROM workout_enrichment WHERE workout_date = ${date}::date`,
+    sql`
+      SELECT we.hevy_title, we.calories FROM workout_enrichment we
+      WHERE we.workout_date = ${date}::date
+        AND EXISTS (
+          SELECT 1 FROM hevy_raw_data h
+          WHERE h.hevy_id = we.hevy_id
+            AND (h.endpoint_name = 'workout'
+              OR (h.endpoint_name = 'workout_deleted' AND h.synced_at > ${closed}::timestamptz)))
+    `,
   ]);
   const gymByTitle: Record<string, number> = {};
   let gymCalories = 0;

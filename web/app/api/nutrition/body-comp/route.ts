@@ -3,6 +3,7 @@ import { computeDeficitFromGoal, daysBetween, modeSetting, type ModeCalorieSetti
 import { computeWeightEma } from "banister";
 import { keepPlausible } from "@/lib/weigh-ins";
 import { getDb } from "@/lib/db";
+import { hiddenGarminCopies } from "@/lib/hevy-deleted";
 import { deficitWindow, windowLabel } from "@/lib/deficit-window";
 import { isObservedDay } from "@/lib/observed-day";
 import { reconcile, type DayIn, type DaySource } from "@/lib/energy-reconcile";
@@ -227,6 +228,7 @@ async function trajectory() {
   // Activity per day is aggregated once (a CTE), not four correlated scans of
   // garmin_activity_raw per row: with every day since the first weigh-in in
   // the result that was the whole cost of this route.
+  const hidden = await hiddenGarminCopies(sql, { keepClosedDays: true });
   const deficitRows = await sql`
     WITH act AS (
       SELECT (raw_json->>'startTimeLocal')::date AS d,
@@ -236,6 +238,7 @@ async function trajectory() {
              MIN(raw_json->>'activityName') FILTER (WHERE raw_json->'activityType'->>'typeKey' = 'strength_training') AS gym_title
       FROM garmin_activity_raw
       WHERE endpoint_name = 'summary'
+        AND NOT (activity_id = ANY(${hidden}::bigint[]))
       GROUP BY 1
     )
     SELECT n.date::text AS date, n.target_calories, n.actual_calories, n.deficit_used, n.status, n.closed_by,

@@ -22,7 +22,7 @@ const SOMA = process.env.SOMA_WEB_URL || process.env.SOMA_BASE_URL || "https://s
 /** The Hevy workout behind a Garmin activity, or null when it is not a synced gym workout. */
 export async function hevyIdForActivity(db: Db, gid: number): Promise<string | null> {
   const r = await db.query(
-    "SELECT hevy_id FROM workout_enrichment WHERE garmin_activity_id=$1 ORDER BY processed_at DESC LIMIT 1",
+    "SELECT hevy_id FROM workout_enrichment WHERE garmin_activity_id=$1 AND EXISTS (SELECT 1 FROM hevy_raw_data h WHERE h.hevy_id = workout_enrichment.hevy_id AND h.endpoint_name = 'workout') ORDER BY processed_at DESC LIMIT 1",
     [gid],
   );
   return (r.rows[0]?.hevy_id as string | undefined) ?? null;

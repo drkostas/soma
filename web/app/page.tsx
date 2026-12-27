@@ -16,6 +16,7 @@ import { InteractiveThisWeek } from "@/components/interactive-this-week";
 import { TimeRangeSelector } from "@/components/time-range-selector";
 import { rangeToDays } from "@/lib/time-ranges";
 import { getDb } from "@/lib/db";
+import { hiddenGarminCopies } from "@/lib/hevy-deleted";
 import type { Numeric } from "@/lib/json";
 import type { HevyExercise } from "@/lib/hevy-types";
 import { freshness, staleHeadline, todayKey, RECOVERY_MAX_AGE_DAYS } from "banister";
@@ -295,6 +296,7 @@ async function getActivityCounts(cutoff: string) {
 
 async function getRecentActivities(cutoff: string) {
   const sql = getDb();
+  const hidden = await hiddenGarminCopies(sql);
   // Get recent Garmin activities (dedup by startTime+name, keep highest-calorie entry)
   const garminRows = await sql`
     SELECT * FROM (
@@ -310,6 +312,7 @@ async function getRecentActivities(cutoff: string) {
       FROM garmin_activity_raw
       WHERE endpoint_name = 'summary'
         AND (raw_json->>'startTimeLocal')::timestamp >= ${cutoff}::date
+        AND NOT (activity_id = ANY(${hidden}::bigint[]))
       ORDER BY (raw_json->>'startTimeLocal'), raw_json->>'activityName', (raw_json->>'calories')::float DESC
     ) deduped
     ORDER BY date DESC
@@ -387,6 +390,7 @@ async function getWeeklyTrainingSummary() {
   // The calendar date on the device that makes this request, never the database's New York clock.
   const today = await todayForRequest();
   const sql = getDb();
+  const hidden = await hiddenGarminCopies(sql);
   // This week (Mon-Sun) and last week
   // Use all Garmin activities (they have calorie/distance data)
   // Note: Hevy gym workouts also appear in Garmin via sync, so Garmin is complete for recent weeks
@@ -405,6 +409,7 @@ async function getWeeklyTrainingSummary() {
       FROM garmin_activity_raw
       WHERE endpoint_name = 'summary'
         AND (raw_json->>'startTimeLocal')::timestamp >= DATE_TRUNC('week', ${today}::date) - INTERVAL '7 days'
+        AND NOT (activity_id = ANY(${hidden}::bigint[]))
     )
     SELECT
       period,
@@ -422,12 +427,14 @@ async function getWeeklyTrainingSummary() {
 
 async function getTrainingStreak() {
   const sql = getDb();
+  const hidden = await hiddenGarminCopies(sql);
   // Get distinct training dates from both Garmin and Hevy
   const rows = await sql`
     SELECT DISTINCT day FROM (
       SELECT LEFT((raw_json->>'startTimeLocal')::text, 10) as day
       FROM garmin_activity_raw
       WHERE endpoint_name = 'summary'
+        AND NOT (activity_id = ANY(${hidden}::bigint[]))
       UNION
       SELECT LEFT((raw_json->>'start_time')::text, 10) as day
       FROM hevy_raw_data
@@ -641,6 +648,7 @@ async function getRestingHRTrend(cutoff: string) {
 
 async function getActivityHeatmap(cutoff: string) {
   const sql = getDb();
+  const hidden = await hiddenGarminCopies(sql);
   const rows = await sql`
     SELECT
       LEFT((raw_json->>'startTimeLocal')::text, 10) as date,
@@ -655,6 +663,7 @@ async function getActivityHeatmap(cutoff: string) {
     FROM garmin_activity_raw
     WHERE endpoint_name = 'summary'
       AND (raw_json->>'startTimeLocal')::timestamp >= ${cutoff}::date
+      AND NOT (activity_id = ANY(${hidden}::bigint[]))
     GROUP BY date
     ORDER BY date ASC
   `;

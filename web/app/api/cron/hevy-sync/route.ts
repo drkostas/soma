@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { HevyClient } from "hevy2garmin";
 import { getDb } from "@/lib/db";
-import { syncAllWorkouts, getHevyApiKey } from "@/lib/hevy-ingest";
+import { getHevyApiKey } from "@/lib/hevy-ingest";
+import { pullHevyWorkouts } from "@/lib/hevy-deleted";
 import { enrichNewWorkouts } from "@/lib/hevy-enrich-run";
 import { computeHevyLoads } from "@/lib/training-load";
 import { backfillLoadFromHistory, computeAndStorePmc } from "@/lib/pmc-stream";
@@ -14,7 +15,7 @@ export const maxDuration = 300;
 /**
  * Hevy sync cron (#184, soma-core Stage 2 phase 1). Pulls Hevy workouts, then
  * enriches them (HR + calories) and matches to existing Garmin activities.
- * SAFE: only writes hevy_raw_data + workout_enrichment (idempotent) — NO Garmin
+ * SAFE: only writes the database (idempotent) — NO Garmin
  * upload. Runs alongside the Python sync. The dedup-gated FIT upload is separate.
  *
  * CRON_SECRET-gated (Vercel sends `Authorization: Bearer <secret>`).
@@ -29,7 +30,7 @@ export async function GET(req: Request): Promise<Response> {
     const apiKey = await getHevyApiKey(sql);
     if (!apiKey) return NextResponse.json({ error: "Hevy API key not configured" }, { status: 500 });
     const client = new HevyClient(apiKey);
-    const pull = await syncAllWorkouts(client, sql);
+    const pull = await pullHevyWorkouts(client, sql);
     const enrich = await enrichNewWorkouts(sql);
     const loadsComputed = await computeHevyLoads(sql); // training_load for new Hevy workouts
     // Backfill Garmin activity EPOC into training_load, then recompute the PMC

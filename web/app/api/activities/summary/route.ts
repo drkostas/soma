@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseRangeDays } from "@/lib/time-ranges";
 import { getDb } from "@/lib/db";
+import { hiddenGarminCopies } from "@/lib/hevy-deleted";
 
 // Never prepared at build time: a build has no database (#940), so it would store an empty answer
 // and hand it to the first visitors after every release.
@@ -45,6 +46,7 @@ export async function GET(req: NextRequest) {
   const sql = getDb();
 
   try {
+    const hidden = await hiddenGarminCopies(sql);
     const [summaryRows, timeRows, activityRows, kiteRows, snowRows] = await Promise.all([
       // Per-sport rollup (excludes runs + strength — those have dedicated screens)
       sql`
@@ -80,6 +82,7 @@ export async function GET(req: NextRequest) {
         FROM garmin_activity_raw
         WHERE endpoint_name = 'summary'
           AND (raw_json->>'startTimeLocal')::timestamp >= ${cutoff}::date
+          AND NOT (activity_id = ANY(${hidden}::bigint[]))
         GROUP BY category
         ORDER BY hours DESC
       `,

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { hiddenGarminCopies } from "@/lib/hevy-deleted";
 import { todayForRequest } from "@/lib/request-tz";
 
 
@@ -21,6 +22,7 @@ export async function GET() {
 
   try {
     // Get per-day activity data for this week and last week
+    const hidden = await hiddenGarminCopies(sql);
     const rows = await sql`
       SELECT
         (raw_json->>'startTimeLocal')::date as activity_date,
@@ -31,6 +33,7 @@ export async function GET() {
       FROM garmin_activity_raw
       WHERE endpoint_name = 'summary'
         AND (raw_json->>'startTimeLocal')::timestamp >= DATE_TRUNC('week', ${today}::date) - INTERVAL '7 days'
+        AND NOT (activity_id = ANY(${hidden}::bigint[]))
       GROUP BY activity_date
       ORDER BY activity_date ASC
     `;

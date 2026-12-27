@@ -49,6 +49,7 @@ export async function shareAssetCandidates(sql: QueryFn): Promise<Candidate[]> {
     SELECT w.gid AS garmin_activity_id,
            s.raw_json->'activityType'->>'typeKey' AS type_key,
            (SELECT e.hevy_id FROM workout_enrichment e WHERE e.garmin_activity_id = w.gid
+               AND EXISTS (SELECT 1 FROM hevy_raw_data h WHERE h.hevy_id = e.hevy_id AND h.endpoint_name = 'workout')
              ORDER BY e.processed_at DESC LIMIT 1) AS hevy_id
       FROM wanted w
       LEFT JOIN garmin_activity_raw s ON s.activity_id = w.gid AND s.endpoint_name = 'summary'
