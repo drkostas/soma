@@ -10,6 +10,7 @@ import { PaginatedActivityTable } from "@/components/paginated-activity-table";
 import { TimeRangeSelector } from "@/components/time-range-selector";
 import { rangeToDays } from "@/lib/time-ranges";
 import { getDb } from "@/lib/db";
+import { hiddenGarminCopies } from "@/lib/hevy-deleted";
 import {
   Wind,
   Snowflake,
@@ -319,6 +320,7 @@ async function getCyclingSessions(cutoff: string) {
 
 async function getTimeBreakdown(cutoff: string) {
   const sql = getDb();
+  const hidden = await hiddenGarminCopies(sql);
   const rows = await sql`
     SELECT
       CASE
@@ -337,6 +339,7 @@ async function getTimeBreakdown(cutoff: string) {
     FROM garmin_activity_raw
     WHERE endpoint_name = 'summary'
       AND (raw_json->>'startTimeLocal')::timestamp >= ${cutoff}::date
+      AND NOT (activity_id = ANY(${hidden}::bigint[]))
     GROUP BY category
     ORDER BY hours DESC
   `;

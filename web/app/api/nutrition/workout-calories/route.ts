@@ -15,6 +15,7 @@ export async function GET() {
         ROW_NUMBER() OVER (PARTITION BY hevy_title ORDER BY workout_date DESC) as rn
       FROM workout_enrichment
       WHERE hevy_title IS NOT NULL AND calories IS NOT NULL AND calories > 0
+        AND EXISTS (SELECT 1 FROM hevy_raw_data h WHERE h.hevy_id = workout_enrichment.hevy_id AND h.endpoint_name = 'workout')
     )
     SELECT
       hevy_title,

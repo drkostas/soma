@@ -17,6 +17,7 @@ export async function GET() {
     SELECT hevy_title, workout_date, calories, exercise_count, total_sets,
            garmin_activity_id, status
     FROM workout_enrichment
+    WHERE EXISTS (SELECT 1 FROM hevy_raw_data h WHERE h.hevy_id = workout_enrichment.hevy_id AND h.endpoint_name = 'workout')
     ORDER BY workout_date DESC
     LIMIT 8
   `;
@@ -26,6 +27,7 @@ export async function GET() {
            count(garmin_activity_id)::int AS synced,
            count(*) FILTER (WHERE workout_date >= (${today}::date - 7))::int AS week
     FROM workout_enrichment
+    WHERE EXISTS (SELECT 1 FROM hevy_raw_data h WHERE h.hevy_id = workout_enrichment.hevy_id AND h.endpoint_name = 'workout')
   `;
 
   return NextResponse.json({

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { hiddenGarminCopies } from "@/lib/hevy-deleted";
 import { todayForRequest } from "@/lib/request-tz";
 
 
@@ -13,6 +14,7 @@ export async function GET() {
   const today = await todayForRequest();
   const sql = getDb();
 
+  const hidden = await hiddenGarminCopies(sql);
   const weekRows = await sql`
     WITH week_data AS (
       SELECT
@@ -27,6 +29,7 @@ export async function GET() {
       FROM garmin_activity_raw
       WHERE endpoint_name = 'summary'
         AND (raw_json->>'startTimeLocal')::timestamp >= DATE_TRUNC('week', ${today}::date) - INTERVAL '7 days'
+        AND NOT (activity_id = ANY(${hidden}::bigint[]))
     )
     SELECT
       period,
@@ -43,7 +46,7 @@ export async function GET() {
   const dayRows = (await sql`
     SELECT DISTINCT day FROM (
       SELECT LEFT((raw_json->>'startTimeLocal')::text, 10) as day
-      FROM garmin_activity_raw WHERE endpoint_name = 'summary'
+      FROM garmin_activity_raw WHERE endpoint_name = 'summary' AND NOT (activity_id = ANY(${hidden}::bigint[]))
       UNION
       SELECT LEFT((raw_json->>'start_time')::text, 10) as day
       FROM hevy_raw_data WHERE endpoint_name = 'workout'

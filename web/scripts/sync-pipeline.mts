@@ -9,7 +9,8 @@ import { GarminAuth, DBTokenStore } from "garmin-auth";
 import { HevyClient } from "hevy2garmin";
 import { getDb, type QueryFn } from "../lib/db";
 import { runGarminIngest } from "../lib/garmin-ingest";
-import { getHevyApiKey, syncAllWorkouts } from "../lib/hevy-ingest";
+import { getHevyApiKey } from "../lib/hevy-ingest";
+import { pullHevyWorkouts } from "../lib/hevy-deleted";
 import { enrichNewWorkouts } from "../lib/hevy-enrich-run";
 import { computeHevyLoads } from "../lib/training-load";
 import { drainCaptures, reviveStalled } from "../lib/meal-worker";
@@ -87,7 +88,7 @@ await step("garmin-ingest", () => runGarminIngest(databaseUrl!, sql));
 async function pullHevy() {
   const apiKey = await getHevyApiKey(sql);
   if (!apiKey) throw new Error("Hevy API key not configured");
-  const pull = await syncAllWorkouts(new HevyClient(apiKey), sql);
+  const pull = await pullHevyWorkouts(new HevyClient(apiKey), sql);
   const enrich = await enrichNewWorkouts(sql);
   return { pull, enrich };
 }

@@ -47,7 +47,15 @@ export function partitionWorkouts(workouts: HevyWorkout[], known: KnownTimestamp
   return { toSave, allKnown };
 }
 
-async function upsertHevyRaw(sql: QueryFn, hevyId: string, endpoint: string, data: unknown): Promise<void> {
+export async function upsertHevyRaw(sql: QueryFn, hevyId: string, endpoint: string, data: unknown): Promise<void> {
+  if (endpoint === "workout") {
+    // One hidden as deleted (hevy-deleted) that Hevy has again takes its own row back, so its id,
+    // which training_load points at, stays the same and no second row is made.
+    await sql`
+      UPDATE hevy_raw_data SET endpoint_name = 'workout'
+      WHERE hevy_id = ${hevyId} AND endpoint_name = 'workout_deleted'
+        AND NOT EXISTS (SELECT 1 FROM hevy_raw_data live WHERE live.hevy_id = ${hevyId} AND live.endpoint_name = 'workout')`;
+  }
   await sql`
     INSERT INTO hevy_raw_data (hevy_id, endpoint_name, raw_json)
     VALUES (${hevyId}, ${endpoint}, ${JSON.stringify(data)}::jsonb)

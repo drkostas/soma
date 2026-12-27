@@ -15,7 +15,7 @@ import { nutritionEngagement, WEEK_ENGAGEMENT_FLOOR_DAYS } from "@/lib/engagemen
 import { getWeightTrend } from "@/lib/weight-trend";
 import { trendAte } from "@/lib/trend-ate";
 import { KCAL_PER_STEP_PER_KG, computeAlcoholDisplacement, computeDeficitFromGoal, computeMacroTargetsGPerKg, computeRunCalories, computeStepCalories, neatSteps, pyRound, redistributeRemaining, type ModeCalorieSettings } from "macro-engine-core";
-import { RUN_STEPS_PER_KM, energyFloor, fullDayBmr, readDayActivity, type DayActivity } from "@/lib/close-day";
+import { RUN_STEPS_PER_KM, closedAt, energyFloor, fullDayBmr, readDayActivity, type DayActivity } from "@/lib/close-day";
 import { bodyCompositionOn, type BodyComposition } from "@/lib/body-composition";
 import { dayDeficit, deficitBeforeReverse, modePhaseOn, readModeSettings, readModes, type ModePhase } from "@/lib/diet-mode";
 import { isMissingRelation, warnMissingRelationOnce } from "@/lib/missing-relation";
@@ -169,6 +169,7 @@ async function planForDay(req: NextRequest) {
           FROM workout_enrichment
           WHERE hevy_title = ANY(${selectedWorkouts})
             AND calories IS NOT NULL AND calories > 0
+            AND EXISTS (SELECT 1 FROM hevy_raw_data h WHERE h.hevy_id = workout_enrichment.hevy_id AND h.endpoint_name = 'workout')
         )
         SELECT hevy_title, ROUND(AVG(calories))::int AS avg_cal
         FROM ranked WHERE rn <= 5
@@ -190,7 +191,7 @@ async function planForDay(req: NextRequest) {
     // so a past day here and its closed record agree.
     let activity: DayActivity | null = null;
     try {
-      activity = await readDayActivity(sql, date);
+      activity = await readDayActivity(sql, date, closedAt(plan));
       actualRunDistKm = activity.runDistanceKm;
       if (activity.runCalories > 0) actualRunCalories = activity.runCalories;
       Object.assign(actualGymByTitle, activity.gymByTitle);

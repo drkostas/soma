@@ -151,6 +151,7 @@ export async function readTrainingDates(sql: QueryFn, from: string, to: string):
     UNION
     SELECT DISTINCT workout_date::text FROM workout_enrichment
     WHERE workout_date BETWEEN ${from}::date AND ${to}::date
+      AND EXISTS (SELECT 1 FROM hevy_raw_data h WHERE h.hevy_id = workout_enrichment.hevy_id AND h.endpoint_name = 'workout')
   `) as unknown as { date: string }[];
   return new Set(rows.map((r) => r.date));
 }
