@@ -730,7 +730,7 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
             </div>
           </CardHeader>
           <CardContent>
-            <ClickableTopExercises exercises={topExercises.map((e) => ({
+            <ClickableTopExercises today={today} exercises={topExercises.map((e) => ({
               exercise: String(e.exercise),
               workout_count: Number(e.workout_count),
               best_weight: Number(e.best_weight),

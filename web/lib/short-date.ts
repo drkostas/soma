@@ -8,22 +8,26 @@
  * prints "Sep 17, '26" and "Sep '26" (the look chart-utils documented as "Mar '25").
  */
 const PARTS = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
+const UTC_PARTS = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-function parts(d: Date | string): { month: string; day: string; yy: string; year: number } {
+/** Without a zone it is the one of the device. A component that draws on the server gives `useVisitorZone()`. */
+type Zone = "UTC" | undefined;
+
+function parts(d: Date | string, zone?: Zone): { month: string; day: string; yy: string; year: number } {
   const date = typeof d === "string" ? new Date(d) : d;
-  const p = Object.fromEntries(PARTS.formatToParts(date).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries((zone ? UTC_PARTS : PARTS).formatToParts(date).map((x) => [x.type, x.value]));
   return { month: p.month, day: p.day, yy: String(p.year).slice(-2), year: Number(p.year) };
 }
 
 /** "Sep 17" */
-export function monthDay(d: Date | string): string {
-  const p = parts(d);
+export function monthDay(d: Date | string, zone?: Zone): string {
+  const p = parts(d, zone);
   return `${p.month} ${p.day}`;
 }
 
 /** "Sep 17, '26" */
-export function monthDayYear(d: Date | string): string {
-  const p = parts(d);
+export function monthDayYear(d: Date | string, zone?: Zone): string {
+  const p = parts(d, zone);
   return `${p.month} ${p.day}, '${p.yy}`;
 }
 
@@ -34,8 +38,8 @@ export function monthYear(d: Date | string): string {
 }
 
 /** "Sep 17" in the year of `now`, "Sep 17, '25" in any other. */
-export function monthDayUnlessThisYear(d: Date | string, now: Date = new Date()): string {
-  return parts(d).year === parts(now).year ? monthDay(d) : monthDayYear(d);
+export function monthDayUnlessThisYear(d: Date | string, now: Date = new Date(), zone?: Zone): string {
+  return parts(d, zone).year === parts(now, zone).year ? monthDay(d, zone) : monthDayYear(d, zone);
 }
 
 /**

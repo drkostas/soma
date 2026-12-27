@@ -1,8 +1,9 @@
 "use client";
 
 import { durationStr } from "banister";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { dayLabel, monthDay } from "@/lib/short-date";
+import { useVisitorZone } from "@/lib/use-visitor-zone";
 import { ActivityDetailModal } from "./activity-detail-modal";
 import { WorkoutDetailModal } from "./workout-detail-modal";
 import {
@@ -62,17 +63,12 @@ const ACTIVITY_LABELS: Record<string, string> = {
   treadmill_running: "Treadmill",
 };
 
-// Stable no-op store that reports false on the server and the first client
-// render, then true, so the time-relative labels can be deferred past hydration
-// without a setState-in-effect.
-const emptySubscribe = () => () => {};
-
 export function ClickableRecentActivity({ activities }: { activities: RecentActivity[] }) {
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
-  // dayLabel() depends on the current time, so its text waits until after hydration (React #418),
-  // to keep the server and the first client render identical.
-  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  // dayLabel() depends on the clock and the zone of the visitor, so until the visitor's zone is known the
+  // plain date stands there, the same on the server and in the first drawing of the browser.
+  const zone = useVisitorZone();
 
   return (
     <>
@@ -110,7 +106,7 @@ export function ClickableRecentActivity({ activities }: { activities: RecentActi
               <div className="flex-1 min-w-0">
                 <div className="font-medium truncate">{a.name}</div>
                 <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-                  <span>{mounted ? dayLabel(a.date) : monthDay(a.date)}</span>
+                  <span>{zone ? monthDay(a.date, zone) : dayLabel(a.date)}</span>
                   <span className="text-muted-foreground/40">·</span>
                   <span>{ACTIVITY_LABELS[a.type_key] || a.type_key}</span>
                 </div>

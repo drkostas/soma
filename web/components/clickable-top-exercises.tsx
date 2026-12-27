@@ -13,11 +13,9 @@ interface Exercise {
   recent_weights?: number[];
 }
 
-function formatRecency(dateStr: string): { text: string; stale: boolean } {
-  const now = new Date();
-  const then = new Date(dateStr + "T00:00:00");
-  const diffMs = now.getTime() - then.getTime();
-  const days = Math.floor(diffMs / 86400000);
+/** `today` comes with the page, because the clock of the browser can be on another day already. */
+function formatRecency(day: string, today: string): { text: string; stale: boolean } {
+  const days = (Date.parse(today) - Date.parse(day)) / 86400000;
   if (days <= 0) return { text: "today", stale: false };
   if (days === 1) return { text: "1d ago", stale: false };
   if (days < 7) return { text: `${days}d ago`, stale: false };
@@ -46,14 +44,14 @@ function MiniSparkline({ values }: { values: number[] }) {
   );
 }
 
-export function ClickableTopExercises({ exercises }: { exercises: Exercise[] }) {
+export function ClickableTopExercises({ exercises, today }: { exercises: Exercise[]; today: string }) {
   const [selected, setSelected] = useState<string | null>(null);
 
   return (
     <>
       <div className="space-y-2">
         {exercises.map((e, i) => {
-          const recency = e.last_performed ? formatRecency(e.last_performed) : null;
+          const recency = e.last_performed ? formatRecency(e.last_performed, today) : null;
           return (
             <div
               key={e.exercise}
