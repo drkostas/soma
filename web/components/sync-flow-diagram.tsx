@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LocalTime } from "@/components/local-time";
 import { Watch, Dumbbell, Bike, Wind, Zap, ChevronRight, ChevronDown, Send } from "lucide-react";
 import {
   Tooltip,
@@ -192,7 +193,7 @@ export function SyncFlowDiagram({ platforms, rules }: SyncFlowDiagramProps) {
 
   function formatLastSync(lastSync: string | null) {
     if (!lastSync) return "Never";
-    return new Date(lastSync).toLocaleDateString();
+    return <LocalTime at={lastSync} show="date" />;
   }
 
   function isDimmed(platformKey: string) {

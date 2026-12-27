@@ -65,7 +65,7 @@ export function VolumeChart({ data }: { data: VolumeEntry[] }) {
         <Tooltip
           cursor={{ fill: "var(--muted)", opacity: 0.3 }}
           formatter={(value: ChartValue, name?: string) => [
-            `${Number(value).toLocaleString()} kg`,
+            `${Number(value).toLocaleString("en-US")} kg`,
             name === "avg" ? "4-week avg" : "Volume",
           ]}
           labelFormatter={(label) =>

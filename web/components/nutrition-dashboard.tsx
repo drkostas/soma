@@ -810,8 +810,8 @@ export function NutritionDashboard({
 
                         <span className="text-muted-foreground">
                           Steps ({breakdown.actualSteps !== null && breakdown.actualSteps !== undefined
-                            ? `${breakdown.actualSteps.toLocaleString()} actual`
-                            : `${(breakdown.expectedSteps || breakdown.stepGoal || 10000).toLocaleString()} expected`})
+                            ? `${breakdown.actualSteps.toLocaleString("en-US")} actual`
+                            : `${(breakdown.expectedSteps || breakdown.stepGoal || 10000).toLocaleString("en-US")} expected`})
                           {breakdown.runStepEstimate > 0 && (
                             <span className="text-[10px]"> excl. ~{breakdown.runStepEstimate} run steps</span>
                           )}
@@ -1184,7 +1184,7 @@ export function NutritionDashboard({
           {health?.total_steps && (
             <div className="flex items-center gap-1 shrink-0">
               <Footprints className="h-3.5 w-3.5" />
-              <span>{Number(health.total_steps).toLocaleString()} steps</span>
+              <span>{Number(health.total_steps).toLocaleString("en-US")} steps</span>
             </div>
           )}
           {sleepHours && (

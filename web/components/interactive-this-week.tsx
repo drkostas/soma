@@ -60,7 +60,7 @@ const METRIC_TABS: { key: MetricKey; label: string; unit: string; format: (v: nu
   { key: "sessions", label: "Sessions", unit: "", format: (v) => String(v) },
   { key: "hours", label: "Duration", unit: "h", format: (v) => v.toFixed(1) },
   { key: "km", label: "Distance", unit: "km", format: (v) => v.toFixed(1) },
-  { key: "calories", label: "Calories", unit: "kcal", format: (v) => Math.round(v).toLocaleString() },
+  { key: "calories", label: "Calories", unit: "kcal", format: (v) => Math.round(v).toLocaleString("en-US") },
 ];
 
 const tooltipStyle = {
@@ -136,7 +136,7 @@ export function InteractiveThisWeek({ metrics, streak }: InteractiveThisWeekProp
                     <div className="text-xs text-muted-foreground">{m.label}</div>
                     <div className="text-xl font-bold">
                       {m.unit === "kcal"
-                        ? Math.round(m.value).toLocaleString()
+                        ? Math.round(m.value).toLocaleString("en-US")
                         : m.value}
                       <span className="text-sm font-normal text-muted-foreground ml-1">{m.unit}</span>
                     </div>

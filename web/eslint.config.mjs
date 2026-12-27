@@ -26,6 +26,16 @@ const eslintConfig = defineConfig([
         "error", // the underscore prefix marks an intentionally unused binding
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
       ],
+      // Without a language the browser writes a number or a date in the visitor's own, and the server
+      // wrote it in English, so React throws that part of the page away (error 418). A moment that
+      // should stand in the visitor's zone is <LocalTime>.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/][arguments.length=0]",
+          message: 'Name the language, toLocaleString("en-US"), or use <LocalTime> for a moment.',
+        },
+      ],
     },
   },
 ]);

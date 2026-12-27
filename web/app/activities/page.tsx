@@ -598,7 +598,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
         />
         <StatCard
           title="Total Calories"
-          value={totalCal > 0 ? `${Math.round(totalCal).toLocaleString()}` : "—"}
+          value={totalCal > 0 ? `${Math.round(totalCal).toLocaleString("en-US")}` : "—"}
           subtitle={totalCal > 0 ? "kcal" : undefined}
           icon={<Flame className="h-4 w-4 text-orange-400" />}
         />
@@ -898,7 +898,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
             <StatCard
               title="Total Vertical"
-              value={totalVertical > 0 ? `${totalVertical.toLocaleString()}m` : "—"}
+              value={totalVertical > 0 ? `${totalVertical.toLocaleString("en-US")}m` : "—"}
               icon={<ArrowUp className="h-4 w-4 text-blue-300" />}
             />
             <StatCard
@@ -951,7 +951,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                           </span>
                         </div>
                         <div className="flex gap-4 text-xs text-muted-foreground">
-                          {resortVert > 0 && <span>{resortVert.toLocaleString()}m vert</span>}
+                          {resortVert > 0 && <span>{resortVert.toLocaleString("en-US")}m vert</span>}
                           <span>{resortTopSpeed.toFixed(0)} km/h top</span>
                         </div>
                       </div>
@@ -1194,7 +1194,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                   <StatCard title="Total Swims" value={swims.length} icon={<Waves className="h-4 w-4 text-blue-400" />} />
                   <StatCard title="Total Distance" value={totalDist > 0 ? `${(totalDist / 1000).toFixed(1)} km` : "—"} subtitle={`${swims.length} sessions`} icon={<MapPin className="h-4 w-4 text-blue-400" />} />
                   <StatCard title="Avg Distance" value={avgDist > 0 ? (avgDist >= 1000 ? `${(avgDist / 1000).toFixed(1)} km` : `${Math.round(avgDist)}m`) : "—"} icon={<Activity className="h-4 w-4 text-blue-400" />} />
-                  <StatCard title="Total Time" value={totalDuration > 0 ? `${Math.round(totalDuration / 60)}h` : "—"} subtitle={totalCal > 0 ? `${Math.round(totalCal).toLocaleString()} kcal` : undefined} icon={<Clock className="h-4 w-4 text-blue-400" />} />
+                  <StatCard title="Total Time" value={totalDuration > 0 ? `${Math.round(totalDuration / 60)}h` : "—"} subtitle={totalCal > 0 ? `${Math.round(totalCal).toLocaleString("en-US")} kcal` : undefined} icon={<Clock className="h-4 w-4 text-blue-400" />} />
                 </>
               );
             })()}

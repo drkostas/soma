@@ -124,7 +124,7 @@ export default function PlaylistSourcePicker({ selected, onChange }: Props) {
             <label key={s.id} className="flex items-center gap-2 p-1.5 rounded hover:bg-muted cursor-pointer">
               <Checkbox checked={selected.includes(s.id)} onCheckedChange={() => toggle(s.id)} />
               <span className="text-sm flex-1">{s.name}</span>
-              {s.tracks != null && <span className="text-xs text-muted-foreground">{s.tracks.toLocaleString()}</span>}
+              {s.tracks != null && <span className="text-xs text-muted-foreground">{s.tracks.toLocaleString("en-US")}</span>}
             </label>
           ))
         )}
@@ -136,7 +136,7 @@ export default function PlaylistSourcePicker({ selected, onChange }: Props) {
             needsAnalysis ? (
               <span className="text-amber-500">⚠ No BPM data yet — click Analyse to enable song matching</span>
             ) : (
-              <span>{bpmPct}% of tracks have BPM data ({bpmWithData.toLocaleString()} / {bpmTotal.toLocaleString()})</span>
+              <span>{bpmPct}% of tracks have BPM data ({bpmWithData.toLocaleString("en-US")} / {bpmTotal.toLocaleString("en-US")})</span>
             )
           ) : (
             <span className="text-muted-foreground/60">Loading library status…</span>

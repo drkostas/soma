@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import { cutoffIso } from "@/lib/date-range";
 import { requestTz, todayForRequest } from "@/lib/request-tz";
+import { dayBack } from "@/lib/calendar-days";
 
 export const revalidate = 300;
 
@@ -446,20 +447,14 @@ async function getTrainingStreak() {
   if (!rows.length) return 0;
 
   let streak = 0;
-  const today = new Date();
-  const todayStr = today.toISOString().slice(0, 10);
+  const today = await todayForRequest();
   const days = new Set((rows as { day: string }[]).map((r) => r.day));
 
-  // Check from today backwards
-  const d = new Date(today);
-  // If no activity today, start from yesterday
-  if (!days.has(todayStr)) {
-    d.setDate(d.getDate() - 1);
-  }
-
-  while (days.has(d.toISOString().slice(0, 10))) {
+  // Back from today, or from the day before while nothing is logged yet
+  let day = days.has(today) ? today : dayBack(today, 1);
+  while (days.has(day)) {
     streak++;
-    d.setDate(d.getDate() - 1);
+    day = dayBack(day, 1);
   }
 
   return streak;
@@ -867,6 +862,7 @@ export default async function HomePage({
   const rangeDays = rangeToDays(rangeParam);
   const cutoff = cutoffIso(rangeDays);
   const heatmapCutoff = cutoffIso(Math.min(rangeDays, 365));
+  const today = await todayForRequest();
 
   const [health, weekly, prevWeekly, workouts, gymFreq, runStats, activityCounts, recentActivities, lastWorkout, weeklyTraining, streak, stepsTrend, fitnessAge, intensityMin, weightTrend, calorieTrend, heatmapData, latestSleep, recovery, rhrTrend, stressTrend] =
     await Promise.all([
@@ -941,7 +937,7 @@ export default async function HomePage({
           {
             metric: "steps",
             title: "Steps",
-            value: health?.total_steps?.toLocaleString() ?? "—",
+            value: health?.total_steps?.toLocaleString("en-US") ?? "—",
             subtitle: health?.total_distance_meters
               ? `${(health.total_distance_meters / 1000).toFixed(1)} km`
               : undefined,
@@ -952,9 +948,9 @@ export default async function HomePage({
           {
             metric: "calories",
             title: "Active Calories",
-            value: health?.active_kilocalories?.toLocaleString() ?? "—",
+            value: health?.active_kilocalories?.toLocaleString("en-US") ?? "—",
             subtitle: health?.total_kilocalories
-              ? `${health.total_kilocalories.toLocaleString()} total`
+              ? `${health.total_kilocalories.toLocaleString("en-US")} total`
               : undefined,
             icon: <Flame className="h-4 w-4 text-orange-400" />,
             info: "Calories burned above your BMR through activity",
@@ -1141,7 +1137,7 @@ export default async function HomePage({
           <ExpandableChartCard
             title="Daily Steps"
             icon={<Footprints className="h-4 w-4" />}
-            subtitle={weekly?.avg_steps ? `7-day avg: ${Number(weekly.avg_steps).toLocaleString()}` : undefined}
+            subtitle={weekly?.avg_steps ? `7-day avg: ${Number(weekly.avg_steps).toLocaleString("en-US")}` : undefined}
           >
             <StepsTrendChart
               data={stepsTrend.map((s) => ({
@@ -1156,7 +1152,7 @@ export default async function HomePage({
           <ExpandableChartCard
             title="Daily Calories"
             icon={<Flame className="h-4 w-4 text-orange-400" />}
-            subtitle={weekly?.avg_active_cal ? `7-day active avg: ${Number(weekly.avg_active_cal).toLocaleString()} kcal` : undefined}
+            subtitle={weekly?.avg_active_cal ? `7-day active avg: ${Number(weekly.avg_active_cal).toLocaleString("en-US")} kcal` : undefined}
           >
             <CalorieTrendChart
               data={calorieTrend.map((c) => ({
@@ -1370,6 +1366,7 @@ export default async function HomePage({
           </CardHeader>
           <CardContent>
             <ActivityHeatmap
+              today={today}
               data={heatmapData.map((d) => ({
                 date: d.date,
                 count: Number(d.count),
@@ -1450,7 +1447,7 @@ export default async function HomePage({
                   <span>{lastWorkout.durationMin}m</span>
                   <span>{lastWorkout.exercises.length} exercises</span>
                   <span>{lastWorkout.totalSets} sets</span>
-                  <span>{lastWorkout.totalVolume.toLocaleString()} kg</span>
+                  <span>{lastWorkout.totalVolume.toLocaleString("en-US")} kg</span>
                 </div>
                 <ExpandableExerciseList exercises={lastWorkout.exercises} />
               </CardContent>
@@ -1479,7 +1476,7 @@ export default async function HomePage({
                     <span>{lastWorkout.durationMin}m</span>
                     <span>{lastWorkout.exercises.length} exercises</span>
                     <span>{lastWorkout.totalSets} sets</span>
-                    <span>{lastWorkout.totalVolume.toLocaleString()} kg</span>
+                    <span>{lastWorkout.totalVolume.toLocaleString("en-US")} kg</span>
                   </div>
                   <ExpandableExerciseList exercises={lastWorkout.exercises} />
                 </>

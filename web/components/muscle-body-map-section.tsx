@@ -48,9 +48,9 @@ export function MuscleBodyMapSection({ allMetrics }: Props) {
   const unit = METRIC_UNITS[metric];
 
   const formatVal = (n: number) => {
-    if (metric === "volume") return Math.round(n).toLocaleString();
+    if (metric === "volume") return Math.round(n).toLocaleString("en-US");
     if (metric === "exercises") return Math.round(n).toString();
-    return Math.round(n).toLocaleString();
+    return Math.round(n).toLocaleString("en-US");
   };
 
   return (

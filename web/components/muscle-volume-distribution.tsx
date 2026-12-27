@@ -42,9 +42,9 @@ function getValue(mg: MuscleGroupData, metric: Metric): number {
 
 function formatValue(val: number, metric: Metric): string {
   switch (metric) {
-    case "volume": return `${val.toLocaleString()} kg`;
+    case "volume": return `${val.toLocaleString("en-US")} kg`;
     case "sets": return `${val} sets`;
-    case "reps": return `${val.toLocaleString()} reps`;
+    case "reps": return `${val.toLocaleString("en-US")} reps`;
     case "exercises": return `${val} exercises`;
   }
 }

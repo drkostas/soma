@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requestTz } from "@/lib/request-tz";
+import { requestTz, todayForRequest } from "@/lib/request-tz";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ExpandableChartCard } from "@/components/expandable-chart-card";
 import { getDb } from "@/lib/db";
@@ -572,6 +572,7 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
   // Which calendar day a workout falls on is a question about their calendar, so it is asked in the
   // zone of the device asking rather than the one this was built with.
   const tz = await requestTz();
+  const today = await todayForRequest();
   const [recent, weeklyVolume, configurableProgression, stats, topExercises, programSplit, exercisePRs, calendar, weeklyFreqDetailed, monthlyMuscle, calorieStats, totalWorkoutCount, bodyMapVolumes, hrTrend, workoutTimeline] =
     await Promise.all([
       getRecentWorkouts(cutoff, 50),
@@ -709,7 +710,7 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <WorkoutCalendar data={calendar} />
+          <WorkoutCalendar data={calendar} today={today} />
         </CardContent>
       </Card>
 
@@ -859,7 +860,7 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
                                   key={g}
                                   className={`${mgColors[g] || "bg-gray-500"} shrink-0`}
                                   style={{ height: `${volPct}%`, minHeight: "2px" }}
-                                  title={`${label}: ${g} ${Math.round(vol).toLocaleString()} kg`}
+                                  title={`${label}: ${g} ${Math.round(vol).toLocaleString("en-US")} kg`}
                                 />
                               );
                             })}

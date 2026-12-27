@@ -108,8 +108,8 @@ export function ClickableWorkoutList({ workouts, totalCount }: { workouts: Worko
 
   const fmtVol = (kg: number) =>
     unit === "lbs"
-      ? `${Math.round(kg * KG_TO_LBS).toLocaleString()} lbs`
-      : `${Math.round(kg).toLocaleString()} kg`;
+      ? `${Math.round(kg * KG_TO_LBS).toLocaleString("en-US")} lbs`
+      : `${Math.round(kg).toLocaleString("en-US")} kg`;
 
   const unitToggle = (
     <button
