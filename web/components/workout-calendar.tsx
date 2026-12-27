@@ -51,14 +51,15 @@ export function WorkoutCalendar({ data, today }: Props) {
 
   const WEEKS_SHOWN = 26;
 
-  // Build program → color map (hash-based so each program always gets the same color)
+  // The color comes from the name, so a program always has the same one. When two names lead to one color,
+  // the later in the alphabet gets a color that no other program has, so that the legend can tell them apart.
   const programColors = useMemo(() => {
     const colors: Record<string, string> = {};
-    for (const c of data) {
-      if (c.program && !colors[c.program]) {
-        colors[c.program] = PROGRAM_PALETTE[hashStringToIndex(c.program, PROGRAM_PALETTE.length)];
-      }
-    }
+    const own = (program: string) => PROGRAM_PALETTE[hashStringToIndex(program, PROGRAM_PALETTE.length)];
+    const programs = [...new Set(data.flatMap((c) => (c.program ? [c.program] : [])))].sort();
+    const isFree = (color: string) => !Object.values(colors).includes(color);
+    for (const program of programs) if (isFree(own(program))) colors[program] = own(program);
+    for (const program of programs) colors[program] ??= PROGRAM_PALETTE.find(isFree) ?? own(program);
     return colors;
   }, [data]);
 
