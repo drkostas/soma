@@ -34,6 +34,8 @@ export const screens = [
   { name: "20-privacy", link: "privacy", shows: ["Privacy policy"], pages: 6 },
   { name: "21-live-dj", link: "live-dj", shows: ["Live DJ"], pages: 2 },
   { name: "22-back-from-dj", back: true, shows: [] },
+  // Letters at the largest setting of Android, on the screen with the most big numbers in cards.
+  { name: "24-home-large-letters", tab: "Home", shows: ["Overview"], pages: 8, letters: 2 },
 ];
 
 /** What the first screen shows while the server answers 500. */
