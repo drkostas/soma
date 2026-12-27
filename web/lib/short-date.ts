@@ -14,7 +14,10 @@ const UTC_PARTS = new Intl.DateTimeFormat("en-US", { month: "short", day: "numer
 type Zone = "UTC" | undefined;
 
 function parts(d: Date | string, zone?: Zone): { month: string; day: string; yy: string; year: number } {
-  const date = typeof d === "string" ? new Date(d) : d;
+  // Garmin writes the time of the watch without a zone. Such a time is read in the zone it is written in,
+  // so that it stays the same day for everybody.
+  const wallClock = typeof d === "string" && /^\d{4}-\d\d-\d\d[T ][\d:.]+$/.test(d);
+  const date = typeof d === "string" ? new Date(zone && wallClock ? `${d.replace(" ", "T")}Z` : d) : d;
   const p = Object.fromEntries((zone ? UTC_PARTS : PARTS).formatToParts(date).map((x) => [x.type, x.value]));
   return { month: p.month, day: p.day, yy: String(p.year).slice(-2), year: Number(p.year) };
 }
