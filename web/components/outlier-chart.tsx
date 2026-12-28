@@ -21,7 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { ChartPoint, Outlier } from "@/lib/outlier-types";
 import type { ChartTooltipProps } from "@/lib/chart-types";
-import { monthYear } from "@/lib/short-date";
+import { localDate, monthYear } from "@/lib/short-date";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -51,8 +51,7 @@ function setKey(p: SetPoint): string {
 }
 
 function formatDateLabel(dateStr: string): string {
-  const d = new Date(dateStr);
-  return monthYear(d);
+  return monthYear(dateStr);
 }
 
 /** Subsample indices down to ~maxTicks unique, evenly spaced ticks. */
@@ -82,7 +81,7 @@ function buildTicks(
 function ChartTooltip({ active, payload }: ChartTooltipProps<SetPoint>) {
   const p = payload?.[0]?.payload;
   if (!active || !p) return null;
-  const dateStr = new Date(p.date).toLocaleDateString("en-US", {
+  const dateStr = localDate(p.date).toLocaleDateString("en-US", {
     weekday: "short",
     month: "short",
     day: "numeric",

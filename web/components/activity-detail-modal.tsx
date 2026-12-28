@@ -16,6 +16,7 @@ import type { GarminActivitySummary, GarminGear, GarminHrZone, GarminLap } from 
 import { num, rec, str } from "@/lib/json";
 import { paceStr } from "banister";
 import { clockOrDurationStr } from "@/lib/duration";
+import { localDate } from "@/lib/short-date";
 
 const RunMap = dynamic(
   () => import("@/components/run-map").then((m) => m.RunMap),
@@ -106,7 +107,7 @@ export function ActivityDetailModal({ activityId, onClose }: ActivityDetailModal
           </SheetTitle>
           {!!summary.startTimeLocal && (
             <div className="text-sm text-muted-foreground">
-              {new Date(summary.startTimeLocal).toLocaleDateString("en-US", {
+              {localDate(summary.startTimeLocal).toLocaleDateString("en-US", {
                 weekday: "long",
                 month: "long",
                 day: "numeric",

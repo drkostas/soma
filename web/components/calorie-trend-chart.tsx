@@ -11,6 +11,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface CaloriePoint {
   date: string;
@@ -65,7 +66,7 @@ export function CalorieTrendChart({ data }: { data: CaloriePoint[] }) {
             color: "var(--card-foreground)",
           }}
           labelFormatter={(d) =>
-            new Date(String(d)).toLocaleDateString("en-US", {
+            localDate(String(d)).toLocaleDateString("en-US", {
               weekday: "short",
               month: "short",
               day: "numeric",

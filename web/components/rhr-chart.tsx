@@ -11,6 +11,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface RHREntry {
   date: string;
@@ -62,7 +63,7 @@ export function RHRChart({ data }: { data: RHREntry[] }) {
         <Tooltip
           formatter={(value) => [`${value} bpm`, "Resting HR"]}
           labelFormatter={(label) =>
-            new Date(label).toLocaleDateString("en-US", {
+            localDate(label).toLocaleDateString("en-US", {
               weekday: "short",
               month: "short",
               day: "numeric",

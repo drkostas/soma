@@ -13,6 +13,7 @@ import {
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
 import type { ChartName, ChartValue } from "@/lib/chart-types";
 import { paceStr } from "banister";
+import { localDate } from "@/lib/short-date";
 
 interface PaceEntry {
   date: string;
@@ -94,7 +95,7 @@ export function PaceChart({ data }: { data: PaceEntry[] }) {
             return [`${value} km`, "Distance"];
           }}
           labelFormatter={(label) =>
-            new Date(label).toLocaleDateString("en-US", {
+            localDate(label).toLocaleDateString("en-US", {
               month: "long",
               day: "numeric",
               year: "numeric",

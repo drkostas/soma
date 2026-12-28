@@ -67,8 +67,7 @@ function outlierKey(o: Outlier): string {
 }
 
 function formatDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  return monthDayUnlessThisYear(d);
+  return monthDayUnlessThisYear(dateStr);
 }
 
 function flagLabel(flag: string): string {

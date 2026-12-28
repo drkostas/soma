@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
 import type { ChartValue } from "@/lib/chart-types";
+import { localDate } from "@/lib/short-date";
 
 interface VolumeEntry {
   week: string;
@@ -69,7 +70,7 @@ export function VolumeChart({ data }: { data: VolumeEntry[] }) {
             name === "avg" ? "4-week avg" : "Volume",
           ]}
           labelFormatter={(label) =>
-            `Week of ${new Date(label).toLocaleDateString("en-US", {
+            `Week of ${localDate(label).toLocaleDateString("en-US", {
               month: "short",
               day: "numeric",
             })}`

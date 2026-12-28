@@ -12,6 +12,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface HRVDataPoint {
   date: string;
@@ -72,7 +73,7 @@ export function HRVChart({ data }: { data: HRVDataPoint[] }) {
             color: "var(--card-foreground)",
           }}
           labelFormatter={(d) =>
-            new Date(String(d)).toLocaleDateString("en-US", {
+            localDate(String(d)).toLocaleDateString("en-US", {
               weekday: "short",
               month: "short",
               day: "numeric",

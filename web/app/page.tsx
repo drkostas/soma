@@ -45,6 +45,7 @@ import {
 import { cutoffIso } from "@/lib/date-range";
 import { requestTz, todayForRequest } from "@/lib/request-tz";
 import { dayBack } from "@/lib/calendar-days";
+import { localDate } from "@/lib/short-date";
 
 export const revalidate = 300;
 
@@ -920,7 +921,7 @@ export default async function HomePage({
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Overview</h1>
           <p className="text-sm text-muted-foreground mt-1">
             {health?.date
-              ? `Latest: ${new Date(health.date).toLocaleDateString("en-US", {
+              ? `Latest: ${localDate(health.date).toLocaleDateString("en-US", {
                   weekday: "long",
                   month: "long",
                   day: "numeric",
@@ -1437,7 +1438,7 @@ export default async function HomePage({
                 <div className="flex items-center justify-between mb-1">
                   <span className="font-semibold">{lastWorkout.title}</span>
                   <span className="text-xs text-muted-foreground">
-                    {new Date(lastWorkout.date).toLocaleDateString("en-US", {
+                    {localDate(lastWorkout.date).toLocaleDateString("en-US", {
                       month: "short",
                       day: "numeric",
                     })}
@@ -1466,7 +1467,7 @@ export default async function HomePage({
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-semibold">{lastWorkout.title}</span>
                     <span className="text-xs text-muted-foreground">
-                      {new Date(lastWorkout.date).toLocaleDateString("en-US", {
+                      {localDate(lastWorkout.date).toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
                       })}

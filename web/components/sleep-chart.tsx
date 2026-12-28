@@ -11,6 +11,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface SleepEntry {
   date: string;
@@ -60,7 +61,7 @@ export function SleepStagesChart({ data }: { data: SleepEntry[] }) {
           cursor={{ fill: "var(--muted)", opacity: 0.3 }}
           formatter={(value, name) => [`${value}h`, name]}
           labelFormatter={(label) =>
-            new Date(label).toLocaleDateString("en-US", {
+            localDate(label).toLocaleDateString("en-US", {
               weekday: "short",
               month: "short",
               day: "numeric",

@@ -11,6 +11,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface ScoreEntry {
   date: string;
@@ -56,7 +57,7 @@ export function SleepScoreChart({ data }: { data: ScoreEntry[] }) {
         <Tooltip
           formatter={(value) => [`${value}`, "Sleep Score"]}
           labelFormatter={(label) =>
-            new Date(label).toLocaleDateString("en-US", {
+            localDate(label).toLocaleDateString("en-US", {
               weekday: "short",
               month: "short",
               day: "numeric",

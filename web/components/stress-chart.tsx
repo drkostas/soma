@@ -11,6 +11,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface StressPoint {
   date: string;
@@ -83,7 +84,7 @@ export function StressChart({ data }: { data: StressPoint[] }) {
             color: "var(--card-foreground)",
           }}
           labelFormatter={(d) =>
-            new Date(String(d)).toLocaleDateString("en-US", {
+            localDate(String(d)).toLocaleDateString("en-US", {
               weekday: "short",
               month: "short",
               day: "numeric",

@@ -12,6 +12,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface CadenceStrideEntry {
   date: string;
@@ -68,7 +69,7 @@ export function CadenceStrideChart({
             return (
               <div className="bg-card text-card-foreground border border-border rounded-lg p-2 text-xs shadow-lg">
                 <div className="font-medium">
-                  {new Date(d.date).toLocaleDateString("en-US")}
+                  {localDate(d.date).toLocaleDateString("en-US")}
                 </div>
                 <div className="mt-1">Cadence: {d.cadence} spm</div>
                 <div>Stride: {d.stride} cm</div>

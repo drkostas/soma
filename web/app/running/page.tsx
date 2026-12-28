@@ -34,6 +34,7 @@ import {
 import { cutoffIso } from "@/lib/date-range";
 import { todayForRequest } from "@/lib/request-tz";
 import { paceStr } from "banister";
+import { localDate } from "@/lib/short-date";
 
 export const revalidate = 300;
 
@@ -1139,7 +1140,7 @@ export default async function RunningPage({
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {formatPace(Number(records.fastest5k.pace))}/km ·{" "}
-                  {new Date(records.fastest5k.date).toLocaleDateString("en-US", {
+                  {localDate(records.fastest5k.date).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
@@ -1161,7 +1162,7 @@ export default async function RunningPage({
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {formatPace(Number(records.fastest10k.pace))}/km ·{" "}
-                  {new Date(records.fastest10k.date).toLocaleDateString("en-US", {
+                  {localDate(records.fastest10k.date).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
@@ -1177,7 +1178,7 @@ export default async function RunningPage({
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {Number(records.fastestPace.distance).toFixed(1)} km ·{" "}
-                  {new Date(records.fastestPace.date).toLocaleDateString("en-US", {
+                  {localDate(records.fastestPace.date).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
@@ -1193,7 +1194,7 @@ export default async function RunningPage({
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {Math.round(Number(records.longest.duration_min))} min ·{" "}
-                  {new Date(records.longest.date).toLocaleDateString("en-US", {
+                  {localDate(records.longest.date).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
                     ...(new Date(records.longest.date).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
@@ -1209,7 +1210,7 @@ export default async function RunningPage({
                 </div>
                 <div className="text-xs text-muted-foreground">
                   Avg {Math.round(Number(records.maxHR.avg_hr))} bpm ·{" "}
-                  {new Date(records.maxHR.date).toLocaleDateString("en-US", {
+                  {localDate(records.maxHR.date).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
                     ...(new Date(records.maxHR.date).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
@@ -1225,7 +1226,7 @@ export default async function RunningPage({
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {Number(records.maxCal.distance).toFixed(1)} km ·{" "}
-                  {new Date(records.maxCal.date).toLocaleDateString("en-US", {
+                  {localDate(records.maxCal.date).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
                     ...(new Date(records.maxCal.date).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),

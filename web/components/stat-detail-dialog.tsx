@@ -24,7 +24,7 @@ import {
   CartesianGrid,
   Legend,
 } from "recharts";
-import { monthDay, monthYear } from "@/lib/short-date";
+import { localDate, monthDay, monthYear } from "@/lib/short-date";
 
 // --- Types ---
 
@@ -334,14 +334,11 @@ function MetricChart({
   };
 
   const formatDate = (d: string) => {
-    const date = new Date(d);
-    return longRange
-      ? monthYear(date)
-      : monthDay(date);
+    return longRange ? monthYear(d) : monthDay(d);
   };
 
   const formatDateTooltip = (d: React.ReactNode) =>
-    new Date(String(d)).toLocaleDateString("en-US", {
+    localDate(String(d)).toLocaleDateString("en-US", {
       weekday: "short",
       month: "short",
       day: "numeric",

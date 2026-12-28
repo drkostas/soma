@@ -11,6 +11,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface VO2Entry {
   date: string;
@@ -65,7 +66,7 @@ export function VO2MaxChart({ data }: { data: VO2Entry[] }) {
         <Tooltip
           formatter={(value) => [`${value} ml/kg/min`, "VO2max"]}
           labelFormatter={(label) =>
-            new Date(label).toLocaleDateString("en-US", {
+            localDate(label).toLocaleDateString("en-US", {
               month: "long",
               day: "numeric",
               year: "numeric",

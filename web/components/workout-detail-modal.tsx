@@ -17,6 +17,7 @@ import { getExerciseMuscles, ALL_MUSCLE_GROUPS } from "@/lib/muscle-groups";
 import type { HevyExercise } from "@/lib/hevy-types";
 import { num } from "@/lib/json";
 import type { ExerciseSet, HrPoint, HrZone } from "@/components/workout-hr-timeline";
+import { localDate } from "@/lib/short-date";
 
 const KG_TO_LBS = 2.20462;
 
@@ -127,7 +128,7 @@ export function WorkoutDetailModal({ workoutId, onClose }: WorkoutDetailModalPro
           </SheetTitle>
           {!!data?.start_time && (
             <div className="text-sm text-muted-foreground">
-              {new Date(data.start_time).toLocaleDateString("en-US", {
+              {localDate(data.start_time).toLocaleDateString("en-US", {
                 weekday: "long",
                 month: "long",
                 day: "numeric",
