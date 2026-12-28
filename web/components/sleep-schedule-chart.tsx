@@ -10,6 +10,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface SleepSchedulePoint {
   date: string;
@@ -117,7 +118,7 @@ export function SleepScheduleChart({ data }: { data: SleepSchedulePoint[] }) {
             color: "var(--card-foreground)",
           }}
           labelFormatter={(d) =>
-            new Date(d instanceof Date ? d.toISOString() : String(d)).toLocaleDateString("en-US", {
+            localDate(d instanceof Date ? d : String(d)).toLocaleDateString("en-US", {
               weekday: "short",
               month: "short",
               day: "numeric",

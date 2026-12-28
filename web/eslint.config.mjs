@@ -35,6 +35,12 @@ const eslintConfig = defineConfig([
           selector: "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/][arguments.length=0]",
           message: 'Name the language, toLocaleString("en-US"), or use <LocalTime> for a moment.',
         },
+        {
+          // new Date("2026-09-17") is midnight in UTC, which is the day before for a visitor in America.
+          selector:
+            "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/] > MemberExpression > NewExpression[callee.name='Date'][arguments.length=1][arguments.0.type=/^(Identifier|MemberExpression|CallExpression)$/]",
+          message: 'Write a day with localDate(value) from "@/lib/short-date", which keeps it the same day in every zone.',
+        },
       ],
     },
   },

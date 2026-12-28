@@ -561,8 +561,7 @@ async function getTrainingCalendar(tz: string) {
 }
 
 function formatDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  return monthDayUnlessThisYear(d);
+  return monthDayUnlessThisYear(dateStr);
 }
 
 export default async function WorkoutsPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {

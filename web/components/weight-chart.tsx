@@ -9,6 +9,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
+import { localDate } from "@/lib/short-date";
 
 interface WeightEntry {
   date: string;
@@ -35,7 +36,7 @@ export function WeightChart({ data }: WeightChartProps) {
         <XAxis
           dataKey="date"
           className="text-xs"
-          tickFormatter={(d) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+          tickFormatter={(d) => localDate(d).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
         />
         <YAxis
           domain={["dataMin - 1", "dataMax + 1"]}
@@ -47,7 +48,7 @@ export function WeightChart({ data }: WeightChartProps) {
             if (value === undefined) return ["—", "Weight"];
             return [`${value.toFixed(1)} kg`, "Weight"];
           }}
-          labelFormatter={(label) => new Date(label).toLocaleDateString("en-US")}
+          labelFormatter={(label) => localDate(label).toLocaleDateString("en-US")}
           contentStyle={{
             background: "var(--card)",
             border: "1px solid var(--border)",

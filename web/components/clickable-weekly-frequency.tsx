@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Calendar } from "lucide-react";
 import { ExerciseDetailModal } from "@/components/exercise-detail-modal";
 import { monthName } from "@/lib/calendar-days";
+import { localDate } from "@/lib/short-date";
 
 interface WeekData {
   week: string;
@@ -124,7 +125,7 @@ export function ClickableWeeklyFrequency({ data }: { data: WeekData[] }) {
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-sm font-medium">{workout.title}</span>
                       <span className="text-xs text-muted-foreground">
-                        {new Date(workout.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+                        {localDate(workout.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
                       </span>
                     </div>
                     <div className="text-xs text-muted-foreground mb-2">{workout.duration_min}m</div>

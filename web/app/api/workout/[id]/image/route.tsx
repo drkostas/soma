@@ -12,6 +12,7 @@ import {
   ALL_MUSCLE_GROUPS,
   type MuscleGroup,
 } from "@/lib/muscle-groups";
+import { localDate } from "@/lib/short-date";
 
 export const runtime = "nodejs";
 
@@ -80,7 +81,7 @@ const posteriorData: BodyPolygon[] = [
 
 function formatDate(dateStr: string): string {
   try {
-    return new Date(dateStr).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    return localDate(dateStr).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   } catch { return dateStr; }
 }
 function formatStartTime(dateStr: string): string {

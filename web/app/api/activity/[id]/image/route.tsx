@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db";
 import type { GarminActivitySummary, GarminHrZone, KiteJump } from "@/lib/garmin-types";
 import { num, rec } from "@/lib/json";
 import { durationStr, paceStr } from "banister";
+import { localDate } from "@/lib/short-date";
 
 export const runtime = "nodejs";
 
@@ -28,7 +29,7 @@ function formatPace(speedMs: number): string {
 }
 function formatDate(dateStr: string): string {
   try {
-    return new Date(dateStr).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    return localDate(dateStr).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   } catch { return dateStr; }
 }
 function formatStartTime(dateStr: string): string {

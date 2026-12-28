@@ -16,6 +16,7 @@ import {
   PersonStanding,
   Heart,
 } from "lucide-react";
+import { localDate } from "@/lib/short-date";
 
 interface ActivityInfo {
   // A Hevy-only day has no Garmin activity behind it, so this is null there. Both click paths
@@ -268,7 +269,7 @@ export function ActivityHeatmap({ data, today }: { data: DayData[]; today: strin
           }}
         >
           <div className="text-[10px] text-muted-foreground px-2 py-1 border-b border-border mb-1">
-            {new Date(floatingMenu.date).toLocaleDateString("en-US", {
+            {localDate(floatingMenu.date).toLocaleDateString("en-US", {
               timeZone: "UTC",
               weekday: "short",
               month: "short",

@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
 import type { ChartName, ChartValue } from "@/lib/chart-types";
+import { localDate } from "@/lib/short-date";
 
 interface ReadinessDataPoint {
   date: string;
@@ -63,7 +64,7 @@ export function TrainingReadinessChart({ data }: { data: ReadinessDataPoint[] })
             color: "var(--card-foreground)",
           }}
           labelFormatter={(d) =>
-            new Date(String(d)).toLocaleDateString("en-US", {
+            localDate(String(d)).toLocaleDateString("en-US", {
               weekday: "short",
               month: "short",
               day: "numeric",

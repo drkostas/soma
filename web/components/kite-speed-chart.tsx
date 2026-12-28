@@ -10,6 +10,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
+import { localDate } from "@/lib/short-date";
 
 interface KiteSession {
   date: string;
@@ -45,7 +46,7 @@ export function KiteSpeedChart({ data }: { data: KiteSession[] }) {
   const chartData = filtered.map((d, i) => ({
     ...d,
     trend: ma[i] ? Number(ma[i]!.toFixed(1)) : null,
-    dateLabel: new Date(d.date).toLocaleDateString("en-US", {
+    dateLabel: localDate(d.date).toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
     }),
@@ -75,7 +76,7 @@ export function KiteSpeedChart({ data }: { data: KiteSession[] }) {
               <div className="bg-card text-card-foreground border border-border rounded-lg p-2 text-xs shadow-lg">
                 <div className="font-medium">{d.spot}</div>
                 <div className="text-muted-foreground">
-                  {new Date(d.date).toLocaleDateString("en-US")}
+                  {localDate(d.date).toLocaleDateString("en-US")}
                 </div>
                 <div className="mt-1">Max Speed: {d.maxSpeedKts} kts</div>
                 <div>Distance: {d.distanceKm} km</div>

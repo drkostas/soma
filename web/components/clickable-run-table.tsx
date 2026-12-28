@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { ActivityDetailModal } from "./activity-detail-modal";
 import { paceStr } from "banister";
+import { localDate } from "@/lib/short-date";
 
 interface Run {
   activity_id: string;
@@ -130,7 +131,7 @@ export function ClickableRunTable({ runs }: { runs: Run[] }) {
                 onClick={() => setSelectedId(run.activity_id)}
               >
                 <td className="py-3 text-muted-foreground">
-                  {new Date(run.date).toLocaleDateString("en-US", {
+                  {localDate(run.date).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
                   })}

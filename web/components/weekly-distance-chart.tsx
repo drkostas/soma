@@ -11,6 +11,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface WeeklyEntry {
   week: string;
@@ -62,7 +63,7 @@ export function WeeklyDistanceChart({ data }: { data: WeeklyEntry[] }) {
           content={({ active, payload }) => {
             if (!active || !payload?.[0]) return null;
             const d = payload[0].payload;
-            const weekDate = new Date(d.week);
+            const weekDate = localDate(d.week);
             return (
               <div className="bg-card text-card-foreground border border-border rounded-lg p-2 text-xs shadow-lg">
                 <div className="font-medium">

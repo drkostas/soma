@@ -10,7 +10,7 @@ import {
   CartesianGrid,
   ReferenceLine,
 } from "recharts";
-import { monthDay, monthYear } from "@/lib/short-date";
+import { localDate, monthDay, monthYear } from "@/lib/short-date";
 
 interface StepPoint {
   date: string;
@@ -36,10 +36,7 @@ export function StepsTrendChart({ data, goal = 10000 }: { data: StepPoint[]; goa
           className="text-[10px]"
           tickLine={false}
           tickFormatter={(d: string) => {
-            const date = new Date(d);
-            return longRange
-              ? monthYear(date)
-              : monthDay(date);
+            return longRange ? monthYear(d) : monthDay(d);
           }}
           interval={Math.max(Math.floor(recent.length / 5), 1)}
         />
@@ -59,7 +56,7 @@ export function StepsTrendChart({ data, goal = 10000 }: { data: StepPoint[]; goa
             color: "var(--card-foreground)",
           }}
           labelFormatter={(d) =>
-            new Date(String(d)).toLocaleDateString("en-US", {
+            localDate(String(d)).toLocaleDateString("en-US", {
               weekday: "short",
               month: "short",
               day: "numeric",

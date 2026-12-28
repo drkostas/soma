@@ -11,6 +11,7 @@ import {
   Legend,
 } from "recharts";
 import { isLongRange, buildChartTicks, formatChartTick } from "@/lib/chart-utils";
+import { localDate } from "@/lib/short-date";
 
 interface FitnessScorePoint {
   date: string;
@@ -74,7 +75,7 @@ export function FitnessScoresChart({ data }: { data: FitnessScorePoint[] }) {
             color: "var(--card-foreground)",
           }}
           labelFormatter={(d) =>
-            new Date(String(d)).toLocaleDateString("en-US", {
+            localDate(String(d)).toLocaleDateString("en-US", {
               weekday: "short",
               month: "short",
               day: "numeric",
