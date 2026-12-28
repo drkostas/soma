@@ -126,7 +126,7 @@ export function HRPaceChart({ data }: { data: HRPaceEntry[] }) {
               return (
                 <div className="bg-card text-card-foreground border border-border rounded-lg p-2 text-xs shadow-lg">
                   <div className="font-medium">{d.name}</div>
-                  <div className="text-muted-foreground">{new Date(d.date).toLocaleDateString()}</div>
+                  <div className="text-muted-foreground">{new Date(d.date).toLocaleDateString("en-US")}</div>
                   <div className="mt-1">Pace: {formatPace(d.pace)}/km</div>
                   <div>HR: {d.hr} bpm</div>
                   <div>Distance: {d.distance} km</div>

@@ -485,41 +485,41 @@ export function BodyCompChart() {
                           <div style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: 4, marginBottom: 4 }}>
                             <div style={{ display: "flex", justifyContent: "space-between" }}>
                               <span style={{ fontWeight: 600 }}>BURNED</span>
-                              <span style={{ fontWeight: 600 }}>{day.totalBurn.toLocaleString()}</span>
+                              <span style={{ fontWeight: 600 }}>{day.totalBurn.toLocaleString("en-US")}</span>
                             </div>
                             <div style={{ color: "#94a3b8", display: "flex", justifyContent: "space-between", fontSize: 11 }}>
-                              <span>BMR</span><span>{day.bmr.toLocaleString()}</span>
+                              <span>BMR</span><span>{day.bmr.toLocaleString("en-US")}</span>
                             </div>
                             <div style={{ color: "#14b8a6", display: "flex", justifyContent: "space-between", fontSize: 11 }}>
-                              <span>Daily activity</span><span>+{day.dailyActivity.toLocaleString()}</span>
+                              <span>Daily activity</span><span>+{day.dailyActivity.toLocaleString("en-US")}</span>
                             </div>
                             {day.runCal > 0 && (
                               <div style={{ color: "#3b82f6", display: "flex", justifyContent: "space-between", fontSize: 11 }}>
-                                <span>Run ({day.runDistKm}km)</span><span>+{day.runCal.toLocaleString()}</span>
+                                <span>Run ({day.runDistKm}km)</span><span>+{day.runCal.toLocaleString("en-US")}</span>
                               </div>
                             )}
                             {day.gymCal > 0 && (
                               <div style={{ color: "#f97316", display: "flex", justifyContent: "space-between", fontSize: 11 }}>
-                                <span>Gym{day.gymTitle ? ` (${day.gymTitle})` : ""}</span><span>+{day.gymCal.toLocaleString()}</span>
+                                <span>Gym{day.gymTitle ? ` (${day.gymTitle})` : ""}</span><span>+{day.gymCal.toLocaleString("en-US")}</span>
                               </div>
                             )}
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: 4, marginBottom: 4 }}>
                             <span style={{ fontWeight: 600 }}>EATEN</span>
-                            <span style={{ fontWeight: 600 }}>{day.consumed.toLocaleString()}</span>
+                            <span style={{ fontWeight: 600 }}>{day.consumed.toLocaleString("en-US")}</span>
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: "bold" }}>
                             <span>DEFICIT</span>
                             <span style={{ color: isDeficit ? "#22c55e" : "#ef4444" }}>
-                              {day.deficit > 0 ? "+" : ""}{day.deficit.toLocaleString()} / &minus;{goalDeficit}
+                              {day.deficit > 0 ? "+" : ""}{day.deficit.toLocaleString("en-US")} / &minus;{goalDeficit}
                             </span>
                           </div>
                           {day.closed && (
                             <div style={{ fontSize: 10, marginTop: 2, color: beatGoal ? "#22c55e" : "#f59e0b" }}>
                               {beatGoal
-                                ? `✓ beat goal by ${Math.abs(day.deficit + goalDeficit).toLocaleString()}`
+                                ? `✓ beat goal by ${Math.abs(day.deficit + goalDeficit).toLocaleString("en-US")}`
                                 : isDeficit
-                                  ? `${(goalDeficit + day.deficit).toLocaleString()} short of goal`
+                                  ? `${(goalDeficit + day.deficit).toLocaleString("en-US")} short of goal`
                                   : `surplus day`}
                             </div>
                           )}
@@ -632,14 +632,14 @@ export function BodyCompChart() {
                       return (
                         <div style={{ backgroundColor: "rgba(10,10,12,0.95)", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "8px", padding: "8px 12px", fontSize: "12px" }}>
                           <div style={{ fontWeight: "bold", marginBottom: 4 }}>{formatDate(String(label))}</div>
-                          {day && day.cumulative != null && <div style={{ color: "#3b82f6" }}>Actual: {day.cumulative.toLocaleString()} kcal</div>}
+                          {day && day.cumulative != null && <div style={{ color: "#3b82f6" }}>Actual: {day.cumulative.toLocaleString("en-US")} kcal</div>}
                           {day && day.cumulative == null && <div style={{ color: "rgba(255,255,255,0.6)" }}>Not counted (outside the current window)</div>}
-                          {goalPaceVal != null && <div style={{ color: "#f97316" }}>Goal pace: {goalPaceVal.toLocaleString()} kcal</div>}
+                          {goalPaceVal != null && <div style={{ color: "#f97316" }}>Goal pace: {goalPaceVal.toLocaleString("en-US")} kcal</div>}
                           {day && day.cumulative != null && goalPaceVal != null && (
                             <div style={{ color: day.cumulative <= goalPaceVal ? "#22c55e" : "#f59e0b", fontSize: 11, marginTop: 2, borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: 3 }}>
                               {day.cumulative <= goalPaceVal
-                                ? `${(goalPaceVal - day.cumulative).toLocaleString()} kcal ahead`
-                                : `${(day.cumulative - goalPaceVal).toLocaleString()} kcal behind`}
+                                ? `${(goalPaceVal - day.cumulative).toLocaleString("en-US")} kcal ahead`
+                                : `${(day.cumulative - goalPaceVal).toLocaleString("en-US")} kcal behind`}
                             </div>
                           )}
                         </div>

@@ -75,7 +75,7 @@ export function KiteSpeedChart({ data }: { data: KiteSession[] }) {
               <div className="bg-card text-card-foreground border border-border rounded-lg p-2 text-xs shadow-lg">
                 <div className="font-medium">{d.spot}</div>
                 <div className="text-muted-foreground">
-                  {new Date(d.date).toLocaleDateString()}
+                  {new Date(d.date).toLocaleDateString("en-US")}
                 </div>
                 <div className="mt-1">Max Speed: {d.maxSpeedKts} kts</div>
                 <div>Distance: {d.distanceKm} km</div>

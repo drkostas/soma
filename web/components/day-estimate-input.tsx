@@ -52,7 +52,7 @@ export function DayEstimateInput({ date, onChanged }: { date: string; onChanged?
       <div className="text-[10px] text-center text-muted-foreground" data-testid="day-estimate">
         {kcal !== null ? (
           <>
-            Your estimate for this day is {kcal.toLocaleString()} kcal.{" "}
+            Your estimate for this day is {kcal.toLocaleString("en-US")} kcal.{" "}
             <button type="button" className="underline" onClick={() => { setDraft(String(kcal)); setEditing(true); }}>
               Change
             </button>{" "}

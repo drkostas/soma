@@ -395,7 +395,7 @@ export default function PlaylistBuilder() {
         const data = await res.json();
         setSavedUrl(data.playlist_url);
       } else {
-        const name = `Soma: ${workoutName ?? "Run"} · ${new Date().toLocaleDateString()}`;
+        const name = `Soma: ${workoutName ?? "Run"} · ${new Date().toLocaleDateString("en-US")}`;
         const res = await fetch("/api/playlist/spotify/create", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

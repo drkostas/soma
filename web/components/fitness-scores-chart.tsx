@@ -82,7 +82,7 @@ export function FitnessScoresChart({ data }: { data: FitnessScorePoint[] }) {
           }
           formatter={(value, name) => {
             const label = name === "endurance" ? "Endurance Score" : "Hill Score";
-            return [Number(value).toLocaleString(), label];
+            return [Number(value).toLocaleString("en-US"), label];
           }}
         />
         <Legend

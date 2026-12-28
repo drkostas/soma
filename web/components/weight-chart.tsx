@@ -47,7 +47,7 @@ export function WeightChart({ data }: WeightChartProps) {
             if (value === undefined) return ["—", "Weight"];
             return [`${value.toFixed(1)} kg`, "Weight"];
           }}
-          labelFormatter={(label) => new Date(label).toLocaleDateString()}
+          labelFormatter={(label) => new Date(label).toLocaleDateString("en-US")}
           contentStyle={{
             background: "var(--card)",
             border: "1px solid var(--border)",

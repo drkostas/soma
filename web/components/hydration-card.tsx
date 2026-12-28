@@ -224,7 +224,7 @@ export function HydrationCard({ date }: { date?: string }) {
             <div className="space-y-0.5 border-t border-border pt-2" data-testid="hydration-sodium-target">
               <div className="flex items-baseline justify-between gap-3 text-[11px]">
                 <span className="text-muted-foreground">Sodium target</span>
-                <span className="tabular-nums">{day.sodiumTargetMg.toLocaleString()} mg</span>
+                <span className="tabular-nums">{day.sodiumTargetMg.toLocaleString("en-US")} mg</span>
               </div>
               <p className="text-[10px] text-muted-foreground">
                 {day.sweatMl === null
@@ -233,7 +233,7 @@ export function HydrationCard({ date }: { date?: string }) {
                     ? "1,500 mg at rest, with no sweat from an activity on this day."
                     : `1,500 mg at rest plus 950 mg per litre of the ${ml(day.sweatMl)} Garmin estimates your activities sweated.`}{" "}
                 Food&apos;s sodium is not tracked, so only sodium added to drinks is counted
-                {day.addedSodiumMg > 0 ? ` (${day.addedSodiumMg.toLocaleString()} mg so far)` : ""}.
+                {day.addedSodiumMg > 0 ? ` (${day.addedSodiumMg.toLocaleString("en-US")} mg so far)` : ""}.
               </p>
             </div>
           </>

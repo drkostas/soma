@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { ActivityDetailModal } from "./activity-detail-modal";
 import { WorkoutDetailModal } from "./workout-detail-modal";
+import { calendarWeeks, monthName } from "@/lib/calendar-days";
 import {
   Footprints,
   Dumbbell,
@@ -92,7 +93,8 @@ function getCellStyle(types: string[], count: number): { backgroundColor: string
   return { backgroundColor: color, opacity };
 }
 
-export function ActivityHeatmap({ data }: { data: DayData[] }) {
+/** `today` is the day of the person who asked for the page (`todayForRequest`), see `calendarWeeks`. */
+export function ActivityHeatmap({ data, today }: { data: DayData[]; today: string }) {
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [floatingMenu, setFloatingMenu] = useState<{
@@ -104,51 +106,19 @@ export function ActivityHeatmap({ data }: { data: DayData[] }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const today = new Date();
   const dayLabels = ["Mon", "", "Wed", "", "Fri", "", "Sun"];
 
-  // Go back 26 weeks
-  const currentDay = today.getDay();
-  const daysToMon = currentDay === 0 ? 6 : currentDay - 1;
-  const thisMon = new Date(today);
-  thisMon.setDate(thisMon.getDate() - daysToMon);
-  const startMon = new Date(thisMon);
-  startMon.setDate(startMon.getDate() - 25 * 7);
-
-  // Build lookup
-  const dayMap = new Map<string, DayData>();
-  for (const d of data) {
-    dayMap.set(d.date, d);
-  }
-
-  // Build weeks
-  const weeks: (DayData | null)[][] = [];
-  const d = new Date(startMon);
-  while (d <= today) {
-    const weekIdx = Math.floor(
-      (d.getTime() - startMon.getTime()) / (7 * 24 * 60 * 60 * 1000)
-    );
-    if (!weeks[weekIdx]) weeks[weekIdx] = [];
-    const dateStr = d.toISOString().split("T")[0];
-    const dayOfWeek = d.getDay() === 0 ? 6 : d.getDay() - 1;
-    const existing = dayMap.get(dateStr);
-    weeks[weekIdx][dayOfWeek] = existing || { date: dateStr, count: 0, types: [], activities: [] };
-    d.setDate(d.getDate() + 1);
-  }
+  const dayMap = new Map(data.map((d) => [d.date, d]));
+  const weeks: DayData[][] = calendarWeeks(today, 26).map((days) =>
+    days.map((date) => dayMap.get(date) ?? { date, count: 0, types: [], activities: [] })
+  );
 
   // Month labels
   const monthLabels: { label: string; colStart: number }[] = [];
-  let lastMonth = "";
-  for (let w = 0; w < weeks.length; w++) {
-    const firstDay = weeks[w]?.find(Boolean);
-    if (firstDay) {
-      const m = new Date(firstDay.date).toLocaleDateString("en-US", { month: "short" });
-      if (m !== lastMonth) {
-        monthLabels.push({ label: m, colStart: w });
-        lastMonth = m;
-      }
-    }
-  }
+  weeks.forEach((week, colStart) => {
+    const label = monthName(week[0].date);
+    if (label !== monthLabels.at(-1)?.label) monthLabels.push({ label, colStart });
+  });
 
   const totalActive = data.filter((d) => d.count > 0).length;
 
@@ -299,6 +269,7 @@ export function ActivityHeatmap({ data }: { data: DayData[] }) {
         >
           <div className="text-[10px] text-muted-foreground px-2 py-1 border-b border-border mb-1">
             {new Date(floatingMenu.date).toLocaleDateString("en-US", {
+              timeZone: "UTC",
               weekday: "short",
               month: "short",
               day: "numeric",

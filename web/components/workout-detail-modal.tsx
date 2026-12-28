@@ -28,8 +28,8 @@ function formatWeight(kg: number, unit: WeightUnit): string {
 }
 
 function formatVolume(kg: number, unit: WeightUnit): string {
-  if (unit === "lbs") return `${Math.round(kg * KG_TO_LBS).toLocaleString()} lbs`;
-  return `${Math.round(kg).toLocaleString()} kg`;
+  if (unit === "lbs") return `${Math.round(kg * KG_TO_LBS).toLocaleString("en-US")} lbs`;
+  return `${Math.round(kg).toLocaleString("en-US")} kg`;
 }
 
 interface WorkoutDetailModalProps {

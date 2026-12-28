@@ -43,3 +43,14 @@ describe("metres", () => {
     expect(metres(0.4)).toBe("0m");
   });
 });
+
+describe("a date in the first drawing, which is in UTC", () => {
+  it("keeps the day of a time that has no zone, as Garmin writes it", () => {
+    for (const time of ["2026-09-17 00:30:00", "2026-09-17T23:30:00.0"]) expect(monthDay(time, "UTC")).toBe("Sep 17");
+  });
+
+  it("moves a time that has a zone to UTC", () => {
+    expect(monthDay("2026-09-17T23:30:00-05:00", "UTC")).toBe("Sep 18");
+    expect(monthDay("2026-09-17T23:30:00Z", "UTC")).toBe("Sep 17");
+  });
+});

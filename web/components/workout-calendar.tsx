@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { WorkoutDetailModal } from "./workout-detail-modal";
+import { calendarWeeks, monthName } from "@/lib/calendar-days";
 
 interface CalendarDay {
   day: string | Date; // YYYY-MM-DD or Date from pg
@@ -13,6 +14,8 @@ interface CalendarDay {
 
 interface Props {
   data: CalendarDay[];
+  /** The day of the person who asked for the page (`todayForRequest`), see `calendarWeeks`. */
+  today: string;
 }
 
 const PROGRAM_PALETTE = [
@@ -35,7 +38,7 @@ function hashStringToIndex(str: string, len: number): number {
   return hash;
 }
 
-export function WorkoutCalendar({ data }: Props) {
+export function WorkoutCalendar({ data, today }: Props) {
   const [weeksBack, setWeeksBack] = useState(0); // 0 = current 26 weeks
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [_tooltip, setTooltip] = useState<{
@@ -48,14 +51,15 @@ export function WorkoutCalendar({ data }: Props) {
 
   const WEEKS_SHOWN = 26;
 
-  // Build program → color map (hash-based so each program always gets the same color)
+  // The color comes from the name, so a program always has the same one. When two names lead to one color,
+  // the later in the alphabet gets a color that no other program has, so that the legend can tell them apart.
   const programColors = useMemo(() => {
     const colors: Record<string, string> = {};
-    for (const c of data) {
-      if (c.program && !colors[c.program]) {
-        colors[c.program] = PROGRAM_PALETTE[hashStringToIndex(c.program, PROGRAM_PALETTE.length)];
-      }
-    }
+    const own = (program: string) => PROGRAM_PALETTE[hashStringToIndex(program, PROGRAM_PALETTE.length)];
+    const programs = [...new Set(data.flatMap((c) => (c.program ? [c.program] : [])))].sort();
+    const isFree = (color: string) => !Object.values(colors).includes(color);
+    for (const program of programs) if (isFree(own(program))) colors[program] = own(program);
+    for (const program of programs) colors[program] ??= PROGRAM_PALETTE.find(isFree) ?? own(program);
     return colors;
   }, [data]);
 
@@ -73,77 +77,24 @@ export function WorkoutCalendar({ data }: Props) {
     return map;
   }, [data]);
 
-  // Compute the date range for the current view
-  // Today's date string for the "today" ring indicator
-  const todayStr = useMemo(() => {
-    const t = new Date();
-    return t.toISOString().split("T")[0];
-  }, []);
+  const weeks = useMemo(
+    () =>
+      calendarWeeks(today, WEEKS_SHOWN, weeksBack).map((days) =>
+        days.map((date) => ({ date, workouts: dayMap.get(date) || [] }))
+      ),
+    [today, weeksBack, dayMap]
+  );
 
-  const { startMon, endDate: _endDate, weeks } = useMemo(() => {
-    const today = new Date();
-    const currentDay = today.getDay();
-    const daysToMon = currentDay === 0 ? 6 : currentDay - 1;
-
-    // Current week's Monday
-    const thisMon = new Date(today);
-    thisMon.setDate(thisMon.getDate() - daysToMon);
-
-    // Apply navigation offset
-    const viewEndMon = new Date(thisMon);
-    viewEndMon.setDate(viewEndMon.getDate() - weeksBack * 7);
-
-    const viewStartMon = new Date(viewEndMon);
-    viewStartMon.setDate(viewStartMon.getDate() - (WEEKS_SHOWN - 1) * 7);
-
-    // End of view
-    const viewEnd = new Date(viewEndMon);
-    viewEnd.setDate(viewEnd.getDate() + 6); // Sunday of last week
-
-    // Clamp to today
-    const clampedEnd = viewEnd > today ? today : viewEnd;
-
-    // Build weeks array
-    const weeksArr: ({ date: string; workouts: CalendarDay[] } | null)[][] = [];
-    const d = new Date(viewStartMon);
-    while (d <= clampedEnd) {
-      const weekIdx = Math.floor(
-        (d.getTime() - viewStartMon.getTime()) / (7 * 24 * 60 * 60 * 1000)
-      );
-      if (!weeksArr[weekIdx]) weeksArr[weekIdx] = [];
-      const dateStr = d.toISOString().split("T")[0];
-      const dayOfWeek = d.getDay() === 0 ? 6 : d.getDay() - 1;
-      weeksArr[weekIdx][dayOfWeek] = {
-        date: dateStr,
-        workouts: dayMap.get(dateStr) || [] };
-      d.setDate(d.getDate() + 1);
-    }
-
-    return { startMon: viewStartMon, endDate: clampedEnd, weeks: weeksArr };
-  }, [weeksBack, dayMap]);
-
-  // Month labels
+  // Month labels, with the year when it is not this one
   const monthLabels = useMemo(() => {
     const labels: { label: string; colStart: number }[] = [];
-    let lastMonth = "";
-    for (let w = 0; w < weeks.length; w++) {
-      const firstDay = weeks[w]?.find(Boolean);
-      if (firstDay) {
-        const md = new Date(firstDay.date);
-        const m = md.toLocaleDateString("en-US", { month: "short" });
-        const y = md.getFullYear();
-        const key = `${m} ${y}`;
-        if (key !== lastMonth) {
-          // Show year if it's different from current year
-          const now = new Date();
-          const label = y !== now.getFullYear() ? `${m} '${String(y).slice(-2)}` : m;
-          labels.push({ label, colStart: w });
-          lastMonth = key;
-        }
-      }
-    }
+    weeks.forEach((week, colStart) => {
+      const day = week[0].date;
+      const label = day.slice(0, 4) === today.slice(0, 4) ? monthName(day) : `${monthName(day)} '${day.slice(2, 4)}`;
+      if (label !== labels.at(-1)?.label) labels.push({ label, colStart });
+    });
     return labels;
-  }, [weeks]);
+  }, [weeks, today]);
 
   // Stats for the view
   const viewStats = useMemo(() => {
@@ -160,15 +111,10 @@ export function WorkoutCalendar({ data }: Props) {
   const dayLabels = ["Mon", "", "Wed", "", "Fri", "", "Sun"];
 
   // Can navigate?
-  const hasOlderData = useMemo(() => {
-    if (data.length === 0) return false;
-    const dates = data.map(d => {
-      const dd = d.day instanceof Date ? d.day : new Date(String(d.day));
-      return dd.getTime();
-    });
-    const earliest = new Date(Math.min(...dates));
-    return startMon > earliest;
-  }, [data, startMon]);
+  const hasOlderData = useMemo(
+    () => [...dayMap.keys()].some((day) => day < weeks[0][0].date),
+    [dayMap, weeks]
+  );
 
   const canGoNewer = weeksBack > 0;
 
@@ -248,8 +194,7 @@ export function WorkoutCalendar({ data }: Props) {
           {dayLabels.map((label, i) => (
             <div
               key={i}
-              className="flex items-center justify-end"
-              style={{ minHeight: "14px", aspectRatio: "auto" }}
+              className="flex flex-1 min-h-0 items-center justify-end"
             >
               <span className="text-[10px] text-muted-foreground w-5 text-right leading-none">
                 {label}
@@ -268,7 +213,7 @@ export function WorkoutCalendar({ data }: Props) {
               }
               const count = cell.workouts.length;
               const isActive = count > 0;
-              const isToday = cell.date === todayStr;
+              const isToday = cell.date === today;
               const program = cell.workouts[0]?.program;
               const color = program ? programColors[program] : undefined;
               const opacity = count >= 3 ? 1.0 : count >= 2 ? 0.75 : count >= 1 ? 0.5 : 0;

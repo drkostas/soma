@@ -64,7 +64,7 @@ const METRIC_CONFIG: Record<string, MetricConfig> = {
     chart: "bar",
     color: "#60a5fa",
     unit: "",
-    format: (v) => v.toLocaleString(),
+    format: (v) => v.toLocaleString("en-US"),
   },
   calories: {
     title: "Daily Calories",
@@ -291,7 +291,7 @@ function SummaryStat({
           }`}
         >
           {diff >= 0 ? "+" : ""}
-          {Math.abs(diff) >= 100 ? Math.round(diff).toLocaleString() : diff.toFixed(1)}
+          {Math.abs(diff) >= 100 ? Math.round(diff).toLocaleString("en-US") : diff.toFixed(1)}
           {" vs prev"}
         </div>
       )}
@@ -393,7 +393,7 @@ function MetricChart({
               labelFormatter={formatDateTooltip}
               formatter={(value: ChartValue, name: ChartName) => {
                 const lbl = name === "prev_value" ? `Prev ${label1}` : label1;
-                return [`${(config.format || ((v: number) => v.toLocaleString()))(Number(value))}${unit}`, lbl];
+                return [`${(config.format || ((v: number) => v.toLocaleString("en-US")))(Number(value))}${unit}`, lbl];
               }}
             />
             <Legend
@@ -586,7 +586,7 @@ function MetricChart({
                     : name === "value2"
                     ? label2
                     : `Prev ${label1}`;
-                return [`${Math.round(Number(value)).toLocaleString()}${unit}`, lbl];
+                return [`${Math.round(Number(value)).toLocaleString("en-US")}${unit}`, lbl];
               }}
             />
             <Legend

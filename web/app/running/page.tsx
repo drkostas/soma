@@ -1087,7 +1087,7 @@ export default async function RunningPage({
                 <div className="text-xs text-muted-foreground">Endurance Score</div>
                 <div className="text-2xl font-bold">
                   {fitnessScores.latestEndurance
-                    ? Number(fitnessScores.latestEndurance.score).toLocaleString()
+                    ? Number(fitnessScores.latestEndurance.score).toLocaleString("en-US")
                     : "—"}
                 </div>
               </div>

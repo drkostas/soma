@@ -20,6 +20,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { monthDayUnlessThisYear } from "@/lib/short-date";
+import { useVisitorZone } from "@/lib/use-visitor-zone";
 
 export interface ActivitySource {
   platform: "garmin" | "hevy";
@@ -106,9 +107,9 @@ function formatDistance(meters: number | null): string {
   return `${Math.round(meters)} m`;
 }
 
-function formatDate(dateStr: string): string {
+function formatDate(dateStr: string, zone: "UTC" | undefined): string {
   const d = new Date(dateStr.includes("T") ? dateStr : dateStr.replace(" ", "T") + "Z");
-  return monthDayUnlessThisYear(d);
+  return monthDayUnlessThisYear(d, new Date(), zone);
 }
 
 function SyncStatusBadge({
@@ -163,6 +164,7 @@ function ActivityRow({
 }) {
   const Icon = activityTypeIcons[activity.activity_type] || Zap;
   const typeLabel = activityTypeLabels[activity.activity_type] || activity.activity_type;
+  const zone = useVisitorZone();
   const dist = formatDistance(activity.distance);
 
   const canSync = stravaConnected && !activity.sync_status && !syncing;
@@ -184,7 +186,7 @@ function ActivityRow({
         <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5 flex-wrap">
           <span className="whitespace-nowrap">{typeLabel}</span>
           <span>&middot;</span>
-          <span className="whitespace-nowrap">{formatDate(activity.start_time)}</span>
+          <span className="whitespace-nowrap">{formatDate(activity.start_time, zone)}</span>
           <span>&middot;</span>
           <span className="whitespace-nowrap">{formatDuration(activity.duration)}</span>
           {dist && (

@@ -269,12 +269,12 @@ export function MuscleBodyMap({ volumes, onMuscleClick, hoveredMuscle: externalH
             <span className="text-muted-foreground ml-2">{percentages[hoveredMuscle]}%</span>
             {hoveredData.primary > 0 && (
               <span className="text-muted-foreground ml-2">
-                <span className="text-foreground">{Math.round(hoveredData.primary).toLocaleString()}</span> primary
+                <span className="text-foreground">{Math.round(hoveredData.primary).toLocaleString("en-US")}</span> primary
               </span>
             )}
             {hoveredData.secondary > 0 && (
               <span className="text-muted-foreground ml-1">
-                + <span className="text-foreground/60">{Math.round(hoveredData.secondary).toLocaleString()}</span> secondary
+                + <span className="text-foreground/60">{Math.round(hoveredData.secondary).toLocaleString("en-US")}</span> secondary
               </span>
             )}
           </div>

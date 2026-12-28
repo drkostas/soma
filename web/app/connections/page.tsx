@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import type { Metadata } from "next";
+import { LocalTime } from "@/components/local-time";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { getDb, withDbRetry } from "@/lib/db";
@@ -536,7 +537,7 @@ export default async function ConnectionsPage() {
   const connectedCount = platforms.filter((p) => getPlatformStatus(p).isConnected).length;
   const activeRulesCount = rules.filter((r) => r.enabled).length;
   const totalRecords = dataCounts.reduce((sum, d) => sum + Number(d.record_count), 0);
-  const lastSyncTime = syncRunLogs.length > 0 ? new Date(syncRunLogs[0].started_at).toLocaleString() : null;
+  const lastSyncTime = syncRunLogs.length > 0 ? syncRunLogs[0].started_at : null;
 
   // Build platform nodes for flow diagram
   const flowPlatforms = platforms.map((p) => {
@@ -580,14 +581,14 @@ export default async function ConnectionsPage() {
               <Database className="h-3.5 w-3.5" />
               Total Records
             </div>
-            <p className="text-2xl font-bold">{totalRecords.toLocaleString()}</p>
+            <p className="text-2xl font-bold">{totalRecords.toLocaleString("en-US")}</p>
           </div>
           <div className="rounded-lg border border-border bg-card px-4 py-3">
             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
               <Activity className="h-3.5 w-3.5" />
               Last Sync
             </div>
-            <p className="text-sm font-medium mt-1">{lastSyncTime ?? "No syncs yet"}</p>
+            <p className="text-sm font-medium mt-1">{lastSyncTime ? <LocalTime at={lastSyncTime} /> : "No syncs yet"}</p>
           </div>
         </div>
       </div>
@@ -636,7 +637,7 @@ export default async function ConnectionsPage() {
                           {detail.date ? (
                             <>
                               {config.connectionType === "sync-service" ? "Last synced" : "Connected"}{" "}
-                              {new Date(detail.date).toLocaleDateString()}
+                              <LocalTime at={detail.date} show="date" />
                             </>
                           ) : (
                             config.connectionType === "sync-service" ? "Configured" : "Connected"
@@ -697,7 +698,7 @@ export default async function ConnectionsPage() {
                     </div>
                     {spotifyLibraryStatus.last_synced && (
                       <div>
-                        Last synced {new Date(spotifyLibraryStatus.last_synced).toLocaleDateString()}
+                        Last synced <LocalTime at={spotifyLibraryStatus.last_synced} show="date" />
                       </div>
                     )}
                   </div>

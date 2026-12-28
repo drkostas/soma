@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LocalTime } from "@/components/local-time";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -106,7 +107,7 @@ function BackfillTab({ progress }: { progress: BackfillProgress[] }) {
               <Progress value={pct} className="h-2" />
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">
-                  {p.items_completed.toLocaleString()} / {p.total_items.toLocaleString()}
+                  {p.items_completed.toLocaleString("en-US")} / {p.total_items.toLocaleString("en-US")}
                 </span>
                 <span className="font-medium">{pct}%</span>
               </div>
@@ -115,20 +116,20 @@ function BackfillTab({ progress }: { progress: BackfillProgress[] }) {
                   <span className="text-muted-foreground">Oldest date</span>
                   <span className="font-mono text-xs">
                     {/* a calendar day, so read it as local midnight; a bare "YYYY-MM-DD" parses as UTC and shows the day before west of Greenwich */}
-                    {new Date(`${String(p.oldest_date_done).slice(0, 10)}T00:00:00`).toLocaleDateString()}
+                    {new Date(`${String(p.oldest_date_done).slice(0, 10)}T00:00:00`).toLocaleDateString("en-US")}
                   </span>
                 </div>
               )}
               {p.status === "running" && remaining > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Remaining</span>
-                  <span>{remaining.toLocaleString()} items</span>
+                  <span>{remaining.toLocaleString("en-US")} items</span>
                 </div>
               )}
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Last updated</span>
                 <span className="font-mono text-xs">
-                  {new Date(p.updated_at).toLocaleString()}
+                  <LocalTime at={p.updated_at} />
                 </span>
               </div>
             </CardContent>
@@ -148,7 +149,7 @@ function DataCoverageTab({ dataCounts }: { dataCounts: DataCount[] }) {
         <div className="flex items-center gap-2">
           <Database className="h-5 w-5 text-primary" />
           <CardTitle className="text-[1rem]">
-            {totalRecords.toLocaleString()} total records
+            {totalRecords.toLocaleString("en-US")} total records
           </CardTitle>
         </div>
       </CardHeader>
@@ -167,10 +168,10 @@ function DataCoverageTab({ dataCounts }: { dataCounts: DataCount[] }) {
             >
               <span className="font-medium truncate min-w-0">{d.table_name}</span>
               <span className="text-right font-mono">
-                {Number(d.record_count).toLocaleString()}
+                {Number(d.record_count).toLocaleString("en-US")}
               </span>
               <span className="text-right font-mono text-muted-foreground">
-                {d.unique_dates != null ? Number(d.unique_dates).toLocaleString() : "\u2014"}
+                {d.unique_dates != null ? Number(d.unique_dates).toLocaleString("en-US") : "\u2014"}
               </span>
               <span className="text-right font-mono text-muted-foreground">
                 {d.unique_endpoints != null ? Number(d.unique_endpoints) : "\u2014"}
@@ -215,7 +216,7 @@ function SyncRunsTab({ syncLogs }: { syncLogs: SyncLogEntry[] }) {
                 {log.records_synced}
               </span>
               <span className="text-right font-mono text-xs text-muted-foreground whitespace-nowrap">
-                {new Date(log.started_at).toLocaleTimeString()}
+                <LocalTime at={log.started_at} show="time" />
               </span>
             </div>
           ))}

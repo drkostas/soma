@@ -11,6 +11,8 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { WorkoutDetailModal } from "./workout-detail-modal";
+import { monthDay } from "@/lib/short-date";
+import { useVisitorZone } from "@/lib/use-visitor-zone";
 import type { HevyExercise } from "@/lib/hevy-types";
 
 const KG_TO_LBS = 2.20462;
@@ -63,6 +65,7 @@ function WorkoutRow({
 }) {
   const exercises = typeof w.exercises === "string" ? JSON.parse(w.exercises) : w.exercises;
   const { totalSets, totalVolume } = getWorkingSets(exercises);
+  const zone = useVisitorZone();
   return (
     <div
       className="border-b border-border/50 last:border-0 pb-3 last:pb-0 cursor-pointer hover:bg-accent/20 active:bg-accent/30 -mx-2 px-2 py-1 rounded transition-colors"
@@ -71,10 +74,7 @@ function WorkoutRow({
       <div className="flex items-center justify-between mb-1">
         <span className="font-medium text-sm">{w.title}</span>
         <span className="text-xs text-muted-foreground">
-          {new Date(w.start_time).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-          })}
+          {monthDay(w.start_time, zone)}
         </span>
       </div>
       <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
@@ -108,8 +108,8 @@ export function ClickableWorkoutList({ workouts, totalCount }: { workouts: Worko
 
   const fmtVol = (kg: number) =>
     unit === "lbs"
-      ? `${Math.round(kg * KG_TO_LBS).toLocaleString()} lbs`
-      : `${Math.round(kg).toLocaleString()} kg`;
+      ? `${Math.round(kg * KG_TO_LBS).toLocaleString("en-US")} lbs`
+      : `${Math.round(kg).toLocaleString("en-US")} kg`;
 
   const unitToggle = (
     <button

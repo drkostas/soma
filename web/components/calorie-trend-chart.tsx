@@ -73,7 +73,7 @@ export function CalorieTrendChart({ data }: { data: CaloriePoint[] }) {
           }
           formatter={(value, name) => {
             const label = name === "active" ? "Active" : "BMR";
-            return [`${Number(value).toLocaleString()} kcal`, label];
+            return [`${Number(value).toLocaleString("en-US")} kcal`, label];
           }}
         />
         <Area

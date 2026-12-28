@@ -93,7 +93,7 @@ function ChartTooltipContent({ active, payload }: ChartTooltipProps<ProgressionP
       <div className="text-muted-foreground">{data.program}</div>
       <div className="mt-1 space-y-0.5">
         <div>Max: {data.maxWeight} kg</div>
-        <div>Volume: {data.totalVolume.toLocaleString()} kg</div>
+        <div>Volume: {data.totalVolume.toLocaleString("en-US")} kg</div>
         <div>Est 1RM: {data.estimated1RM} kg</div>
         {data.avgHr && (
           <div className="flex items-center gap-1 text-red-400">
@@ -187,7 +187,7 @@ export function ExerciseDetailModal({
               <div className="flex gap-4 mt-2 text-xs text-muted-foreground">
                 <span>{data.totalSessions} sessions</span>
                 <span>{data.totalSets} sets</span>
-                <span>{data.totalReps.toLocaleString()} reps</span>
+                <span>{data.totalReps.toLocaleString("en-US")} reps</span>
               </div>
             </SheetHeader>
 
@@ -224,7 +224,7 @@ export function ExerciseDetailModal({
                   />
                   <RecordCard
                     label="Best Set Volume"
-                    value={`${Math.round(data.records.maxVolume.value).toLocaleString()}`}
+                    value={`${Math.round(data.records.maxVolume.value).toLocaleString("en-US")}`}
                     unit="kg"
                     context={`${Math.round(data.records.maxVolume.weight * 10) / 10}×${data.records.maxVolume.reps} · ${formatDate(data.records.maxVolume.date)}`}
                     icon={<Dumbbell className="h-3 w-3 text-purple-400" />}
@@ -309,7 +309,7 @@ export function ExerciseDetailModal({
                       </div>
                       <div className="flex gap-3 mt-1 text-[10px] text-muted-foreground">
                         <span>Max: {session.maxWeight}kg</span>
-                        <span>Vol: {session.totalVolume.toLocaleString()}kg</span>
+                        <span>Vol: {session.totalVolume.toLocaleString("en-US")}kg</span>
                         <span>1RM: {session.estimated1RM}kg</span>
                       </div>
                     </div>
