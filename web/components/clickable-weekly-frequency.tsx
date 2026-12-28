@@ -11,6 +11,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Calendar } from "lucide-react";
 import { ExerciseDetailModal } from "@/components/exercise-detail-modal";
+import { monthName } from "@/lib/calendar-days";
 
 interface WeekData {
   week: string;
@@ -83,12 +84,14 @@ export function ClickableWeeklyFrequency({ data }: { data: WeekData[] }) {
           </div>
           <div className="flex gap-[2px] mt-1">
             {weeks.map((w, i) => {
-              const d = new Date(w.week + "T00:00:00");
-              const prev = i > 0 ? new Date(weeks[i - 1].week + "T00:00:00") : null;
-              const isNewMonth = !prev || d.getMonth() !== prev.getMonth();
+              const month = monthName(w.week);
+              const starts = i > 0 ? month !== monthName(weeks[i - 1].week)
+                // A month of which only one week is left has no room for its name beside the next one.
+                : weeks.length < 2 || month === monthName(weeks[1].week);
+              // On a phone a bar is narrower than a name, so the name may reach over the weeks beside it.
               return (
-                <div key={i} className="flex-1 text-[10px] text-muted-foreground overflow-hidden">
-                  {isNewMonth ? d.toLocaleDateString("en-US", { month: "short" }) : ""}
+                <div key={i} className="flex-1 min-w-0 whitespace-nowrap text-[10px] text-muted-foreground">
+                  {starts ? month : ""}
                 </div>
               );
             })}
