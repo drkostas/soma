@@ -67,7 +67,7 @@ jobs:
         run: |
           nohup npm run start -- --hostname 127.0.0.1 --port 3471 > "$RUNNER_TEMP/server.log" 2>&1 &
           curl -sSf --retry 60 --retry-delay 1 --retry-connrefused --max-time 10 http://127.0.0.1:3471/api/version
-      - uses: drkostas/soma-style/app-pictures@38393c0bba800b6b4f4c38f3a4bde42cf22e8449
+      - uses: drkostas/soma-style/app-pictures@44d24ecc61d0fa8496379d457b2ac17a097cfa26
       # No picture shows the home screen widget, so its parts are looked for in the app file that was just built.
       - name: Is the widget in the app
         working-directory: universal
