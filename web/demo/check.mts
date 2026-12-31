@@ -72,8 +72,13 @@ console.log(tables.filter((t) => t.rows > 0).map((t) => `${t.name} ${t.rows}`).j
 const [newest] = await sql`
   SELECT (SELECT max(date) FROM daily_health_summary)::text AS health, (SELECT max(date) FROM sleep_detail)::text AS sleep,
          (SELECT max(date) FROM daily_readiness WHERE composite_score IS NOT NULL)::text AS readiness, (SELECT max(date) FROM fitness_trajectory WHERE vdot_adjusted > 0)::text AS fitness,
-         (SELECT max(date) FROM pmc_daily)::text AS load, (SELECT max(date) FROM meal_log)::text AS meals, (SELECT max(date) FROM nutrition_day)::text AS food_day`;
+         (SELECT max(date) FROM meal_log)::text AS meals, (SELECT max(date) FROM nutrition_day)::text AS food_day`;
 for (const [what, day] of Object.entries(newest)) expect(day === today, `the newest ${what} day is ${day}, not ${today}`);
+
+// The load ends at the last training day, and the athlete also rests, so on a rest day it is older than the others.
+const [load] = await sql`SELECT max(date)::text AS newest, (SELECT max(activity_date) FROM training_load)::text AS trained, ${today}::date - max(date) AS age FROM pmc_daily`;
+expect(load.newest !== null && load.newest === load.trained, `the load ends on ${load.newest}, but the last training day is ${load.trained}`);
+expect(Number(load.age) >= 0 && Number(load.age) <= 2, `the newest load day is ${load.newest}, which is too far from ${today}`);
 
 const [open] = await sql`SELECT count(*)::int AS n FROM nutrition_day WHERE date < ${today}::date AND status <> 'closed'`;
 expect(open.n === 0, `${open.n} past days of the food log are not closed`);
