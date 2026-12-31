@@ -343,7 +343,8 @@ async function trajectory() {
       deficit: Math.round(o.deficit), // negative = deficit (good)
       cumulative: null,
       goalPace: null,
-      counted: o.source !== "unknown",
+      // The present day is not over, so its food and its burn are both unfinished. It counts once it is closed.
+      counted: o.source !== "unknown" && (!p.isToday || p.closed),
       inWindow: false,
       source: o.source,
       intervalStart: o.intervalStart,
