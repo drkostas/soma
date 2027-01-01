@@ -135,9 +135,11 @@ main:has(> .stadium) {
 }
 .st-words p {
   margin-top: 8px;
+  text-wrap: balance;
 }
 .st-picture {
   display: flex;
+  margin-inline: -24px;
   justify-content: center;
   padding-block: 8px 4px;
 }
@@ -145,7 +147,7 @@ main:has(> .stadium) {
   display: block;
   height: auto;
   width: 100%;
-  max-width: 440px;
+  max-width: 430px;
 }
 .st-wide {
   display: none;
@@ -156,12 +158,13 @@ main:has(> .stadium) {
 }
 .st-track [role="button"] {
   cursor: pointer;
+  outline: none;
 }
 /* soma makes a pressed button smaller. A stand has to stay beside the track. */
 .stadium .st-track [role="button"]:active {
   transform: none !important;
 }
-.st-track [role="button"]:focus-visible {
+.stadium .st-track [role="button"]:focus-visible {
   outline: none;
 }
 .st-track [role="button"]:focus-visible .st-ground,
@@ -390,7 +393,17 @@ main:has(> .stadium) {
   background: var(--floor);
 }
 
+/* The keys and the name of the player have no place on a phone. */
+@media (max-width: 767px) {
+  .st-keys {
+    display: none;
+  }
+}
+
 @media (min-width: 900px) {
+  .st-picture {
+    margin-inline: 0;
+  }
   .st-edge {
     padding-inline: 48px;
   }

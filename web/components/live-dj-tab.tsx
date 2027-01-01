@@ -394,7 +394,7 @@ export default function LiveDjTab() {
           <Facts
             facts={[
               ["Song", heard.length ? `${heard.length}${history.length >= 20 ? " or more" : ""}` : "–"],
-              ["This one ends in", left != null ? msToMinSec(left) : "–"],
+              ["Time left", left != null ? msToMinSec(left) : "–"],
               ["Next tempo", nextBpm ?? "–"],
             ]}
           />
@@ -446,7 +446,7 @@ export default function LiveDjTab() {
             isRunning ? (
               <span className="st-small st-soft">Stop the music to change this</span>
             ) : (
-              <button type="button" className="st-icon max-md:hidden" onClick={() => setShowHelp(true)} title="Keys (?)" aria-label="Keys">
+              <button type="button" className="st-icon st-keys" onClick={() => setShowHelp(true)} title="Keys (?)" aria-label="Keys">
                 <Keyboard className="h-5 w-5" />
               </button>
             )

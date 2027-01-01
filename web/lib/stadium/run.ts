@@ -26,9 +26,9 @@ export interface PlannedStand<S extends PlannedSong> extends Stand {
 export const feels = (song: Pick<PlannedSong, "tempo" | "is_half_time">): number => Math.round(song.is_half_time ? song.tempo * 2 : song.tempo);
 
 /** Is the song slower than the part wants, and right when the feet land twice on every beat? */
-export const atHalfTempo = (tempo: number, part: Pick<Segment, "bpm_min" | "bpm_tolerance">): boolean => {
+export const atHalfTempo = (tempo: number, part: Pick<Segment, "bpm_min" | "bpm_max" | "bpm_tolerance">): boolean => {
   const slowest = part.bpm_min - part.bpm_tolerance;
-  return tempo > 0 && tempo < slowest && tempo * 2 >= slowest;
+  return tempo > 0 && tempo < slowest && tempo * 2 >= slowest && tempo * 2 <= part.bpm_max + part.bpm_tolerance;
 };
 
 const TYPICAL_MS = 210_000;

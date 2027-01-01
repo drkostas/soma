@@ -127,7 +127,7 @@ export default function RunSegmentTimeline({ items, onChange, focusedIdx, onFocu
           if (item.type !== "repeat") {
             const seg = item as Segment;
             return (
-              <Reorder.Item key={seg.id} value={seg} as="div">
+              <Reorder.Item key={seg.id} value={seg} as="div" layout="position">
                 {part(seg, flatStart, seg.duration_s, s => updateSegment(itemIdx, s), { onRemove: () => removeItem(itemIdx) })}
               </Reorder.Item>
             );
@@ -135,7 +135,7 @@ export default function RunSegmentTimeline({ items, onChange, focusedIdx, onFocu
           const group = item as RepeatGroup;
           const totalGroupTime = group.children.reduce((s, c) => s + c.duration_s, 0);
           return (
-            <Reorder.Item key={group.id} value={group} as="div" className="pb-2">
+            <Reorder.Item key={group.id} value={group} as="div" layout="position" className="pb-2">
               <div className="flex min-h-12 cursor-grab select-none items-center gap-2 active:cursor-grabbing">
                 <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="st-row-name flex-1">{group.repeat_count} times</span>

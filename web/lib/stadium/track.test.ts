@@ -90,5 +90,6 @@ describe("the empty track", () => {
   it("before a run is chosen it is twelve equal stands", () => {
     expect(EMPTY).toHaveLength(12);
     expect(bare(EMPTY)).toEqual([]);
+    expect(tempos(TALL, EMPTY)).toEqual([]);
   });
 });

@@ -5,6 +5,7 @@ import LiveDjTab from "@/components/live-dj-tab";
 import { PAGE } from "@/components/stadium/sheet";
 import { StadiumSettings } from "@/components/stadium/settings";
 import { usePair } from "@/lib/stadium/pair";
+import { MotionConfig } from "motion/react";
 import { Tabs } from "radix-ui";
 import { useState, useSyncExternalStore, useEffect } from "react";
 
@@ -49,7 +50,7 @@ export default function PlaylistClient({ spotifyConnected }: Props) {
   return (
     <Tabs.Root value={activeTab} onValueChange={(v) => setActiveTab(v as "playlist" | "dj")} className={PAGE} data-pair={pair}>
       <div className="st-top st-edge">
-        <span className="st-mark max-md:hidden">run-dj</span>
+        <span className="st-mark st-keys">run-dj</span>
         <Tabs.List className="st-tabs" aria-label="Music pages">
           <Tabs.Trigger value="playlist" className="st-tab">
             Plan a run
@@ -63,7 +64,9 @@ export default function PlaylistClient({ spotifyConnected }: Props) {
 
       <Tabs.Content value="playlist" className="flex flex-1 flex-col outline-none">
         {isReady ? (
-          <PlaylistBuilder />
+          <MotionConfig reducedMotion="user" transition={{ duration: 0.18 }}>
+            <PlaylistBuilder />
+          </MotionConfig>
         ) : (
           <PlaylistOnboarding spotifyConnected={spotifyConnected} libraryAnalysed={libraryAnalysed} onLibraryAnalysed={() => setLibraryAnalysed(true)} />
         )}

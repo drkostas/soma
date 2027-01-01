@@ -60,6 +60,7 @@ export default function SongCard({ song, onExclude, onPreview, playing, onAddToP
         </button>
         <div className="st-small st-soft flex flex-wrap gap-x-3">
           <span className="min-w-0 break-words">{song.artist_name}</span>
+          <span>energy {Math.round(song.energy * 100)}</span>
           {song.is_skip && (
             <Hint word="Skip this one">
               Start this song before the part ends. Skip it when your watch vibrates, and the music of the next part starts at once.
@@ -75,7 +76,7 @@ export default function SongCard({ song, onExclude, onPreview, playing, onAddToP
       </div>
       <div className="st-small shrink-0 text-right">
         {song.tempo > 0 && <div>{song.tempo.toFixed(0)} bpm</div>}
-        <div className="st-soft" title={`Energy ${Math.round(song.energy * 100)} of 100`}>{length ?? `energy ${Math.round(song.energy * 100)}`}</div>
+        {length && <div className="st-soft">{length}</div>}
       </div>
       <div className="flex shrink-0">
         {onAddToPumpUp && (

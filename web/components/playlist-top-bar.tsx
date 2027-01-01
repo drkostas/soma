@@ -24,7 +24,7 @@ export function SourceChoice({ sources, onSourcesChange, genres, onGenresChange,
         <PopoverTrigger className="st-quiet st-low" disabled={disabled}>
           Sources {sources.length} <ChevronDown className="h-4 w-4" />
         </PopoverTrigger>
-        <PopoverContent align="start" className={`${SHEET} w-80 max-w-[calc(100vw-24px)]`}>
+        <PopoverContent align="start" collisionPadding={12} className={`${SHEET} w-80 max-w-[calc(100vw-24px)]`}>
           <PlaylistSourcePicker selected={sources} onChange={onSourcesChange} />
         </PopoverContent>
       </Popover>
@@ -32,7 +32,7 @@ export function SourceChoice({ sources, onSourcesChange, genres, onGenresChange,
         <PopoverTrigger className="st-quiet st-low" disabled={disabled}>
           Genres {genres.length || "any"} <ChevronDown className="h-4 w-4" />
         </PopoverTrigger>
-        <PopoverContent align="start" className={`${SHEET} w-80 max-w-[calc(100vw-24px)]`}>
+        <PopoverContent align="start" collisionPadding={12} className={`${SHEET} w-80 max-w-[calc(100vw-24px)]`}>
           <PlaylistGenrePicker selected={genres} onChange={onGenresChange} threshold={genreThreshold} onThresholdChange={onThresholdChange} />
         </PopoverContent>
       </Popover>
@@ -47,12 +47,12 @@ interface Props extends ChoiceProps {
 
 export default function PlaylistTopBar({ onOpenBank, onOpenShortcuts, ...choice }: Props) {
   return (
-    <div className="mt-7 flex flex-wrap items-center gap-2.5">
+    <div className="[.st-facts+&]:mt-7 flex flex-wrap items-center gap-2.5">
       <SourceChoice {...choice} />
       <button type="button" className="st-quiet st-low" onClick={onOpenBank}>
         Pump-up songs
       </button>
-      <button type="button" className="st-icon max-md:hidden" onClick={onOpenShortcuts} title="Keys (?)" aria-label="Keys">
+      <button type="button" className="st-icon st-keys" onClick={onOpenShortcuts} title="Keys (?)" aria-label="Keys">
         <Keyboard className="h-5 w-5" />
       </button>
     </div>

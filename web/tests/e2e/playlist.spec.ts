@@ -12,7 +12,8 @@ type Pair = "violet" | "red";
 const needsSpotify = () => test.skip(!process.env.E2E_SPOTIFY, "this database has no Spotify account, so the page shows the first steps");
 
 // Its service worker would answer requests before this file can.
-test.use({ serviceWorkers: "block" });
+// The pictures are as sharp as on a phone, and nothing moves in them.
+test.use({ serviceWorkers: "block", deviceScaleFactor: 2, contextOptions: { reducedMotion: "reduce" } });
 
 interface Song { track_id: string; name: string; artist_name: string; tempo: number; energy: number; duration_ms: number; genres: string[]; is_skip: boolean; is_half_time: boolean }
 const song = (name: string, tempo: number, minutes: number, more: Partial<Song> = {}): Song => ({
@@ -121,6 +122,7 @@ const stand = (page: Page, name: string) => page.locator(".st-track:visible").ge
 /** Nothing sticks out at the side, no tempo stands on another one, and the page has the letters of the drawing. */
 async function picture(page: Page, name: string, screen: Screen, pair: Pair) {
   await page.mouse.move(0, 0);
+  await expect(page.getByText("Looking for other songs…")).toHaveCount(0);
   const wrong = await page.evaluate(() => {
     const out: string[] = [];
     const width = document.documentElement.clientWidth;
@@ -144,8 +146,9 @@ async function picture(page: Page, name: string, screen: Screen, pair: Pair) {
     return out;
   });
   const file = `playlist-pages/${name}-${screen}-${pair}`;
-  await page.screenshot({ path: `${file}.png` });
-  await page.screenshot({ path: `${file}-whole.png`, fullPage: true });
+  await page.screenshot({ path: `${file}.png`, animations: "disabled" });
+  // In one picture of the whole page the bar at the bottom would stand in the middle.
+  await page.screenshot({ path: `${file}-whole.png`, fullPage: true, animations: "disabled", style: ".st-dock { position: static !important; }" });
   expect(wrong, name).toEqual([]);
 }
 
@@ -326,7 +329,7 @@ test("everything that the plan page can do", async ({ page }) => {
   // A changed part gets new songs, and only that part.
   const before = sent.filter((s) => s.path === "sessions").length;
   await page.getByRole("button", { name: /^Cool-down 60 to 90/ }).click();
-  await page.getByLabel("Minutes").fill("6");
+  await page.getByLabel("Minutes", { exact: true }).fill("6");
   await expect.poll(() => sent.filter((s) => s.path === "sessions").length).toBe(before + 1);
   expect((sent.findLast((s) => s.path === "sessions")!.body as { segments: Array<{ duration_s: number }> }).segments.map((s) => s.duration_s)).toEqual([378]);
 

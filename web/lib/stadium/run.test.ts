@@ -53,7 +53,7 @@ describe("a planned run", () => {
   });
   it("knows a slow song also when nobody marked it as one", () => {
     const tempoPart = makeSegment({ type: "tempo", duration_s: 400 }, ids);
-    expect([80, 158, 60].map((tempo) => plannedStands([tempoPart], { 0: { songs: [song("a", { tempo })] } }, none)[0].bpm)).toEqual([160, 158, 60]);
+    expect([80, 158, 150, 60].map((tempo) => plannedStands([tempoPart], { 0: { songs: [song("a", { tempo })] } }, none)[0].bpm)).toEqual([160, 158, 150, 60]);
   });
   it("with long repeats has one stretch for each kind of step, and every position of it", () => {
     const items = parsedToItems([{ type: "warmup", duration_s: 600 }, { type: "repeat", repeat_count: 3, children: [{ type: "interval", duration_s: 240 }, { type: "recovery", duration_s: 180 }] }], ids);

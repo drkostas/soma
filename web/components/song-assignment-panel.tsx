@@ -110,7 +110,7 @@ function SegmentSection({
       {/* Too few songs fit, so the part offers the two ways out */}
       {assignment && poolCount !== undefined && poolCount < POOL_EXHAUSTION_THRESHOLD && !assignment.loading ? (
         <div className="flex flex-wrap items-center gap-2.5 py-3">
-          <p className="st-small flex-[1_1_12rem]" style={{ color: "var(--alarm)" }}>Only {poolCount} {poolCount === 1 ? "song fits" : "songs fit"} here</p>
+          <p className="st-small flex-[1_1_12rem]" style={{ color: "var(--alarm)" }}>{poolCount === 0 ? "No song fits here" : `Only ${poolCount} ${poolCount === 1 ? "song fits" : "songs fit"} here`}</p>
           <button type="button" onClick={onWidenBpm} className="st-quiet st-low">Widen the tempo by 15</button>
           <button type="button" onClick={onAddPlaylists} className="st-quiet st-low">Add playlists</button>
         </div>
@@ -126,7 +126,7 @@ function SegmentSection({
             onReorder={(reordered) => onReorder([...reordered, ...(skipSong ? [skipSong] : [])])}
           >
             {nonSkip.map(song => (
-              <Reorder.Item key={song.track_id} value={song} as="div">
+              <Reorder.Item key={song.track_id} value={song} as="div" layout="position">
                 <SongCard
                   song={song}
                   playing={playingId === song.track_id}

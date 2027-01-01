@@ -158,7 +158,8 @@ export function tempos(o: Oval, stands: ReadonlyArray<Stand>): Tempo[] {
   const wide = o.letters * 2.15;
   const high = o.letters * 1.15;
   for (const s of [...stands.filter((x) => x.state === "mark"), ...stands.filter((x) => x.state !== "mark")]) {
-    if (!s.bpm) continue;
+    // An empty stand has no name, and its tempo is only the height that it is drawn with.
+    if (!s.bpm || !s.name) continue;
     const middle = at(o, ((s.from + s.to) / 2) * lap(o), -o.inset);
     // Letters stand on their foot, so half of their height goes under the middle.
     const [x, y] = [round(middle[0]), round(middle[1] + o.letters / 3)];

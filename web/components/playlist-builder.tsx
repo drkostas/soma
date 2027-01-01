@@ -69,6 +69,9 @@ export default function PlaylistBuilder() {
   // cancel the previous SSE call for the same segment rather than racing.
   const segmentAbortRefs = useRef<Map<number, AbortController>>(new Map());
 
+  // The list of runs is long on a phone, and the track of the chosen one stands at the top.
+  useEffect(() => { if (hasRun) window.scrollTo(0, 0); }, [hasRun]);
+
   // Global keyboard shortcuts
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

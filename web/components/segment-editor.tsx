@@ -32,9 +32,9 @@ export default function SegmentEditor({ segment, onChange }: Props) {
         <div>
           <div className="st-small mb-1.5">Kind</div>
           <Select value={segment.type} onValueChange={(v) => { const t = v as SegmentType; const bpm = BPM_DEFAULTS[t]; update({ type: t, bpm_min: bpm.min, bpm_max: bpm.max, valence_min: bpm.valence_min, valence_max: bpm.valence_max }); }}>
-            <SelectTrigger className="st-field !h-11 w-40 text-base" aria-label="Kind"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="st-field !h-11 w-40 text-[1rem]" aria-label="Kind"><SelectValue /></SelectTrigger>
             <SelectContent className={SHEET}>
-              {SEGMENT_TYPES.map(t => <SelectItem key={t} value={t} className="min-h-10 text-base">{partWord(t)}</SelectItem>)}
+              {SEGMENT_TYPES.map(t => <SelectItem key={t} value={t} className="min-h-10 text-[1rem]">{partWord(t)}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>

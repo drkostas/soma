@@ -15,7 +15,7 @@ export function StadiumSettings() {
           <path d="M1 3h24M1 11h24" stroke="currentColor" strokeWidth="2" />
         </svg>
       </PopoverTrigger>
-      <PopoverContent align="end" className={`${SHEET} w-72 p-5`}>
+      <PopoverContent align="end" collisionPadding={12} className={`${SHEET} w-72 p-5`}>
         <h2 className="st-h2 mb-3">Colours</h2>
         <div className="st-rows" role="radiogroup" aria-label="Colours">
           {PAIRS.map((p) => (
