@@ -49,7 +49,7 @@ export default function PumpUpModal({ open, onClose, refreshKey }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className={`${SHEET} max-h-[85dvh] max-w-md overflow-y-auto`}>
+      <DialogContent className={`${SHEET} max-h-[85dvh] max-w-[min(28rem,calc(100vw-24px))] overflow-y-auto`}>
         <DialogHeader>
           <DialogTitle className="st-h2">Pump-up songs</DialogTitle>
           <DialogDescription>{songs.length} of 10. One of them goes into a part when you press its lightning.</DialogDescription>

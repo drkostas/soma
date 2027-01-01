@@ -130,15 +130,18 @@ export function ground(o: Oval, s: Pick<Stand, "from" | "to" | "bpm">): string {
   return b > a ? rowPath(o, a, b, -o.inset * 1.6, Math.max(4, rowsOf(s.bpm)) * o.row) : "";
 }
 
+/** A hundredth of a run is a few seconds, and looks like a mistake in the picture. */
+const SMALL = 0.01;
+
 /** The parts of the lap on which no stand is. They are drawn as an empty track. */
 export function bare(stands: ReadonlyArray<Pick<Stand, "from" | "to">>): Array<{ from: number; to: number }> {
   const out: Array<{ from: number; to: number }> = [];
   let done = 0;
   for (const s of [...stands].sort((x, y) => x.from - y.from)) {
-    if (s.from - done > 0.004) out.push({ from: done, to: s.from });
+    if (s.from - done > SMALL) out.push({ from: done, to: s.from });
     done = Math.max(done, s.to);
   }
-  if (1 - done > 0.004) out.push({ from: done, to: 1 });
+  if (1 - done > SMALL) out.push({ from: done, to: 1 });
   return out;
 }
 

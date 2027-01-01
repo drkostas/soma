@@ -517,7 +517,7 @@ export default function LiveDjTab() {
       </div>
 
       <Dialog open={showHelp} onOpenChange={setShowHelp}>
-        <DialogContent className={`${SHEET} max-w-sm`}>
+        <DialogContent className={`${SHEET} max-w-[min(24rem,calc(100vw-24px))]`}>
           <DialogHeader>
             <DialogTitle className="st-h2">Keys</DialogTitle>
             <DialogDescription>They work while no field is open.</DialogDescription>

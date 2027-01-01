@@ -604,7 +604,7 @@ export default function PlaylistBuilder() {
   const songCount = new Set(planned.flatMap(p => (p.song ? [p.song.track_id] : []))).size;
   const fastest = Math.max(0, ...planned.map(p => p.bpm ?? 0));
   const choosing = planned.some(p => p.waiting);
-  const words = [workoutName, choosing ? null : shapeWords(planned)].filter(Boolean).join(". ");
+  const shape = choosing ? null : shapeWords(planned);
 
   return (
     <>
@@ -617,7 +617,7 @@ export default function PlaylistBuilder() {
             </button>
           )
         }
-        under={hasRun ? words : "Choose a run, and every part of it gets songs at its tempo"}
+        under={hasRun ? <>{workoutName}{shape && <span className="block">{shape}</span>}</> : "Choose a run, and every part of it gets songs at its tempo"}
         picture={
           <Track
             stands={hasRun ? stands : EMPTY}
@@ -627,169 +627,170 @@ export default function PlaylistBuilder() {
           />
         }
       />
-      <div className="st-floor st-edge">
-        {hasRun && (
-          <>
-            {chosen && (
-              <SongLine
-                name={chosen.song ? chosen.song.name : choosing ? "Choosing songs…" : `${partWord(chosen.segment.type)}, no song yet`}
-                under={chosen.song ? [tempoWords(chosen.song.tempo, chosen.bpm), chosen.song.artist_name].filter(Boolean).join(". ") : `${chosen.segment.bpm_min} to ${chosen.segment.bpm_max} beats a minute`}
-              >
-                {chosen.song && (
-                  <button type="button" className="st-btn" onClick={() => void handleOtherSong()} disabled={finding}>
-                    Other song
-                  </button>
-                )}
-              </SongLine>
-            )}
-            <Facts
-              facts={[
-                ["Length", `${minutes} min`],
-                ["Songs", songCount],
-                ["Fastest", fastest || "–"],
-              ]}
-            />
-          </>
-        )}
-        <PlaylistTopBar sources={sources} onSourcesChange={setSources} genres={genres} onGenresChange={setGenres} genreThreshold={genreThreshold} onThresholdChange={setGenreThreshold} onOpenBank={() => setPumpUpModalOpen(true)} onOpenShortcuts={() => setShortcutsOpen(true)} />
-
-        {!hasRun ? (
-          <PlaylistRunSelector onSelect={handleRunSelect} />
-        ) : (
-          <div className="st-columns">
-            <RunSegmentTimeline
-              items={items}
-              onSavePlan={async (name) => {
-                // Store template-only hierarchical format (strip IDs)
-                function serializeItems(its: SegmentItem[]) {
-                  return its.map(it => {
-                    if (it.type === "repeat") {
-                      const { id: _id, children, ...rest } = it;
-                      return { ...rest, children: children.slice(0, it.template_size).map(({ id: _cid, ...cr }) => cr) };
-                    }
-                    const { id: _id, ...rest } = it as Segment;
-                    return rest;
-                  });
-                }
-                const flat = flatItems(items);
-                const res = await fetch("/api/playlist/workout-plans", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    name,
-                    segments: serializeItems(items),
-                    sport_type: "running",
-                    total_duration_s: flat.reduce((s, seg) => s + seg.duration_s, 0),
-                    source: "builder",
-                    garmin_activity_id: garminActivityIdRef.current }) });
-                if (!res.ok) throw new Error("Server error saving plan");
-              }}
-              onChange={(newItems) => {
-                const oldFlat = flatItems(items);
-                const newFlat = flatItems(newItems);
-                setItems(newItems);
-                if (newFlat.length === 0) return;
-
-                // Detect structural change: segments added, removed, or reordered
-                // (reorder changes flat-index→assignment mapping so full regen is needed)
-                const oldIds = oldFlat.map(s => s.id).join(",");
-                const newIds = newFlat.map(s => s.id).join(",");
-                const isStructural = oldIds !== newIds;
-
-                clearTimeout(generateDebounceRef.current);
-                if (isStructural) {
-                  // Structural change: full regenerate
-                  generateDebounceRef.current = setTimeout(() => {
-                    abortRef.current?.abort();
-                    abortRef.current = new AbortController();
-                    void generate(segsForGenerate(newItems), abortRef.current.signal);
-                  }, 600);
-                } else {
-                  // Same segments, same order: find which changed (type/duration/bpm/valence)
-                  const oldById = new Map(oldFlat.map(s => [s.id, s]));
-                  const changedFlatIndices = newFlat.reduce<number[]>((acc, seg, fi) => {
-                    const old = oldById.get(seg.id);
-                    if (!old) return acc;
-                    const changed = seg.type !== old.type || seg.duration_s !== old.duration_s
-                      || seg.bpm_min !== old.bpm_min || seg.bpm_max !== old.bpm_max
-                      || seg.bpm_tolerance !== old.bpm_tolerance
-                      || seg.valence_min !== old.valence_min || seg.valence_max !== old.valence_max;
-                    if (changed) acc.push(fi);
-                    return acc;
-                  }, []);
-
-                  if (changedFlatIndices.length === 0) return; // no-op (e.g. only sync_mode changed)
-
-                  // Per-segment regenerate: only affected indices, preserving all others
-                  generateDebounceRef.current = setTimeout(() => {
-                    for (const fi of changedFlatIndices) {
-                      void generateSegmentOnly(fi, undefined, newItems);
-                    }
-                  }, 600);
-                }
-              }}
-              focusedIdx={focusedIdx}
-              onFocus={(i) => setFocusedIdx(i === focusedIdx ? -1 : i)}
-              onPumpUp={handlePumpUp}
-            />
-            <Part title="Songs" side={<span className="st-small st-soft">Touch a song to hear it</span>}>
-              {/* Shown until the user closes it once */}
-              {sessionId !== null && !skipBannerDismissed && (
-                <div className="mb-5 flex items-start gap-3 border-y py-3">
-                  <p className="st-small flex-1">
-                    <strong className="font-semibold">The last song of a part is there to be skipped.</strong> Start it about a minute before the part ends, and skip it when your watch vibrates. The music of the next part begins at once.
-                  </p>
-                  <button
-                    type="button"
-                    className="st-icon -mt-1.5"
-                    onClick={() => { localStorage.setItem("soma_skip_banner_dismissed", "1"); setSkipBannerDismissed(true); }}
-                    aria-label="Close this note"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
+      {hasRun && (
+        <div className="st-floor st-first st-edge">
+          {chosen && (
+            <SongLine
+              name={chosen.song ? chosen.song.name : choosing ? "Choosing songs…" : `${partWord(chosen.segment.type)}, no song yet`}
+              under={chosen.song ? [tempoWords(chosen.song.tempo, chosen.bpm), chosen.song.artist_name].filter(Boolean).join(". ") : `${chosen.segment.bpm_min} to ${chosen.segment.bpm_max} beats a minute`}
+            >
+              {chosen.song && (
+                <button type="button" className="st-btn" onClick={() => void handleOtherSong()} disabled={finding}>
+                  Other song
+                </button>
               )}
-              <SongAssignmentPanel
+            </SongLine>
+          )}
+          <Facts
+            facts={[
+              ["Length", `${minutes} min`],
+              ["Songs", songCount],
+              ["Fastest", fastest || "–"],
+            ]}
+          />
+        </div>
+      )}
+      <div className="st-rest">
+        <div className="st-edge pb-8 pt-7">
+          <PlaylistTopBar sources={sources} onSourcesChange={setSources} genres={genres} onGenresChange={setGenres} genreThreshold={genreThreshold} onThresholdChange={setGenreThreshold} onOpenBank={() => setPumpUpModalOpen(true)} onOpenShortcuts={() => setShortcutsOpen(true)} />
+
+          {!hasRun ? (
+            <PlaylistRunSelector onSelect={handleRunSelect} />
+          ) : (
+            <div className="st-columns">
+              <RunSegmentTimeline
                 items={items}
-                assignments={assignmentsWithWarnings}
-                excludedIds={excludedIds}
-                selectedGenres={genres}
+                onSavePlan={async (name) => {
+                  // Store template-only hierarchical format (strip IDs)
+                  function serializeItems(its: SegmentItem[]) {
+                    return its.map(it => {
+                      if (it.type === "repeat") {
+                        const { id: _id, children, ...rest } = it;
+                        return { ...rest, children: children.slice(0, it.template_size).map(({ id: _cid, ...cr }) => cr) };
+                      }
+                      const { id: _id, ...rest } = it as Segment;
+                      return rest;
+                    });
+                  }
+                  const flat = flatItems(items);
+                  const res = await fetch("/api/playlist/workout-plans", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      name,
+                      segments: serializeItems(items),
+                      sport_type: "running",
+                      total_duration_s: flat.reduce((s, seg) => s + seg.duration_s, 0),
+                      source: "builder",
+                      garmin_activity_id: garminActivityIdRef.current }) });
+                  if (!res.ok) throw new Error("Server error saving plan");
+                }}
+                onChange={(newItems) => {
+                  const oldFlat = flatItems(items);
+                  const newFlat = flatItems(newItems);
+                  setItems(newItems);
+                  if (newFlat.length === 0) return;
+
+                  // Detect structural change: segments added, removed, or reordered
+                  // (reorder changes flat-index→assignment mapping so full regen is needed)
+                  const oldIds = oldFlat.map(s => s.id).join(",");
+                  const newIds = newFlat.map(s => s.id).join(",");
+                  const isStructural = oldIds !== newIds;
+
+                  clearTimeout(generateDebounceRef.current);
+                  if (isStructural) {
+                    // Structural change: full regenerate
+                    generateDebounceRef.current = setTimeout(() => {
+                      abortRef.current?.abort();
+                      abortRef.current = new AbortController();
+                      void generate(segsForGenerate(newItems), abortRef.current.signal);
+                    }, 600);
+                  } else {
+                    // Same segments, same order: find which changed (type/duration/bpm/valence)
+                    const oldById = new Map(oldFlat.map(s => [s.id, s]));
+                    const changedFlatIndices = newFlat.reduce<number[]>((acc, seg, fi) => {
+                      const old = oldById.get(seg.id);
+                      if (!old) return acc;
+                      const changed = seg.type !== old.type || seg.duration_s !== old.duration_s
+                        || seg.bpm_min !== old.bpm_min || seg.bpm_max !== old.bpm_max
+                        || seg.bpm_tolerance !== old.bpm_tolerance
+                        || seg.valence_min !== old.valence_min || seg.valence_max !== old.valence_max;
+                      if (changed) acc.push(fi);
+                      return acc;
+                    }, []);
+
+                    if (changedFlatIndices.length === 0) return; // no-op (e.g. only sync_mode changed)
+
+                    // Per-segment regenerate: only affected indices, preserving all others
+                    generateDebounceRef.current = setTimeout(() => {
+                      for (const fi of changedFlatIndices) {
+                        void generateSegmentOnly(fi, undefined, newItems);
+                      }
+                    }, 600);
+                  }
+                }}
                 focusedIdx={focusedIdx}
                 onFocus={(i) => setFocusedIdx(i === focusedIdx ? -1 : i)}
-                onExclude={handleExclude}
-                onReplace={handleReplace}
-                onPlace={(idx, song) => setAssignments(prev => {
-                  const existing = prev[idx]?.songs ?? [];
-                  if (existing.some(s => s.track_id === song.track_id)) return prev;
-                  return { ...prev, [idx]: { ...prev[idx], songs: [...existing.filter(s => !s.is_skip), song, ...existing.filter(s => s.is_skip)] } };
-                })}
-                onReorder={(idx, songs) => setAssignments(prev => ({ ...prev, [idx]: { ...prev[idx], songs } }))}
-                onPreview={setPreviewSong}
-                playingId={previewSong?.track_id}
                 onPumpUp={handlePumpUp}
-                onWidenBpm={handleWidenBpm}
-                onAddPlaylists={() => {
-                  toast("Open Sources to add more playlists", { duration: 4000 });
-                }}
-                onBankChanged={() => setPumpUpBankKey(k => k + 1)}
               />
-            </Part>
+              <Part title="Songs" side={<span className="st-small st-soft">Touch a song to hear it</span>}>
+                {/* Shown until the user closes it once */}
+                {sessionId !== null && !skipBannerDismissed && (
+                  <div className="mb-5 flex items-start gap-3 border-y py-3">
+                    <p className="st-small flex-1">
+                      <strong className="font-semibold">The last song of a part is there to be skipped.</strong> Start it about a minute before the part ends, and skip it when your watch vibrates. The music of the next part begins at once.
+                    </p>
+                    <button
+                      type="button"
+                      className="st-icon -mt-1.5"
+                      onClick={() => { localStorage.setItem("soma_skip_banner_dismissed", "1"); setSkipBannerDismissed(true); }}
+                      aria-label="Close this note"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+                <SongAssignmentPanel
+                  items={items}
+                  assignments={assignmentsWithWarnings}
+                  excludedIds={excludedIds}
+                  selectedGenres={genres}
+                  focusedIdx={focusedIdx}
+                  onFocus={(i) => setFocusedIdx(i === focusedIdx ? -1 : i)}
+                  onExclude={handleExclude}
+                  onReplace={handleReplace}
+                  onPlace={(idx, song) => setAssignments(prev => {
+                    const existing = prev[idx]?.songs ?? [];
+                    if (existing.some(s => s.track_id === song.track_id)) return prev;
+                    return { ...prev, [idx]: { ...prev[idx], songs: [...existing.filter(s => !s.is_skip), song, ...existing.filter(s => s.is_skip)] } };
+                  })}
+                  onReorder={(idx, songs) => setAssignments(prev => ({ ...prev, [idx]: { ...prev[idx], songs } }))}
+                  onPreview={setPreviewSong}
+                  playingId={previewSong?.track_id}
+                  onPumpUp={handlePumpUp}
+                  onWidenBpm={handleWidenBpm}
+                  onAddPlaylists={() => {
+                    toast("Open Sources to add more playlists", { duration: 4000 });
+                  }}
+                  onBankChanged={() => setPumpUpBankKey(k => k + 1)}
+                />
+              </Part>
+            </div>
+          )}
+        </div>
+        {hasRun && (
+          <div className="st-dock">
+            <SpotifyPlayer currentSong={previewSong} onClose={() => setPreviewSong(null)} />
+            <SaveBar assignments={assignments} excludedIds={excludedIds} onSave={handleSave} saving={saving} savedUrl={savedUrl} />
           </div>
         )}
       </div>
-
-      {hasRun && (
-        <div className="st-dock">
-          <SpotifyPlayer currentSong={previewSong} onClose={() => setPreviewSong(null)} />
-          <SaveBar assignments={assignments} excludedIds={excludedIds} onSave={handleSave} saving={saving} savedUrl={savedUrl} />
-        </div>
-      )}
 
       {/* The pump-up songs */}
       <PumpUpModal open={pumpUpModalOpen} onClose={() => setPumpUpModalOpen(false)} refreshKey={pumpUpBankKey} />
       {/* Asks before the songs of this plan are lost */}
       <Dialog open={changeRunConfirm} onOpenChange={setChangeRunConfirm}>
-        <DialogContent className={`${SHEET} max-w-sm`}>
+        <DialogContent className={`${SHEET} max-w-[min(24rem,calc(100vw-24px))]`}>
           <DialogHeader>
             <DialogTitle className="st-h2">Choose another run?</DialogTitle>
             <DialogDescription>The songs of this plan are lost when you go back to the list.</DialogDescription>
@@ -802,7 +803,7 @@ export default function PlaylistBuilder() {
       </Dialog>
       {/* The keys */}
       <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
-        <DialogContent className={`${SHEET} max-w-sm`}>
+        <DialogContent className={`${SHEET} max-w-[min(24rem,calc(100vw-24px))]`}>
           <DialogHeader>
             <DialogTitle className="st-h2">Keys</DialogTitle>
             <DialogDescription>They work while no field is open.</DialogDescription>

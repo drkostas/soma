@@ -47,7 +47,7 @@ interface Props extends ChoiceProps {
 
 export default function PlaylistTopBar({ onOpenBank, onOpenShortcuts, ...choice }: Props) {
   return (
-    <div className="[.st-facts+&]:mt-7 flex flex-wrap items-center gap-2.5">
+    <div className="flex flex-wrap items-center gap-2.5">
       <SourceChoice {...choice} />
       <button type="button" className="st-quiet st-low" onClick={onOpenBank}>
         Pump-up songs

@@ -61,6 +61,11 @@ main:has(> .stadium) {
   font-size: 17px;
   line-height: 1.4;
 }
+.stadium,
+.stadium-sheet {
+  /* Without it some browsers put every letter on a whole pixel, and the spaces become uneven. */
+  text-rendering: geometricPrecision;
+}
 .stadium h1,
 .stadium h2,
 .stadium h3 {
@@ -384,6 +389,16 @@ main:has(> .stadium) {
   background: var(--now);
 }
 
+/* The chosen song stands alone under the track. Everything after it shares one box with the dock, and
+   a dock stays inside its box, so on a phone it does not cover the chosen song. */
+.st-first {
+  flex: none;
+  padding-bottom: 0;
+}
+.st-rest {
+  flex: 1;
+  background: var(--floor);
+}
 /* Saving and the player stay at the bottom while the page moves. */
 .st-dock {
   position: sticky;

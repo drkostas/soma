@@ -86,7 +86,10 @@ describe("the empty track", () => {
   it("is what the songs leave free, in the middle and at the end", () => {
     expect(bare([{ from: 0.5, to: 0.75 }, { from: 0, to: 0.25 }])).toEqual([{ from: 0.25, to: 0.5 }, { from: 0.75, to: 1 }]);
   });
-  it("is nowhere in a full plan", () => expect(bare(many(7))).toEqual([]));
+  it("is nowhere in a full plan, and a few seconds are no gap", () => {
+    expect(bare(many(7))).toEqual([]);
+    expect(bare([{ from: 0, to: 0.5 }, { from: 0.505, to: 1 }])).toEqual([]);
+  });
   it("before a run is chosen it is twelve equal stands", () => {
     expect(EMPTY).toHaveLength(12);
     expect(bare(EMPTY)).toEqual([]);

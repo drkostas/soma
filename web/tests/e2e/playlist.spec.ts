@@ -182,7 +182,9 @@ for (const { screen, pair } of LOOKS) {
       await stand(page, "Copper Wire").click();
       await expect(songLine(page)).toHaveText("Copper Wire");
       await expect(page.locator(".st-facts dd")).toHaveText(["42 min", "12", "170"]);
-      await expect(page.getByText("No other song fits")).toHaveCount(0);
+      // The page opens at the track, and the song with its button is there without scrolling.
+      await expect(page.getByRole("button", { name: "Other song" })).toBeInViewport({ ratio: 0.5 });
+      expect(await page.evaluate(() => scrollY)).toBe(0);
       await expect(page.getByRole("button", { name: "Hear Lemon Street" }).first()).toBeVisible();
       await picture(page, "plan", screen, pair);
     });
