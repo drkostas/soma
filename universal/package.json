@@ -78,7 +78,7 @@
     "css-select": "^7.0.0",
     "minimatch@^10": "^11.0.8",
     "@bacons/apple-targets": {
-      "glob": "^14.0.7",
+      "glob": "^15.0.19",
       "@expo/require-utils": {
         "typescript": "$typescript"
       }

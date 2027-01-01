@@ -70,7 +70,11 @@
   "overrides": {
     "zod": "^4.6.7",
     "css-select": "^7.0.0",
+    "@serwist/build": {
+      "glob": "^15.0.19"
+    },
     "@serwist/next": {
+      "glob": "^15.0.19",
       "semver": "7.8.6"
     },
     "satori": {
