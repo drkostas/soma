@@ -1,0 +1,431 @@
+/*
+ * The look of the music pages, a stadium at night.
+ *
+ * Everything here stands under .stadium (the page) or .stadium-sheet (what opens over it), so no
+ * other page of soma changes. Dark green is the ground, a song is one of three near colours, and one
+ * bright colour marks the song to look at and the button to press first.
+ */
+.stadium,
+.stadium-sheet {
+  --ground: #0a3b26;
+  --floor: #062617;
+  --floor-2: #0c3320;
+  --ink: #e6ffef;
+  --soft: #a9ccb8;
+  --rule: #2b5540;
+  --song-1: #a084ff;
+  --song-2: #bba5ff;
+  --song-3: #8f6eff;
+  --open: #cdbdff;
+  --now: #d8ff3e;
+  --now-ink: #04260f;
+  --alarm: #ff9d8b;
+
+  /* The names of the shared parts (buttons, fields, lists) on the same colours. */
+  --color-base: var(--floor);
+  --color-surface: var(--floor);
+  --color-surface-elevated: var(--floor-2);
+  --color-surface-hover: #14472f;
+  --color-border: var(--rule);
+  --color-text: var(--ink);
+  --color-text-secondary: var(--soft);
+  --color-text-muted: var(--soft);
+  --color-teal: var(--now);
+  --color-teal-dim: var(--now);
+  --color-danger: var(--alarm);
+
+  font-family: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: normal;
+  color: var(--ink);
+}
+.stadium[data-pair="red"],
+body:has(.stadium[data-pair="red"]) .stadium-sheet {
+  --ink: #fff6ee;
+  --soft: #cfd0bf;
+  --song-1: #ff5a3c;
+  --song-2: #ff7a5e;
+  --song-3: #f04e30;
+  --open: #ffb3a3;
+  --now: #ffe24a;
+}
+
+/* The ground reaches the edges that the menu leaves free. */
+main:has(> .stadium) {
+  background: #0a3b26;
+}
+.stadium {
+  display: flex;
+  min-height: calc(100dvh - 3rem);
+  flex-direction: column;
+  background: var(--ground);
+  font-size: 17px;
+  line-height: 1.4;
+}
+.stadium h1,
+.stadium h2,
+.stadium h3 {
+  text-wrap: balance;
+}
+.stadium :focus-visible,
+.stadium-sheet :focus-visible {
+  outline: 3px solid var(--now);
+  outline-offset: 2px;
+}
+.stadium-sheet {
+  border-color: var(--rule);
+  background: var(--floor);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.st-edge {
+  padding-inline: 24px;
+}
+
+/* The line on top, with the two pages and the settings. */
+.st-top {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  gap: 24px;
+}
+.st-mark {
+  font-size: 17px;
+  font-weight: 700;
+}
+.st-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.st-tab {
+  position: relative;
+  min-height: 44px;
+  color: var(--soft);
+  font-weight: 500;
+  cursor: pointer;
+}
+.st-tab:hover {
+  color: var(--ink);
+}
+.st-tab[data-state="active"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.st-tab[data-state="active"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 6px;
+  left: 0;
+  height: 3px;
+  background: var(--now);
+}
+
+/* The title, and the track under it or beside it. */
+.st-title {
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+.st-words {
+  padding-top: 12px;
+}
+.st-words p {
+  margin-top: 8px;
+}
+.st-picture {
+  display: flex;
+  justify-content: center;
+  padding-block: 8px 4px;
+}
+.st-track {
+  display: block;
+  height: auto;
+  width: 100%;
+  max-width: 440px;
+}
+.st-wide {
+  display: none;
+}
+.st-track text {
+  font-family: inherit;
+  fill: var(--ink);
+}
+.st-track [role="button"] {
+  cursor: pointer;
+}
+/* soma makes a pressed button smaller. A stand has to stay beside the track. */
+.stadium .st-track [role="button"]:active {
+  transform: none !important;
+}
+.st-track [role="button"]:focus-visible {
+  outline: none;
+}
+.st-track [role="button"]:focus-visible .st-ground,
+.st-track [role="button"]:hover .st-ground {
+  stroke: var(--now);
+  stroke-width: 1.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st-waits {
+    animation: st-waits 1.2s ease-in-out infinite alternate;
+  }
+  @keyframes st-waits {
+    to {
+      opacity: 0.35;
+    }
+  }
+}
+
+/* The floor, with everything to read and to do. */
+.st-floor {
+  flex: 1;
+  background: var(--floor);
+  padding-block: 28px 32px;
+}
+.st-song {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.st-name {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.st-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 16px;
+  margin-top: 24px;
+  border-top: 1px solid var(--rule);
+  padding-top: 22px;
+}
+.st-facts dt {
+  font-size: 15px;
+}
+.st-facts dd {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.st-part {
+  margin-top: 44px;
+}
+.st-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.st-h2 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.st-soft {
+  color: var(--soft);
+}
+.st-small {
+  font-size: 15px;
+}
+/* Rows with a line between them, and no box around each. */
+.st-rows > * {
+  border-top: 1px solid var(--rule);
+}
+.st-rows > *:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+.st-row {
+  display: block;
+  width: 100%;
+  padding: 12px 0;
+  text-align: left;
+  cursor: pointer;
+}
+.st-row:hover .st-row-name {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.st-row-name {
+  font-weight: 600;
+}
+
+/* Buttons. One bright one for each place, the others are an outline or a word. */
+.st-btn,
+.st-quiet {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  padding: 8px 20px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.st-btn {
+  background: var(--now);
+  color: var(--now-ink);
+}
+.st-quiet {
+  border: 1.5px solid var(--soft);
+  color: var(--ink);
+}
+.st-low {
+  min-height: 40px;
+  border-radius: 10px;
+  padding: 6px 14px;
+  font-size: 15px;
+}
+:is(.st-btn, .st-quiet):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+:is(.st-btn, .st-quiet):disabled {
+  cursor: default;
+  opacity: 0.5;
+  text-decoration: none;
+}
+.st-icon {
+  display: inline-flex;
+  min-width: 36px;
+  min-height: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--soft);
+  cursor: pointer;
+}
+.st-icon:hover {
+  color: var(--ink);
+}
+.st-link {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+/* A choice between a few words. */
+.st-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.st-choice > button {
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid var(--rule);
+  padding: 6px 14px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.st-choice > button:hover {
+  border-color: var(--soft);
+}
+.st-choice > button[aria-pressed="true"] {
+  border-color: var(--now);
+  background: var(--now);
+  color: var(--now-ink);
+  font-weight: 650;
+}
+.st-choice > button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.st-field {
+  min-height: 44px;
+  min-width: 0;
+  border-radius: 10px;
+  border: 1.5px solid var(--rule);
+  background: var(--floor-2);
+  padding: 6px 12px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.st-field::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.st-field:disabled {
+  opacity: 0.6;
+}
+.st-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--rule);
+}
+.st-bar > * {
+  height: 100%;
+  background: var(--song-1);
+}
+:is(.stadium, .stadium-sheet) input[type="range"] {
+  background: var(--rule);
+}
+:is(.stadium, .stadium-sheet) input[type="range"]::-webkit-slider-thumb {
+  border-color: var(--floor);
+  background: var(--now);
+}
+
+/* Saving and the player stay at the bottom while the page moves. */
+.st-dock {
+  position: sticky;
+  z-index: 20;
+  bottom: 0;
+  border-top: 1px solid var(--rule);
+  background: var(--floor);
+}
+
+@media (min-width: 900px) {
+  .st-edge {
+    padding-inline: 48px;
+  }
+  .st-scene {
+    display: grid;
+    grid-template-columns: minmax(250px, 3fr) minmax(0, 9fr);
+    align-items: start;
+  }
+  .st-words {
+    padding-top: 28px;
+  }
+  .st-title {
+    font-size: clamp(36px, 3.6vw, 52px);
+  }
+  .st-track {
+    max-width: 906px;
+  }
+  .st-tall {
+    display: none;
+  }
+  .st-wide {
+    display: block;
+  }
+  .st-song .st-name {
+    font-size: 34px;
+  }
+  .st-facts dt {
+    font-size: 17px;
+  }
+  .st-facts dd {
+    font-size: 30px;
+  }
+  .st-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: 64px;
+  }
+}

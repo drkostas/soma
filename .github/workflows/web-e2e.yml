@@ -107,8 +107,9 @@ jobs:
           echo "NEXT_PUBLIC_BASE_URL=http://127.0.0.1:$port" >> "$GITHUB_ENV"
           echo "DATABASE_URL=postgresql://soma:soma@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/soma" >> "$GITHUB_ENV"
       - name: Create the tables
-        # The same command a new install runs (see the README), then one invented nutrition profile,
-        # because without it /nutrition is the setup form. No readings are loaded.
+        # The same command a new install runs (see the README), then an invented nutrition profile,
+        # because without it /nutrition is the setup form, and an invented Spotify account, because
+        # without it /playlist is the first steps. No readings are loaded.
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f lib/db/schema.sql -f tests/e2e/seed.sql
       - &nextcache
         name: Cache Next.js build cache
@@ -126,6 +127,16 @@ jobs:
         # (playwright.config.ts). The specs tagged @live-data judge readings, and this database
         # has none, so they run in the demo job.
         run: npm run e2e:desktop -- --grep-invert @live-data
+        env:
+          # The database of this job has a Spotify account, so the plan page can be opened.
+          E2E_SPOTIFY: "1"
+      - name: Keep the pictures of the music pages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playlist-pages
+          path: web/playlist-pages/
+          retention-days: 7
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

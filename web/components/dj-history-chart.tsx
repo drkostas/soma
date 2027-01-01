@@ -2,6 +2,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { timeStr } from "banister";
+import { endOf } from "@/lib/stadium/run";
 
 export interface PlayHistoryEntry {
   track_id: string;
@@ -24,9 +25,9 @@ interface Props {
 
 // Layout constants
 const PX_PER_SEC = 1.8;         // pixels per second of timeline
-const HR_HEIGHT = 100;           // px for HR chart area
-const STRIP_HEIGHT = 52;         // px for song boxes
-const YAXIS_W = 32;              // px for Y-axis label column
+const HR_HEIGHT = 150;           // px for HR chart area
+const STRIP_HEIGHT = 80;         // px for song boxes
+const YAXIS_W = 40;              // px for Y-axis label column
 const TIMELINE_HEIGHT = HR_HEIGHT + STRIP_HEIGHT + 8; // total
 
 function formatTime(ts: number): string {
@@ -37,18 +38,15 @@ function formatDuration(ms: number): string {
   return timeStr(ms / 1000);
 }
 
-// Color by BPM deviation from target
-function bpmColor(trackBpm: number | null, targetBpm: number | null, alpha = 1): string {
-  if (!trackBpm || !targetBpm) return `rgba(100,100,100,${alpha})`;
-  const dev = Math.abs(trackBpm - targetBpm);
-  const [l, c, h] =
-    dev < 5  ? [0.55, 0.14, 142] :
-    dev < 15 ? [0.58, 0.16, 83]  :
-    dev < 30 ? [0.57, 0.18, 45]  :
-               [0.54, 0.20, 25];
-  return alpha < 1
-    ? `color-mix(in oklch, oklch(${l} ${c} ${h}) ${Math.round(alpha * 100)}%, transparent)`
-    : `oklch(${l} ${c} ${h})`;
+// How far a song is from the tempo that the heart asked for. The nearer, the stronger its colour.
+const FITS = [
+  { within: 5, word: "on the tempo", back: "var(--song-1)", ink: "#021208" },
+  { within: 15, word: "within 15", back: "color-mix(in srgb, var(--song-1) 45%, var(--floor))", ink: "var(--ink)" },
+  { within: Infinity, word: "further away", back: "transparent", ink: "var(--ink)" },
+] as const;
+function fitOf(trackBpm: number | null, targetBpm: number | null) {
+  const away = trackBpm && targetBpm ? Math.abs(trackBpm - targetBpm) : Infinity;
+  return FITS.find(f => away < f.within) ?? FITS[2];
 }
 
 interface TooltipState {
@@ -116,6 +114,8 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
     timeMin + (i / xTickCount) * timeRange
   );
 
+  const open = (entry: PlayHistoryEntry) => window.open(`https://open.spotify.com/track/${entry.track_id}`, "_blank");
+
   // ALL hooks must be before any early return
   // Auto-scroll to bring "now" into view on mount + when data changes
   useEffect(() => {
@@ -139,9 +139,7 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
   // Early return AFTER all hooks
   if (!hasData) {
     return (
-      <div className="h-[160px] flex items-center justify-center text-xs text-muted-foreground/50">
-        Chart appears after a few minutes of data…
-      </div>
+      <p className="st-soft py-4">The line of your heart appears after a few minutes</p>
     );
   }
 
@@ -159,36 +157,16 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
             position: "relative",
           }}
         >
-          {/* Y-axis label */}
-          <div
-            style={{
-              position: "absolute",
-              top: HR_HEIGHT / 2,
-              left: -2,
-              transform: "rotate(-90deg) translateX(-50%)",
-              transformOrigin: "0 0",
-              fontSize: 8,
-              fontWeight: 600,
-              letterSpacing: "0.04em",
-              color: "var(--muted-foreground)",
-              opacity: 0.55,
-              whiteSpace: "nowrap",
-              userSelect: "none",
-            }}
-          >
-            HR (BPM)
-          </div>
           {yTicks.map(bpm => (
             <div
               key={bpm}
               style={{
                 position: "absolute",
-                right: 4,
-                top: hrToY(bpm) - 6,
-                fontSize: 9,
+                right: 8,
+                top: Math.max(0, hrToY(bpm) - 7),
+                fontSize: 13,
                 lineHeight: 1,
-                color: "var(--muted-foreground)",
-                opacity: 0.7,
+                color: "var(--soft)",
                 userSelect: "none",
               }}
             >
@@ -216,29 +194,12 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
               height={HR_HEIGHT}
             >
               {/* HR zone background bands */}
-              {([
-                [100, 120, "oklch(65% 0.18 220)"],
-                [120, 140, "oklch(62% 0.17 142)"],
-                [140, 155, "oklch(80% 0.18 87)"],
-                [155, 170, "oklch(72% 0.19 50)"],
-                [170, 190, "oklch(60% 0.22 25)"],
-              ] as const).map(([lo, hi, color]) => {
+              {([[100, 0.02], [120, 0.04], [140, 0.06], [155, 0.08], [170, 0.1]] as const).map(([lo, tint], i, all) => {
                 const cLo = Math.max(lo, yMin);
-                const cHi = Math.min(hi, yMax);
+                const cHi = Math.min(all[i + 1]?.[0] ?? 190, yMax);
                 if (cLo >= cHi) return null;
                 const rY = hrToY(cHi);
-                const rH = hrToY(cLo) - rY;
-                return (
-                  <rect
-                    key={`zone-${lo}`}
-                    x={0}
-                    width={totalWidth}
-                    y={rY}
-                    height={rH}
-                    fill={color}
-                    opacity={0.06}
-                  />
-                );
+                return <rect key={lo} x={0} width={totalWidth} y={rY} height={hrToY(cLo) - rY} fill="var(--ink)" opacity={tint} />;
               })}
 
               {/* Grid lines */}
@@ -249,9 +210,7 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
                   x2={totalWidth}
                   y1={hrToY(bpm)}
                   y2={hrToY(bpm)}
-                  stroke="var(--border)"
-                  strokeOpacity={0.4}
-                  strokeDasharray="3 3"
+                  stroke="var(--rule)"
                 />
               ))}
 
@@ -260,10 +219,9 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
                 <polyline
                   points={targetPoints}
                   fill="none"
-                  stroke="var(--muted-foreground)"
-                  strokeWidth={1.5}
-                  strokeDasharray="5 3"
-                  strokeOpacity={0.6}
+                  stroke="var(--open)"
+                  strokeWidth={2}
+                  strokeDasharray="6 4"
                 />
               )}
 
@@ -272,8 +230,8 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
                 <polyline
                   points={hrPoints}
                   fill="none"
-                  stroke="var(--primary)"
-                  strokeWidth={2}
+                  stroke="var(--ink)"
+                  strokeWidth={2.5}
                   strokeLinejoin="round"
                 />
               )}
@@ -286,26 +244,25 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
                   x2={timeToX(e.started_at)}
                   y1={0}
                   y2={HR_HEIGHT}
-                  stroke="var(--muted-foreground)"
+                  stroke="var(--rule)"
                   strokeWidth={1}
-                  strokeOpacity={0.25}
-                  strokeDasharray="2 3"
                 />
               ))}
             </svg>
 
             {/* X-axis time labels */}
-            <div style={{ position: "absolute", top: HR_HEIGHT, left: 0, width: totalWidth, height: 14 }}>
-              {xTicks.map(ts => (
+            <div style={{ position: "absolute", top: HR_HEIGHT, left: 0, width: totalWidth, height: 24 }}>
+              {xTicks.map((ts, i) => (
                 <div
                   key={ts}
                   style={{
                     position: "absolute",
                     left: timeToX(ts),
-                    transform: "translateX(-50%)",
-                    fontSize: 9,
-                    color: "var(--muted-foreground)",
-                    opacity: 0.6,
+                    transform: i === 0 ? undefined : i === xTicks.length - 1 ? "translateX(-100%)" : "translateX(-50%)",
+                    top: 4,
+                    fontSize: 13,
+                    lineHeight: 1,
+                    color: "var(--soft)",
                     whiteSpace: "nowrap",
                     userSelect: "none",
                   }}
@@ -319,52 +276,45 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
             <div
               style={{
                 position: "absolute",
-                top: HR_HEIGHT + 14,
+                top: HR_HEIGHT + 24,
                 left: 0,
                 width: totalWidth,
-                height: STRIP_HEIGHT - 14,
+                height: STRIP_HEIGHT - 24,
                 overflow: "visible",
               }}
             >
               {playHistory.map((entry, i) => {
-                // Cap end time at next song's start (handles skips — actual play shorter than duration)
-                const nextEntry = playHistory[i + 1];
-                const maxEnd = nextEntry && nextEntry.status !== "queued"
-                  ? nextEntry.started_at
-                  : Infinity;
-                const durationEnd = entry.duration_ms
-                  ? entry.started_at + entry.duration_ms / 1000
-                  : entry.started_at + 240; // 4 min fallback
-                const songEnd = Math.min(durationEnd, maxEnd);
+                // A skipped song ends where the next one begins
+                const songEnd = endOf(playHistory, i);
                 const x = timeToX(entry.started_at);
                 const w = Math.max(2, timeToX(songEnd) - x);
                 const isQueued = entry.status === "queued";
-                const bg = bpmColor(entry.track_bpm, entry.target_bpm);
+                const isCurrent = entry.status === "current";
+                const fit = isCurrent ? { back: "var(--now)", ink: "var(--now-ink)" } : isQueued ? FITS[2] : fitOf(entry.track_bpm, entry.target_bpm);
 
                 return (
                   <div
                     key={entry.track_id + entry.started_at}
+                    role={isQueued ? undefined : "link"}
+                    tabIndex={isQueued ? undefined : 0}
+                    aria-label={isQueued ? undefined : `Open ${entry.name} in Spotify`}
                     style={{
                       position: "absolute",
                       left: x,
-                      width: w,
+                      width: Math.max(2, w - 2),
                       top: 0,
-                      height: STRIP_HEIGHT - 14,
-                      background: bg,
-                      opacity: isQueued ? 0.45 : 1,
-                      borderRadius: 3,
-                      borderRight: "1px solid rgba(0,0,0,0.25)",
+                      height: STRIP_HEIGHT - 24,
+                      background: fit.back,
+                      color: fit.ink,
+                      border: fit.back === "transparent" ? "1.5px solid var(--open)" : undefined,
                       overflow: "hidden",
                       cursor: isQueued ? "default" : "pointer",
                       display: "flex",
                       alignItems: "stretch",
                       boxSizing: "border-box",
                     }}
-                    onClick={() => {
-                      if (!isQueued) {
-                        window.open(`https://open.spotify.com/track/${entry.track_id}`, "_blank");
-                      }
-                    }}
+                    onClick={() => { if (!isQueued) open(entry); }}
+                    onKeyDown={(e) => { if (!isQueued && e.key === "Enter") open(entry); }}
                     onMouseEnter={(e) =>
                       setTooltip({ entry, x: e.clientX, y: e.clientY })
                     }
@@ -374,93 +324,27 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
                     onMouseLeave={() => setTooltip(null)}
                   >
                     {/* Album art thumbnail */}
-                    {entry.image_url && w > 50 && (
+                    {entry.image_url && w > 150 && (
                       // eslint-disable-next-line @next/next/no-img-element -- album art from Spotify's CDN, sized by the chart's own geometry; next/image would need a remote pattern per CDN host and cannot take these pixel sizes
                       <img
                         src={entry.image_url}
                         alt=""
                         style={{
-                          width: STRIP_HEIGHT - 14,
-                          height: STRIP_HEIGHT - 14,
+                          width: STRIP_HEIGHT - 24,
+                          height: STRIP_HEIGHT - 24,
                           objectFit: "cover",
                           flexShrink: 0,
-                          opacity: 0.85,
                         }}
                       />
                     )}
-                    {/* Text content */}
-                    {w > 30 && (
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          justifyContent: "center",
-                          padding: "2px 5px",
-                          overflow: "hidden",
-                          flex: 1,
-                        }}
-                      >
-                        {entry.track_bpm && (
-                          <span
-                            style={{
-                              fontSize: 11,
-                              fontWeight: 700,
-                              color: "rgba(255,255,255,0.95)",
-                              lineHeight: 1.1,
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {entry.track_bpm} bpm
-                          </span>
-                        )}
-                        {w > 60 && (
-                          <span
-                            style={{
-                              fontSize: 9,
-                              color: "rgba(255,255,255,0.75)",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              lineHeight: 1.2,
-                            }}
-                          >
-                            {entry.name}
-                          </span>
-                        )}
-                        {w > 100 && entry.artist && (
-                          <span
-                            style={{
-                              fontSize: 8,
-                              color: "rgba(255,255,255,0.55)",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              lineHeight: 1.2,
-                            }}
-                          >
-                            {entry.artist}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {/* "Next" badge for queued */}
-                    {isQueued && w > 40 && (
-                      <div
-                        style={{
-                          position: "absolute",
-                          top: 3,
-                          right: 4,
-                          fontSize: 8,
-                          color: "rgba(255,255,255,0.8)",
-                          background: "rgba(0,0,0,0.3)",
-                          borderRadius: 2,
-                          padding: "1px 3px",
-                          lineHeight: 1.3,
-                          textTransform: "uppercase",
-                          letterSpacing: "0.05em",
-                        }}
-                      >
-                        next
+                    {/* The words that fit into the width of the song */}
+                    {w > 40 && (
+                      <div style={{ minWidth: 0, flex: 1, padding: "7px 8px", lineHeight: 1.3, whiteSpace: "nowrap" }}>
+                        <div style={{ fontSize: 15, fontWeight: 700 }}>
+                          {entry.track_bpm ?? "–"}
+                          {isQueued && w > 80 && <span style={{ fontWeight: 400 }}> next</span>}
+                        </div>
+                        {w > 80 && <div style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis" }}>{entry.name}</div>}
                       </div>
                     )}
                   </div>
@@ -474,10 +358,9 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
                 position: "absolute",
                 left: nowX,
                 top: 0,
-                width: 1.5,
+                width: 2,
                 height: TIMELINE_HEIGHT,
-                background: "var(--primary)",
-                opacity: 0.6,
+                background: "var(--now)",
                 pointerEvents: "none",
               }}
             />
@@ -485,36 +368,16 @@ export default function DjHistoryChart({ hrHistory, playHistory }: Props) {
         </div>
       </div>
 
-      {/* BPM deviation legend */}
-      <div
-        style={{
-          display: "flex",
-          gap: 12,
-          marginTop: 6,
-          paddingLeft: YAXIS_W,
-          fontSize: 10,
-          color: "var(--muted-foreground)",
-          opacity: 0.55,
-        }}
-      >
-        {([["on target", 0, 0], ["±15 bpm", 15, 0], ["±30+ bpm", 35, 0]] as const).map(
-          ([label, dev]) => (
-            <span key={label} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 2,
-                  background: bpmColor(dev, 0),
-                  display: "inline-block",
-                }}
-              />
-              {label}
-            </span>
-          )
-        )}
-        <span style={{ marginLeft: "auto", opacity: 0.7 }}>— target BPM</span>
-      </div>
+      <ul className="st-small mt-3 flex flex-wrap gap-x-6 gap-y-1.5" aria-label="What the colours mean">
+        <li className="flex items-center gap-2"><span className="w-5 border-t-[2.5px]" style={{ borderColor: "var(--ink)" }} />your heart</li>
+        <li className="flex items-center gap-2"><span className="w-5 border-t-2 border-dashed" style={{ borderColor: "var(--open)" }} />wanted tempo</li>
+        {FITS.map(f => (
+          <li key={f.word} className="flex items-center gap-2">
+            <span className="h-3.5 w-3.5" style={{ background: f.back, border: f.back === "transparent" ? "1.5px solid var(--open)" : undefined }} />
+            {f.word}
+          </li>
+        ))}
+      </ul>
 
       {/* Hover tooltip (fixed, portal-like) */}
       {tooltip && (
@@ -533,114 +396,27 @@ function SongTooltip({
   clientX: number;
   clientY: number;
 }) {
-  const dev =
-    entry.track_bpm && entry.target_bpm
-      ? entry.track_bpm - entry.target_bpm
-      : null;
+  const dev = entry.track_bpm && entry.target_bpm ? entry.track_bpm - entry.target_bpm : null;
+  const lines: Array<[string, React.ReactNode]> = [];
+  if (entry.track_bpm) lines.push(["Its tempo", entry.track_bpm]);
+  if (entry.target_bpm) lines.push(["Wanted", `${entry.target_bpm}${dev ? ` (${Math.abs(dev)} ${dev > 0 ? "faster" : "slower"})` : ""}`]);
+  if (entry.duration_ms) lines.push(["Length", formatDuration(entry.duration_ms)]);
+  lines.push([entry.status === "queued" ? "Starts about" : "Started", formatTime(entry.started_at)]);
+  // At the right edge of the window the box stands on the other side of the pointer.
+  const left = clientX + 260 > window.innerWidth ? Math.max(8, clientX - 252) : clientX + 12;
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        left: clientX + 12,
-        top: clientY - 10,
-        zIndex: 50,
-        background: "var(--popover)",
-        border: "1px solid var(--border)",
-        borderRadius: 8,
-        boxShadow: "0 4px 24px rgba(0,0,0,0.3)",
-        padding: 0,
-        overflow: "hidden",
-        pointerEvents: "none",
-        maxWidth: 240,
-        minWidth: 180,
-      }}
-    >
-      {/* Album art header */}
+    <div className="st-small pointer-events-none fixed z-50 w-60 overflow-hidden rounded-xl border" style={{ left, top: clientY + 16, background: "var(--floor-2)", borderColor: "var(--rule)" }}>
       {entry.image_url && (
         // eslint-disable-next-line @next/next/no-img-element -- album art from Spotify's CDN in a hover card; see the note on the strip thumbnail above
-        <img
-          src={entry.image_url}
-          alt=""
-          style={{ width: "100%", height: 120, objectFit: "cover", display: "block" }}
-        />
+        <img src={entry.image_url} alt="" className="block h-[120px] w-full object-cover" />
       )}
-      <div style={{ padding: "10px 12px", fontSize: 12 }}>
-        <div
-          style={{
-            fontWeight: 700,
-            color: "var(--foreground)",
-            marginBottom: 2,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {entry.name}
-        </div>
-        <div
-          style={{
-            color: "var(--muted-foreground)",
-            fontSize: 11,
-            marginBottom: 8,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {entry.artist}
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11 }}>
-          {entry.track_bpm && (
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span style={{ color: "var(--muted-foreground)" }}>Song BPM</span>
-              <span style={{ fontWeight: 600, color: "var(--foreground)" }}>
-                {entry.track_bpm}
-              </span>
-            </div>
-          )}
-          {entry.target_bpm && (
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span style={{ color: "var(--muted-foreground)" }}>Target</span>
-              <span style={{ fontWeight: 600, color: "var(--foreground)" }}>
-                {entry.target_bpm}
-                {dev !== null && (
-                  <span
-                    style={{
-                      marginLeft: 4,
-                      fontSize: 10,
-                      opacity: 0.7,
-                      color: Math.abs(dev) < 5 ? "oklch(0.55 0.14 142)" : Math.abs(dev) < 15 ? "oklch(0.58 0.16 83)" : "oklch(0.57 0.18 45)",
-                    }}
-                  >
-                    {dev > 0 ? `+${dev}` : dev} off
-                  </span>
-                )}
-              </span>
-            </div>
-          )}
-          {entry.duration_ms && (
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span style={{ color: "var(--muted-foreground)" }}>Duration</span>
-              <span style={{ color: "var(--foreground)" }}>{formatDuration(entry.duration_ms)}</span>
-            </div>
-          )}
-          <div
-            style={{
-              marginTop: 4,
-              paddingTop: 4,
-              borderTop: "1px solid var(--border)",
-              color: "var(--muted-foreground)",
-              fontSize: 10,
-              opacity: 0.75,
-            }}
-          >
-            {entry.status === "queued"
-              ? `Queued — est. ${formatTime(entry.started_at)}`
-              : `Started ${formatTime(entry.started_at)}`}
-          </div>
-        </div>
+      <div className="p-3">
+        <div className="font-semibold">{entry.name}</div>
+        <div className="st-soft mb-2">{entry.artist}</div>
+        {lines.map(([name, value]) => (
+          <div key={name} className="flex justify-between gap-3"><span>{name}</span><span className="font-semibold">{value}</span></div>
+        ))}
       </div>
     </div>
   );

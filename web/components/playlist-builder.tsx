@@ -1,16 +1,22 @@
 // web/components/playlist-builder.tsx
 "use client";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { toast } from "sonner";
 import PlaylistTopBar from "./playlist-top-bar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { ChevronLeft, X } from "lucide-react";
+import { Facts, Part, Scene, SongLine } from "./stadium/scene";
+import { SHEET } from "./stadium/sheet";
+import { Track } from "./stadium/track";
+import { alternativesOrder, alternativesQuery, availableAlternatives, newSeed } from "@/lib/alternatives-order";
+import { EMPTY } from "@/lib/stadium/track";
+import { atHalfTempo, partWord, plannedStands, shapeWords, tempoWords } from "@/lib/stadium/run";
 import RunSegmentTimeline from "./run-segment-timeline";
-import SongAssignmentPanel from "./song-assignment-panel";
+import SongAssignmentPanel, { SaveBar } from "./song-assignment-panel";
 import SpotifyPlayer from "./spotify-player";
 import PlaylistRunSelector from "./playlist-run-selector";
 import PumpUpModal from "./pump-up-modal";
-import { Segment, SegmentItem, RepeatGroup } from "./segment-editor";
+import { BPM_DEFAULTS, Segment, SegmentItem, RepeatGroup } from "./segment-editor";
 import { flatItems } from "./run-segment-timeline";
 import { SongData } from "./song-card";
 import { useUndoRedo } from "@/hooks/use-undo-redo";
@@ -46,6 +52,10 @@ export default function PlaylistBuilder() {
   const [skipBannerDismissed, setSkipBannerDismissed] = useState(() =>
     typeof window !== "undefined" && !!localStorage.getItem("soma_skip_banner_dismissed")
   );
+  // The stand that the user touched on the track, and the songs they already sent away with "Other song".
+  const [picked, setPicked] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
+  const sentAwayRef = useRef<Set<string>>(new Set());
   const garminActivityIdRef = useRef<string | null>(null);
   // Refs for stale-closure-safe keyboard handlers
   const itemsRef = useRef(items);
@@ -53,9 +63,6 @@ export default function PlaylistBuilder() {
   const focusedIdxRef = useRef(focusedIdx);
   useEffect(() => { focusedIdxRef.current = focusedIdx; }, [focusedIdx]);
 
-  const leftRef = useRef<HTMLDivElement>(null);
-  const rightRef = useRef<HTMLDivElement>(null);
-  const syncingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const generateDebounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Per-segment abort controllers — keyed by flat index, so rapid "Widen BPM" clicks
@@ -97,18 +104,6 @@ export default function PlaylistBuilder() {
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Scroll sync between panels
-  useEffect(() => {
-    const left = leftRef.current;
-    const right = rightRef.current;
-    if (!left || !right) return;
-    const syncLeft = () => { if (syncingRef.current) return; syncingRef.current = true; right.scrollTop = left.scrollTop; syncingRef.current = false; };
-    const syncRight = () => { if (syncingRef.current) return; syncingRef.current = true; left.scrollTop = right.scrollTop; syncingRef.current = false; };
-    left.addEventListener("scroll", syncLeft);
-    right.addEventListener("scroll", syncRight);
-    return () => { left.removeEventListener("scroll", syncLeft); right.removeEventListener("scroll", syncRight); };
-  }, []);
-
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   function handleRunSelect(run: { type: "garmin" | "plan" | "session"; data: any; segments: any[] }) {
     if (run.type === "session") {
@@ -143,7 +138,7 @@ export default function PlaylistBuilder() {
 
       // No stored assignments or no garmin ID — re-generate
       if (!garminId) {
-        toast.error("This session can't be restored — no run was linked to it");
+        toast.error("This playlist cannot be opened, no run belongs to it");
         return;
       }
       fetch(`/api/playlist/garmin-runs?id=${garminId}`)
@@ -229,7 +224,7 @@ export default function PlaylistBuilder() {
               setAssignments(prev => {
                 const next = { ...prev };
                 for (const k in next) {
-                  if (next[k].loading) next[k] = { ...next[k], loading: false, warning: "Generation failed" };
+                  if (next[k].loading) next[k] = { ...next[k], loading: false, warning: "The songs could not be chosen" };
                 }
                 return next;
               });
@@ -245,7 +240,7 @@ export default function PlaylistBuilder() {
       setAssignments(prev => {
         const next = { ...prev };
         for (const k in next) {
-          if (next[k].loading) next[k] = { ...next[k], loading: false, warning: "Generation failed" };
+          if (next[k].loading) next[k] = { ...next[k], loading: false, warning: "The songs could not be chosen" };
         }
         return next;
       });
@@ -327,7 +322,7 @@ export default function PlaylistBuilder() {
               setAssignments(prev => {
                 const next = { ...prev };
                 for (const fi of flatIndices) {
-                  if (next[fi]?.loading) next[fi] = { ...next[fi], loading: false, warning: "Generation failed" };
+                  if (next[fi]?.loading) next[fi] = { ...next[fi], loading: false, warning: "The songs could not be chosen" };
                 }
                 return next;
               });
@@ -343,7 +338,7 @@ export default function PlaylistBuilder() {
       setAssignments(prev => {
         const next = { ...prev };
         for (const fi of flatIndices) {
-          if (next[fi]?.loading) next[fi] = { ...next[fi], loading: false, warning: "Generation failed" };
+          if (next[fi]?.loading) next[fi] = { ...next[fi], loading: false, warning: "The songs could not be chosen" };
         }
         return next;
       });
@@ -372,7 +367,7 @@ export default function PlaylistBuilder() {
   }
 
   async function handleSave() {
-    if (!sessionId) { toast.error("Generation not complete — wait for all songs to load"); return; }
+    if (!sessionId) { toast.error("The songs are not all chosen yet, wait a moment"); return; }
     setSaving(true);
     const allTracks = [...new Set(Object.values(assignments).flatMap(a => a.songs.filter(s => !excludedIds.has(s.track_id)).map(s => s.track_id)))];
     try {
@@ -450,8 +445,8 @@ export default function PlaylistBuilder() {
       .then(r => r.json())
       .then((data: { count: number }) => {
         if (data.count >= 3) {
-          toast(`${songName} — ${artistName}`, {
-            description: "You've excluded this 3 times",
+          toast(`${songName}, ${artistName}`, {
+            description: "You took this song out three times",
             action: {
               label: "Never suggest",
               onClick: () => {
@@ -460,7 +455,7 @@ export default function PlaylistBuilder() {
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ track_id: trackId, name: songName, artist_name: artistName }) })
                   .then(r => {
-                    if (r.ok) toast.success("Permanently blocked — won't appear again");
+                    if (r.ok) toast.success("This song will not be suggested again");
                     else toast.error("Failed to block song");
                   })
                   .catch(() => { toast.error("Failed to block song"); });
@@ -480,8 +475,8 @@ export default function PlaylistBuilder() {
       await fetch("/api/playlist/pump-up").then(r => r.json()).catch(() => []);
 
     if (!bankSongs.length) {
-      toast("Pump-up bank is empty", {
-        description: "Add songs by clicking ⚡ on any song card",
+      toast("You have no pump-up songs yet", {
+        description: "Press the lightning beside a song to add it",
         duration: 4000 });
       return;
     }
@@ -492,8 +487,8 @@ export default function PlaylistBuilder() {
     // Find first bank song not already placed and not excluded
     const song = bankSongs.find((s: { track_id: string }) => !allPlacedIds.has(s.track_id) && !currentExcludedIds.has(s.track_id));
     if (!song) {
-      toast("No bank songs available", {
-        description: "All pump-up songs are already placed or excluded in this playlist",
+      toast("No pump-up song is left", {
+        description: "Each one is in this playlist already, or you took it out",
         duration: 4000 });
       return;
     }
@@ -549,25 +544,116 @@ export default function PlaylistBuilder() {
     setWorkoutName(undefined);
     setExistingPlaylistId(null);
     setSavedUrl(undefined);
+    setPicked(null);
+    setPreviewSong(null);
+    sentAwayRef.current = new Set();
+  }
+
+  const planned = useMemo(() => plannedStands(items, assignments, excludedIds), [items, assignments, excludedIds]);
+  // Until the user touches one, the first song is the one to look at.
+  const chosen = planned.find(p => p.key === picked) ?? planned.find(p => p.song) ?? planned[0] ?? null;
+  const chosenKey = chosen?.key;
+  const stands = useMemo(
+    () => planned.map(p => (p.key === chosenKey && (p.song || p.key === picked) ? { ...p, state: "mark" as const } : p)),
+    [planned, chosenKey, picked],
+  );
+  const pick = useCallback((key: string) => setPicked(key), []);
+
+  // Puts another song of the same part in the place of the chosen one. Every position of a repeated
+  // part shares its songs, so all of them change together.
+  async function handleOtherSong() {
+    if (!chosen?.song) return;
+    const { song, segment, parts, key } = chosen;
+    const placed = new Set(Object.values(assignments).flatMap(a => a.songs.map(s => s.track_id)));
+    setFinding(true);
+    try {
+      const params = alternativesQuery(
+        { ...segment, min_energy: (BPM_DEFAULTS[segment.type] ?? BPM_DEFAULTS.easy).min_energy, genres },
+        [...placed, ...excludedIds],
+      );
+      const data: unknown = await fetch(`/api/playlist/tracks?${params}`).then(r => r.json());
+      const left = availableAlternatives(alternativesOrder(Array.isArray(data) ? (data as SongData[]) : [], newSeed()), placed, excludedIds);
+      const next = left.find(s => !sentAwayRef.current.has(s.track_id));
+      if (!next) {
+        sentAwayRef.current = new Set();
+        toast("No other song fits this part", { description: "Widen its tempo, or add more sources or genres", duration: 4000 });
+        return;
+      }
+      sentAwayRef.current.add(song.track_id);
+      setAssignments(prev => {
+        const all = { ...prev };
+        for (const fi of parts) {
+          if (all[fi]) all[fi] = { ...all[fi], songs: all[fi].songs.map(s => (s.track_id === song.track_id ? { ...next, is_skip: s.is_skip, is_half_time: atHalfTempo(next.tempo, segment) } : s)) };
+        }
+        return all;
+      });
+      setPicked(key.replace(song.track_id, next.track_id));
+    } catch {
+      toast.error("No other song could be found just now");
+    } finally {
+      setFinding(false);
+    }
   }
 
   const hasSongsPlaced = Object.values(assignments).some(a => a.songs.length > 0);
 
+  const minutes = Math.round(flatItems(items).reduce((t, seg) => t + seg.duration_s, 0) / 60);
+  const songCount = new Set(planned.flatMap(p => (p.song ? [p.song.track_id] : []))).size;
+  const fastest = Math.max(0, ...planned.map(p => p.bpm ?? 0));
+  const choosing = planned.some(p => p.waiting);
+  const words = [workoutName, choosing ? null : shapeWords(planned)].filter(Boolean).join(". ");
+
   return (
-    <div className="flex flex-col h-full">
-      <PlaylistTopBar sources={sources} onSourcesChange={setSources} genres={genres} onGenresChange={setGenres} genreThreshold={genreThreshold} onThresholdChange={setGenreThreshold} workoutName={workoutName} onChangeRun={() => { if (hasSongsPlaced) { setChangeRunConfirm(true); } else { resetRun(); } }} onOpenBank={() => setPumpUpModalOpen(true)} onOpenShortcuts={() => setShortcutsOpen(true)} />
-      <div className="flex flex-col lg:flex-row flex-1 overflow-hidden">
-        {/* Left: run selector (first time) or run timeline. Full-width stacked on
-            mobile — the desktop w-[40%] crushed it to ~150px on a phone. */}
-        <div ref={leftRef} className="w-full lg:w-[40%] border-b lg:border-b-0 lg:border-r overflow-y-auto">
-          {!hasRun ? (
-            <div className="h-full flex flex-col">
-              <div className="px-3 py-2 border-b text-xs font-medium text-muted-foreground">Select a run to get started</div>
-              <div className="flex-1 overflow-hidden">
-                <PlaylistRunSelector onSelect={handleRunSelect} />
-              </div>
-            </div>
-          ) : (
+    <>
+      <Scene
+        title="Plan a run"
+        above={
+          hasRun && (
+            <button type="button" className="st-tab -ml-1 flex items-center gap-1" onClick={() => { if (hasSongsPlaced) { setChangeRunConfirm(true); } else { resetRun(); } }}>
+              <ChevronLeft className="h-5 w-5" /> Other run
+            </button>
+          )
+        }
+        under={hasRun ? words : "Choose a run, and every part of it gets songs at its tempo"}
+        picture={
+          <Track
+            stands={hasRun ? stands : EMPTY}
+            middle={hasRun ? { big: String(minutes), small: "minutes to run" } : undefined}
+            label={hasRun ? "The songs of your run" : "An empty track"}
+            onPick={hasRun && planned.length ? pick : undefined}
+          />
+        }
+      />
+      <div className="st-floor st-edge">
+        {hasRun && (
+          <>
+            {chosen && (
+              <SongLine
+                name={chosen.song ? chosen.song.name : choosing ? "Choosing songs…" : `${partWord(chosen.segment.type)}, no song yet`}
+                under={chosen.song ? [tempoWords(chosen.song.tempo, chosen.bpm), chosen.song.artist_name].filter(Boolean).join(". ") : `${chosen.segment.bpm_min} to ${chosen.segment.bpm_max} beats a minute`}
+              >
+                {chosen.song && (
+                  <button type="button" className="st-btn" onClick={() => void handleOtherSong()} disabled={finding}>
+                    Other song
+                  </button>
+                )}
+              </SongLine>
+            )}
+            <Facts
+              facts={[
+                ["Length", `${minutes} min`],
+                ["Songs", songCount],
+                ["Fastest", fastest || "–"],
+              ]}
+            />
+          </>
+        )}
+        <PlaylistTopBar sources={sources} onSourcesChange={setSources} genres={genres} onGenresChange={setGenres} genreThreshold={genreThreshold} onThresholdChange={setGenreThreshold} onOpenBank={() => setPumpUpModalOpen(true)} onOpenShortcuts={() => setShortcutsOpen(true)} />
+
+        {!hasRun ? (
+          <PlaylistRunSelector onSelect={handleRunSelect} />
+        ) : (
+          <div className="st-columns">
             <RunSegmentTimeline
               items={items}
               onSavePlan={async (name) => {
@@ -643,97 +729,98 @@ export default function PlaylistBuilder() {
               onFocus={(i) => setFocusedIdx(i === focusedIdx ? -1 : i)}
               onPumpUp={handlePumpUp}
             />
-          )}
-        </div>
-        {/* Right: song assignments */}
-        <div className="flex-1 flex flex-col overflow-hidden">
-          <div ref={rightRef} className="flex-1 overflow-y-auto">
-            {/* One-time skip song explainer banner */}
-            {hasRun && sessionId !== null && !skipBannerDismissed && (
-              <div className="mx-3 mt-3 p-3 rounded-lg border border-primary/30 bg-primary/5 flex items-start gap-2 text-xs shrink-0">
-                <span className="text-lg leading-none shrink-0">◄◄</span>
-                <p className="text-muted-foreground flex-1">
-                  <span className="text-foreground font-medium">How skip songs work: </span>
-                  Each segment ends with a &quot;skip song&quot; — start it ~60s before your watch transitions, then skip it when your Garmin vibrates. The next segment&apos;s music begins immediately.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => { localStorage.setItem("soma_skip_banner_dismissed", "1"); setSkipBannerDismissed(true); }}
-                  className="text-muted-foreground hover:text-foreground shrink-0 p-0.5"
-                  aria-label="Dismiss"
-                >✕</button>
-              </div>
-            )}
-            <SongAssignmentPanel
-              items={items}
-              assignments={assignmentsWithWarnings}
-              excludedIds={excludedIds}
-              selectedGenres={genres}
-              focusedIdx={focusedIdx}
-              onFocus={(i) => setFocusedIdx(i === focusedIdx ? -1 : i)}
-              onExclude={handleExclude}
-              onReplace={handleReplace}
-              onPlace={(idx, song) => setAssignments(prev => {
-                const existing = prev[idx]?.songs ?? [];
-                if (existing.some(s => s.track_id === song.track_id)) return prev;
-                return { ...prev, [idx]: { ...prev[idx], songs: [...existing.filter(s => !s.is_skip), song, ...existing.filter(s => s.is_skip)] } };
-              })}
-              onReorder={(idx, songs) => setAssignments(prev => ({ ...prev, [idx]: { ...prev[idx], songs } }))}
-              onPreview={setPreviewSong}
-              onPumpUp={handlePumpUp}
-              onWidenBpm={handleWidenBpm}
-              onAddPlaylists={() => {
-                toast("Open the Sources menu to add more playlists", { duration: 4000 });
-              }}
-              onBankChanged={() => setPumpUpBankKey(k => k + 1)}
-              onSave={handleSave}
-              saving={saving}
-              savedUrl={savedUrl}
-            />
+            <Part title="Songs" side={<span className="st-small st-soft">Touch a song to hear it</span>}>
+              {/* Shown until the user closes it once */}
+              {sessionId !== null && !skipBannerDismissed && (
+                <div className="mb-5 flex items-start gap-3 border-y py-3">
+                  <p className="st-small flex-1">
+                    <strong className="font-semibold">The last song of a part is there to be skipped.</strong> Start it about a minute before the part ends, and skip it when your watch vibrates. The music of the next part begins at once.
+                  </p>
+                  <button
+                    type="button"
+                    className="st-icon -mt-1.5"
+                    onClick={() => { localStorage.setItem("soma_skip_banner_dismissed", "1"); setSkipBannerDismissed(true); }}
+                    aria-label="Close this note"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+              <SongAssignmentPanel
+                items={items}
+                assignments={assignmentsWithWarnings}
+                excludedIds={excludedIds}
+                selectedGenres={genres}
+                focusedIdx={focusedIdx}
+                onFocus={(i) => setFocusedIdx(i === focusedIdx ? -1 : i)}
+                onExclude={handleExclude}
+                onReplace={handleReplace}
+                onPlace={(idx, song) => setAssignments(prev => {
+                  const existing = prev[idx]?.songs ?? [];
+                  if (existing.some(s => s.track_id === song.track_id)) return prev;
+                  return { ...prev, [idx]: { ...prev[idx], songs: [...existing.filter(s => !s.is_skip), song, ...existing.filter(s => s.is_skip)] } };
+                })}
+                onReorder={(idx, songs) => setAssignments(prev => ({ ...prev, [idx]: { ...prev[idx], songs } }))}
+                onPreview={setPreviewSong}
+                playingId={previewSong?.track_id}
+                onPumpUp={handlePumpUp}
+                onWidenBpm={handleWidenBpm}
+                onAddPlaylists={() => {
+                  toast("Open Sources to add more playlists", { duration: 4000 });
+                }}
+                onBankChanged={() => setPumpUpBankKey(k => k + 1)}
+              />
+            </Part>
           </div>
-        </div>
+        )}
       </div>
-      {/* Mini player */}
-      <SpotifyPlayer currentSong={previewSong} />
-      {/* Pump-up bank modal */}
+
+      {hasRun && (
+        <div className="st-dock">
+          <SpotifyPlayer currentSong={previewSong} onClose={() => setPreviewSong(null)} />
+          <SaveBar assignments={assignments} excludedIds={excludedIds} onSave={handleSave} saving={saving} savedUrl={savedUrl} />
+        </div>
+      )}
+
+      {/* The pump-up songs */}
       <PumpUpModal open={pumpUpModalOpen} onClose={() => setPumpUpModalOpen(false)} refreshKey={pumpUpBankKey} />
-      {/* Change run confirmation */}
+      {/* Asks before the songs of this plan are lost */}
       <Dialog open={changeRunConfirm} onOpenChange={setChangeRunConfirm}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className={`${SHEET} max-w-sm`}>
           <DialogHeader>
-            <DialogTitle>Change run?</DialogTitle>
-            <DialogDescription>This will clear all song assignments. Your placed songs will be lost.</DialogDescription>
+            <DialogTitle className="st-h2">Choose another run?</DialogTitle>
+            <DialogDescription>The songs of this plan are lost when you go back to the list.</DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setChangeRunConfirm(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={() => { setChangeRunConfirm(false); resetRun(); }}>Change run</Button>
+          <DialogFooter className="gap-2.5">
+            <button type="button" className="st-quiet" onClick={() => setChangeRunConfirm(false)}>Stay here</button>
+            <button type="button" className="st-btn" onClick={() => { setChangeRunConfirm(false); resetRun(); }}>Other run</button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {/* Keyboard shortcuts cheatsheet */}
+      {/* The keys */}
       <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className={`${SHEET} max-w-sm`}>
           <DialogHeader>
-            <DialogTitle>Keyboard Shortcuts</DialogTitle>
-            <DialogDescription>Available keyboard shortcuts for the playlist builder.</DialogDescription>
+            <DialogTitle className="st-h2">Keys</DialogTitle>
+            <DialogDescription>They work while no field is open.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5 text-sm">
+          <dl className="st-rows">
             {([
               ["Ctrl + Z", "Undo"],
-              ["Ctrl + Y / Ctrl + Shift + Z", "Redo"],
-              ["j / k", "Next / previous segment"],
-              ["r", "Regenerate focused segment"],
-              ["Escape", "Collapse focused segment"],
-              ["?", "Toggle this cheatsheet"],
+              ["Ctrl + Y", "Do it again"],
+              ["J and K", "Next and previous part"],
+              ["R", "New songs for the open part"],
+              ["Escape", "Close the part"],
+              ["?", "Show or hide the keys"],
             ] as [string, string][]).map(([key, label]) => (
-              <div key={key} className="flex items-center justify-between gap-4">
-                <span className="text-muted-foreground">{label}</span>
-                <kbd className="text-xs bg-muted border rounded px-1.5 py-0.5 font-mono shrink-0">{key}</kbd>
+              <div key={key} className="flex items-baseline justify-between gap-4 py-2">
+                <dt>{label}</dt>
+                <dd className="shrink-0 font-semibold">{key}</dd>
               </div>
             ))}
-          </div>
+          </dl>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

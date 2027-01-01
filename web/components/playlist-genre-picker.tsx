@@ -1,7 +1,6 @@
 // web/components/playlist-genre-picker.tsx
 "use client";
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
 import { Slider } from "@/components/ui/slider";
 
 interface Props {
@@ -27,28 +26,20 @@ export default function PlaylistGenrePicker({ selected, onChange, threshold, onT
 
   return (
     <div className="space-y-3">
-      <div className="space-y-1">
-        <div className="flex justify-between text-xs text-muted-foreground">
-          <span>Min frequency</span><span>{(threshold * 100).toFixed(0)}%</span>
+      <div>
+        <div className="st-small mb-2 flex justify-between gap-4">
+          <span>Genres with at least</span>
+          <span>{(threshold * 100).toFixed(0)}% of your songs</span>
         </div>
-        <Slider min={1} max={10} step={1} value={[threshold * 100]} onValueChange={([v]) => onThresholdChange(v / 100)} />
+        <Slider min={1} max={10} step={1} value={[threshold * 100]} onValueChange={([v]) => onThresholdChange(v / 100)} aria-label="Smallest share of a genre" />
       </div>
-      {genres.length === 0 && <div className="text-xs text-muted-foreground text-center py-2">Analyse your library first to filter by genre</div>}
-      <div className="flex flex-wrap gap-1.5">
-        <AnimatePresence>
-          {visible.map(g => (
-            <motion.button
-              key={g.genre}
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.8 }}
-              onClick={() => toggle(g.genre)}
-              className={`px-2 py-0.5 rounded-full text-xs border transition-colors ${selected.includes(g.genre) ? "bg-primary text-primary-foreground border-primary" : "bg-muted border-muted-foreground/20 hover:border-primary"}`}
-            >
-              {g.genre} · {g.count}
-            </motion.button>
-          ))}
-        </AnimatePresence>
+      {genres.length === 0 && <p className="st-small st-soft">Read your library first, then you can choose genres here</p>}
+      <div className="st-choice max-h-64 overflow-y-auto">
+        {visible.map(g => (
+          <button key={g.genre} type="button" aria-pressed={selected.includes(g.genre)} onClick={() => toggle(g.genre)}>
+            {g.genre} {g.count}
+          </button>
+        ))}
       </div>
     </div>
   );

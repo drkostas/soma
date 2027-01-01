@@ -1,8 +1,8 @@
 "use client";
-import { motion } from "framer-motion";
-import { Check, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Facts, Part, Scene, SongLine } from "@/components/stadium/scene";
+import { Track } from "@/components/stadium/track";
+import { EXAMPLE, EXAMPLE_MINUTES, exampleSong } from "@/lib/stadium/example";
 
 interface Props {
   spotifyConnected: boolean;
@@ -17,6 +17,9 @@ export default function PlaylistOnboarding({
 }: Props) {
   const [analysing, setAnalysing] = useState(false);
   const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
+  const [picked, setPicked] = useState("Copper Wire");
+  const stands = useMemo(() => EXAMPLE.map((s) => (s.key === picked ? { ...s, state: "mark" as const } : s)), [picked]);
+  const song = exampleSong(picked);
 
   async function handleAnalyse() {
     setAnalysing(true);
@@ -50,7 +53,7 @@ export default function PlaylistOnboarding({
           if (event === "progress") {
             setProgress({ stage: data.stage, pct: data.pct });
           } else if (event === "done") {
-            setProgress({ stage: `Done — ${data.new} tracks analysed, ${data.cached} cached`, pct: 100 });
+            setProgress({ stage: `Done, ${data.new} songs read and ${data.cached} known before`, pct: 100 });
             onLibraryAnalysed();
           } else if (event === "error") {
             setProgress({ stage: `Error: ${data.message}`, pct: 0 });
@@ -66,95 +69,72 @@ export default function PlaylistOnboarding({
 
   const steps = [
     {
-      n: 1,
       label: "Connect Spotify",
+      why: "The songs come from your own library, and the finished playlist goes back to it",
       done: spotifyConnected,
       locked: false,
       action: (
-        <Button asChild size="sm">
-          <a href="/api/playlist/spotify/auth?return_to=/playlist">Connect →</a>
-        </Button>
+        <a className="st-btn" href="/api/playlist/spotify/auth?return_to=/playlist">
+          Connect
+        </a>
       ),
     },
     {
-      n: 2,
-      label: "Analyse your library",
+      label: "Read your library",
+      why: "Every song gets its tempo, so that it can be put where you run at that tempo",
       done: libraryAnalysed,
       locked: !spotifyConnected,
       action: (
-        <Button size="sm" onClick={handleAnalyse} disabled={analysing}>
-          {analysing ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />Analysing…</> : "Analyse Library"}
-        </Button>
+        <button type="button" className="st-btn" onClick={handleAnalyse} disabled={analysing}>
+          {analysing ? "Reading…" : "Read it"}
+        </button>
       ),
     },
   ];
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 p-8">
-      <div className="text-center space-y-2">
-        <h1 className="text-2xl font-bold">Playlist Builder</h1>
-        <p className="text-muted-foreground text-sm">
-          Build BPM-matched running playlists from your Spotify library
-        </p>
+    <>
+      <Scene
+        title="Plan a run"
+        under="One lap is the whole run, and every song is a stand. The faster the song, the higher it stands"
+        picture={<Track stands={stands} middle={{ big: String(EXAMPLE_MINUTES), small: "minutes to run" }} label="An example run with twelve invented songs" onPick={setPicked} />}
+      />
+      <div className="st-floor st-edge">
+        {song && <SongLine over="From an example run with invented songs" name={song.name} under={`${song.bpm} beats a minute`} />}
+        <Facts
+          facts={[
+            ["Length", `${EXAMPLE_MINUTES} min`],
+            ["Songs", EXAMPLE.length],
+            ["Fastest", Math.max(...EXAMPLE.map((s) => s.bpm ?? 0))],
+          ]}
+        />
+        <Part title="Before your first run" className="max-w-[860px]">
+          <ol className="st-rows">
+            {steps.map((step) => (
+              <li key={step.label} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
+                <div className="min-w-0 flex-[1_1_14rem]">
+                  <div className="st-row-name">{step.label}</div>
+                  <div className="st-small st-soft">{step.why}</div>
+                </div>
+                {step.done ? <span className="st-small">Done</span> : step.locked ? <span className="st-small st-soft">After Spotify</span> : step.action}
+              </li>
+            ))}
+          </ol>
+          {/* Shown while the library is read, and after it */}
+          {progress && (
+            <div className="mt-5" role="status">
+              <div className="st-small mb-2 flex items-center justify-between gap-4">
+                <span className="min-w-0 break-words">{progress.stage}</span>
+                <span className="shrink-0">{progress.pct}%</span>
+              </div>
+              <div className="st-bar">
+                <div style={{ width: `${progress.pct}%`, transition: "width .4s ease-out" }} />
+              </div>
+              {!analysing && progress.pct < 100 && <p className="st-small st-soft mt-2">What was read is kept. Press the button again to go on.</p>}
+            </div>
+          )}
+        </Part>
       </div>
-      <div className="w-full max-w-sm space-y-3">
-        {steps.map((step) => (
-          <motion.div
-            key={step.n}
-            layout
-            animate={{ opacity: step.locked ? 0.4 : 1 }}
-            className="flex items-center gap-4 p-4 rounded-lg border bg-card"
-          >
-            <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
-                step.done
-                  ? "bg-primary text-primary-foreground"
-                  : "border-2 border-muted-foreground text-muted-foreground"
-              }`}
-            >
-              {step.done ? (
-                <motion.div
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 20 }}
-                >
-                  <Check className="w-4 h-4" />
-                </motion.div>
-              ) : (
-                step.n
-              )}
-            </div>
-            <span className="flex-1 text-sm font-medium">{step.label}</span>
-            {!step.done && !step.locked && step.action}
-          </motion.div>
-        ))}
-
-        {/* Progress panel — shown while analysing or after */}
-        {progress && (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="rounded-lg border bg-card p-4 space-y-2"
-          >
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span className="truncate pr-2">{progress.stage}</span>
-              <span className="shrink-0">{progress.pct}%</span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
-              <motion.div
-                className="h-full bg-primary rounded-full"
-                animate={{ width: `${progress.pct}%` }}
-                transition={{ duration: 0.4, ease: "easeOut" }}
-              />
-            </div>
-            {!analysing && progress.pct < 100 && (
-              <p className="text-xs text-muted-foreground">
-                You can navigate away — progress is saved. Come back and re-click to continue.
-              </p>
-            )}
-          </motion.div>
-        )}
-      </div>
-    </div>
+    </>
   );
 }
