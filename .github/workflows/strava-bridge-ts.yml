@@ -13,11 +13,12 @@ name: Bridge activities to Strava (TS)
 
 on:
   schedule:
-    # Every hour, off the top of the hour. GitHub drops and delays scheduled runs (some days only
-    # two of three slots fired, hours late), so three slots a day left gaps of 19 hours. A run with
-    # nothing new makes one Garmin list call and exits before the browser starts, so extra runs are
-    # cheap and harmless.
-    - cron: '23 * * * *'
+    # Every four hours, off the top of the hour. Whoever runs the sync starts this workflow by hand
+    # (workflow_dispatch with live=true) as soon as the database holds a finished activity that is
+    # not in the ledger, so a schedule is only the net under that. It ran every hour before, because
+    # GitHub drops and delays scheduled runs, and most of those runs found nothing. Each of them
+    # still asks Garmin once for its list.
+    - cron: '23 */4 * * *'
   workflow_dispatch:
     inputs:
       live:
