@@ -148,6 +148,7 @@ async function picture(page: Page, name: string, screen: Screen, pair: Pair) {
   const file = `playlist-pages/${name}-${screen}-${pair}`;
   await page.screenshot({ path: `${file}.png`, animations: "disabled" });
   // In one picture of the whole page the bar at the bottom would stand in the middle.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${file}-whole.png`, fullPage: true, animations: "disabled", style: ".st-dock { position: static !important; }" });
   expect(wrong, name).toEqual([]);
 }
@@ -323,8 +324,10 @@ test("everything that the plan page can do", async ({ page }) => {
   await expect(page.locator("iframe[title='Paper Boats on Spotify']")).toBeVisible();
   await page.getByRole("button", { name: "Close the player" }).click();
   await expect(page.locator("iframe[title='Paper Boats on Spotify']")).toHaveCount(0);
-  await page.getByRole("button", { name: "Add Tin Roof", exact: true }).first().click();
-  await expect(stand(page, "Tin Roof")).toHaveCount(1);
+  // "Other song" chose one of the alternatives by chance, so this is one of those that are left.
+  const added = OTHERS.find((s) => s.name !== other)!.name;
+  await page.getByRole("button", { name: `Add ${added}`, exact: true }).first().click();
+  await expect(stand(page, added)).toHaveCount(1);
   await page.getByRole("button", { name: "Take out Paper Boats" }).click();
   await expect(stand(page, "Paper Boats")).toHaveCount(0);
 

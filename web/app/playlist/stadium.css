@@ -62,7 +62,11 @@ main:has(> .stadium) {
   line-height: 1.4;
 }
 .stadium,
-.stadium-sheet {
+.stadium-sheet,
+.stadium button,
+.stadium input,
+.stadium-sheet button,
+.stadium-sheet input {
   /* Without it some browsers put every letter on a whole pixel, and the spaces become uneven. */
   text-rendering: geometricPrecision;
 }
