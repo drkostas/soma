@@ -1,10 +1,11 @@
 // web/components/pump-up-modal.tsx
 "use client";
 import { useEffect, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { X, Zap } from "lucide-react";
+import { X } from "lucide-react";
+import { SHEET } from "./stadium/sheet";
+import { Rows } from "./stadium/track";
 
 interface PumpUpSong {
   track_id: string;
@@ -41,65 +42,40 @@ export default function PumpUpModal({ open, onClose, refreshKey }: Props) {
     setSongs(prev => prev.filter(s => s.track_id !== trackId)); // optimistic
     fetch(`/api/playlist/pump-up/${trackId}`, { method: "DELETE" })
       .then(r => {
-        if (!r.ok) { setSongs(snapshot); toast.error("Failed to remove song"); }
+        if (!r.ok) { setSongs(snapshot); toast.error("The song was not taken out"); }
       })
-      .catch(() => { setSongs(snapshot); toast.error("Failed to remove song"); });
+      .catch(() => { setSongs(snapshot); toast.error("The song was not taken out"); });
   }
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-md">
+      <DialogContent className={`${SHEET} max-h-[85dvh] max-w-[min(28rem,calc(100vw-24px))] overflow-y-auto`}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Zap className="w-4 h-4 text-amber-400" />
-            Pump-up Bank
-            <span className="text-sm font-normal text-muted-foreground ml-1">
-              {songs.length}/10 songs
-            </span>
-          </DialogTitle>
+          <DialogTitle className="st-h2">Pump-up songs</DialogTitle>
+          <DialogDescription>{songs.length} of 10. One of them goes into a part when you press its lightning.</DialogDescription>
         </DialogHeader>
-
         {loading ? (
-          <div className="space-y-2 py-2">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="h-12 rounded-lg bg-muted animate-pulse" style={{ animationDelay: `${i * 80}ms` }} />
-            ))}
-          </div>
+          <p className="st-soft py-2">Loading…</p>
         ) : songs.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">
-            Bank empty — add songs by clicking <Zap className="inline w-3.5 h-3.5 text-amber-400" /> on any song card
-          </div>
+          <p className="py-2">None yet. Press the lightning beside a song in your plan to add it.</p>
         ) : (
-          <div className="space-y-2 py-1">
-            {songs.map(song => {
-              const energyPct = song.energy != null ? `${Math.round(song.energy * 100)}%` : "0%";
-              return (
-                <div key={song.track_id} className="flex items-center gap-2 rounded-lg border bg-card p-2.5">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-medium truncate">{song.name}</div>
-                    <div className="text-xs text-muted-foreground truncate">{song.artist_name}</div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {song.tempo != null && (
-                      <span className="text-xs text-muted-foreground">{song.tempo.toFixed(0)} BPM</span>
-                    )}
-                    <div className="w-14 h-1.5 bg-muted rounded-full overflow-hidden" title={`Energy: ${energyPct}`}>
-                      <div className="h-full bg-amber-400/70 rounded-full" style={{ width: energyPct }} />
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive"
-                    onClick={() => handleRemove(song.track_id)}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span className="sr-only">Remove</span>
-                  </Button>
+          <div className="st-rows">
+            {songs.map(song => (
+              <div key={song.track_id} className="flex items-center gap-3 py-2">
+                <Rows bpm={song.tempo} />
+                <div className="min-w-0 flex-1">
+                  <div className="st-row-name break-words">{song.name}</div>
+                  <div className="st-small st-soft break-words">{song.artist_name}</div>
                 </div>
-              );
-            })}
+                <div className="st-small shrink-0 text-right">
+                  {song.tempo != null && <div>{song.tempo.toFixed(0)} bpm</div>}
+                  <div className="st-soft">energy {Math.round((song.energy ?? 0) * 100)}</div>
+                </div>
+                <button type="button" className="st-icon" onClick={() => handleRemove(song.track_id)} aria-label={`Take out ${song.name}`} title="Take it out">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
           </div>
         )}
       </DialogContent>

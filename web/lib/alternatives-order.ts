@@ -39,3 +39,28 @@ export function availableAlternatives<T extends Track>(
 export function newSeed(): number {
   return Math.floor(Math.random() * 2 ** 32);
 }
+
+/** What the songs of a part have to be, for the list of alternatives and for "Other song". */
+export interface PartRange {
+  bpm_min: number;
+  bpm_max: number;
+  bpm_tolerance: number;
+  valence_min: number;
+  valence_max: number;
+  min_energy: number;
+  genres: string[];
+}
+
+export function alternativesQuery(part: PartRange, without: readonly string[]): URLSearchParams {
+  return new URLSearchParams({
+    bpm_min: part.bpm_min.toString(),
+    bpm_max: part.bpm_max.toString(),
+    bpm_tol: part.bpm_tolerance.toString(),
+    energy_min: (part.min_energy - 0.2).toString(),
+    valence_min: part.valence_min.toString(),
+    valence_max: part.valence_max.toString(),
+    half_time: "true",
+    exclude: without.join(","),
+    ...(part.genres.length > 0 ? { genres: part.genres.join(",") } : {}),
+  });
+}

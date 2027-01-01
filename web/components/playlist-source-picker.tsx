@@ -2,8 +2,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
 
 interface SpotifyPlaylist { id: string; name: string; tracks: number; }
 interface LibraryStatus { total_tracks: number; tracks_with_bpm: number; }
@@ -22,7 +20,7 @@ function formatRateLimitError(msg: string): string {
   const timeStr = until.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const dateStr = until.toLocaleDateString([], { month: "short", day: "numeric" });
   const sameDay = until.toDateString() === new Date().toDateString();
-  return `Spotify rate limit — try again after ${sameDay ? timeStr : `${dateStr} at ${timeStr}`}`;
+  return `Spotify asks us to wait, try again after ${sameDay ? timeStr : `${dateStr} at ${timeStr}`}`;
 }
 
 export default function PlaylistSourcePicker({ selected, onChange }: Props) {
@@ -79,7 +77,7 @@ export default function PlaylistSourcePicker({ selected, onChange }: Props) {
           if (evt === "progress") {
             setProgress({ stage: data.stage, pct: data.pct });
           } else if (evt === "done") {
-            setProgress({ stage: `Done — ${data.new} new tracks analysed`, pct: 100 });
+            setProgress({ stage: `Done, ${data.new} new songs read`, pct: 100 });
             const status = await fetch("/api/playlist/spotify/library").then(r => r.json());
             setLibraryStatus(status);
           } else if (evt === "error") {
@@ -100,62 +98,45 @@ export default function PlaylistSourcePicker({ selected, onChange }: Props) {
   const needsAnalysis = libraryStatus && bpmWithData === 0;
 
   return (
-    <div className="space-y-2">
-      <div className="text-xs font-medium text-muted-foreground mb-1">Music sources</div>
-      <input
-        type="search"
-        placeholder="Search playlists…"
-        value={search}
-        onChange={e => setSearch(e.target.value)}
-        className="w-full h-7 text-xs border rounded px-2 bg-background"
-      />
-      <div className="max-h-48 overflow-y-auto space-y-0.5">
+    <div className="space-y-3">
+      <h2 className="st-row-name">Songs come from</h2>
+      <input type="search" placeholder="Search playlists" aria-label="Search playlists" value={search} onChange={e => setSearch(e.target.value)} className="st-field w-full" />
+      <div className="max-h-56 overflow-y-auto">
         {loadingPlaylists && playlists.length === 0 ? (
-          <>
-            {[0, 1, 2].map(i => (
-              <div key={i} className="flex items-center gap-2 p-1.5 rounded animate-pulse">
-                <div className="h-4 w-4 rounded bg-muted shrink-0" />
-                <div className="h-3 rounded bg-muted flex-1" style={{ width: `${60 + i * 15}%` }} />
-              </div>
-            ))}
-          </>
+          <p className="st-small st-soft py-2">Loading your playlists…</p>
         ) : (
           sources.map(s => (
-            <label key={s.id} className="flex items-center gap-2 p-1.5 rounded hover:bg-muted cursor-pointer">
+            <label key={s.id} className="flex min-h-10 cursor-pointer items-center gap-3 py-1.5">
               <Checkbox checked={selected.includes(s.id)} onCheckedChange={() => toggle(s.id)} />
-              <span className="text-sm flex-1">{s.name}</span>
-              {s.tracks != null && <span className="text-xs text-muted-foreground">{s.tracks.toLocaleString("en-US")}</span>}
+              <span className="min-w-0 flex-1 break-words">{s.name}</span>
+              {s.tracks != null && <span className="st-small st-soft">{Number(s.tracks).toLocaleString("en-US")}</span>}
             </label>
           ))
         )}
       </div>
 
-      <div className="border-t pt-2 space-y-1.5">
-        <div className="text-xs text-muted-foreground">
-          {libraryStatus ? (
-            needsAnalysis ? (
-              <span className="text-amber-500">⚠ No BPM data yet — click Analyse to enable song matching</span>
-            ) : (
-              <span>{bpmPct}% of tracks have BPM data ({bpmWithData.toLocaleString("en-US")} / {bpmTotal.toLocaleString("en-US")})</span>
-            )
-          ) : (
-            <span className="text-muted-foreground/60">Loading library status…</span>
-          )}
-        </div>
-        <Button size="sm" className="w-full" disabled={analysing} onClick={handleAnalyse}>
-          {analysing ? <><Loader2 className="h-3 w-3 animate-spin mr-1" />Analysing…</> : "Analyse Library (fetch BPM data)"}
-        </Button>
+      <div className="space-y-2.5 border-t pt-3">
+        <p className="st-small">
+          {libraryStatus
+            ? needsAnalysis
+              ? "No song has a tempo yet. Read the library, then songs can be matched"
+              : `${bpmPct}% of the songs have a tempo (${bpmWithData.toLocaleString("en-US")} of ${bpmTotal.toLocaleString("en-US")})`
+            : "Loading your library…"}
+        </p>
+        <button type="button" className="st-quiet st-low w-full" disabled={analysing} onClick={handleAnalyse}>
+          {analysing ? "Reading…" : "Read the library again"}
+        </button>
       </div>
 
       {progress && (
-        <div className="space-y-1 pt-0.5">
-          <div className="flex justify-between text-xs text-muted-foreground">
-            <span className="truncate pr-2">{progress.stage}</span>
+        <div role="status">
+          <div className="st-small mb-1.5 flex justify-between gap-3">
+            <span className="min-w-0 break-words">{progress.stage}</span>
             {progress.pct > 0 && <span className="shrink-0">{progress.pct}%</span>}
           </div>
           {progress.pct > 0 && (
-            <div className="w-full h-1 rounded-full bg-muted overflow-hidden">
-              <div className="h-full bg-primary rounded-full transition-all duration-300" style={{ width: `${progress.pct}%` }} />
+            <div className="st-bar">
+              <div style={{ width: `${progress.pct}%`, transition: "width .3s" }} />
             </div>
           )}
         </div>

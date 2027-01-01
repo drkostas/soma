@@ -42,7 +42,7 @@ const PAGES: PageSpec[] = [
   { path: "/activities", name: "Activities", title: "Soma: Activities", heading: "Activities" },
   { path: "/workouts", name: "Gym", title: "Soma: Gym", heading: "Workouts", navLabel: "Gym" },
   { path: "/connections", name: "Sync", title: "Soma: Sync", heading: "Sync Hub", navLabel: "Sync" },
-  { path: "/playlist", name: "Playlist", title: "Soma: Playlist", heading: "Playlist Builder" },
+  { path: "/playlist", name: "Playlist", title: "Soma: Playlist", heading: "Plan a run" },
 ];
 
 /** Text patterns that indicate a broken page (error boundary, crash, 500). */

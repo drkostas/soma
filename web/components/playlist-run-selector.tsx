@@ -1,11 +1,9 @@
 // web/components/playlist-run-selector.tsx
 "use client";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Tabs } from "radix-ui";
 import { useState, useEffect } from "react";
 import { formatDistanceToNow } from "date-fns";
-import { Trash2, Dumbbell, CopyPlus } from "lucide-react";
+import { Trash2, CopyPlus } from "lucide-react";
 
 interface GarminRun { activity_id: string; activity_name: string; start_time: string; distance: number; duration: number; }
 interface Session { id: number; created_at: string; garmin_activity_id: string | null; spotify_playlist_url: string | null; spotify_playlist_id: string | null; song_assignments?: Record<string, unknown[]>; source_playlist_ids?: string[]; workout_name?: string | null; }
@@ -56,131 +54,114 @@ export default function PlaylistRunSelector({ onSelect }: Props) {
   }
 
   const totalPlans = plans.length + garminWorkouts.length;
+  const ago = (at: string) => formatDistanceToNow(new Date(at), { addSuffix: true });
 
   return (
-    <div className="h-full flex flex-col">
-      <Tabs defaultValue="past" className="flex-1 flex flex-col">
-        <TabsList className="mx-3 mt-2 shrink-0">
-          <TabsTrigger value="past" className="text-xs">Past Runs</TabsTrigger>
-          <TabsTrigger value="plans" className="text-xs gap-1">
-            Saved Plans
-            {totalPlans > 0 && <span className="text-muted-foreground">({totalPlans})</span>}
-          </TabsTrigger>
-          <TabsTrigger value="history" className="text-xs gap-1">
-            History
-            {sessions.length > 0 && <span className="text-muted-foreground">({sessions.length})</span>}
-          </TabsTrigger>
-          <TabsTrigger value="manual" className="text-xs">Manual</TabsTrigger>
-        </TabsList>
+    <Tabs.Root defaultValue="past" className="st-part">
+      <div className="st-head">
+        <h2 className="st-h2">Which run?</h2>
+        <Tabs.List className="st-tabs" aria-label="Where the run comes from">
+          <Tabs.Trigger value="past" className="st-tab">Past runs</Tabs.Trigger>
+          <Tabs.Trigger value="plans" className="st-tab">Saved plans{totalPlans > 0 && ` ${totalPlans}`}</Tabs.Trigger>
+          <Tabs.Trigger value="history" className="st-tab">Playlists{sessions.length > 0 && ` ${sessions.length}`}</Tabs.Trigger>
+        </Tabs.List>
+      </div>
 
-        {/* Past Runs */}
-        <TabsContent value="past" className="flex-1 overflow-hidden flex flex-col px-3 pb-3">
-          <Input placeholder="Search runs…" value={search} onChange={e => setSearch(e.target.value)} className="my-2 h-7 text-xs" />
-          <div className="flex-1 overflow-y-auto space-y-1">
-            {garminRuns.length === 0 && <div className="text-xs text-muted-foreground text-center pt-6">No runs found{search ? ` for "${search}"` : ""}</div>}
-            {garminRuns.map(run => (
-              <button key={run.activity_id} onClick={() => selectGarminRun(run)}
-                className="w-full text-left p-2.5 rounded-lg border hover:bg-muted transition-colors">
-                <div className="text-sm font-medium truncate">{run.activity_name}</div>
-                <div className="text-xs text-muted-foreground">
-                  {formatDistanceToNow(new Date(run.start_time.replace(" ", "T")), { addSuffix: true })} · {(run.distance / 1000).toFixed(1)} km · {Math.round(run.duration / 60)} min
-                </div>
-              </button>
-            ))}
-          </div>
-        </TabsContent>
+      {/* A run that already happened gives its parts to the plan */}
+      <Tabs.Content value="past">
+        <input type="search" placeholder="Search runs" aria-label="Search runs" value={search} onChange={e => setSearch(e.target.value)} className="st-field mb-3 w-full max-w-[420px]" />
+        {garminRuns.length === 0 && <p className="st-soft py-2">No runs found{search ? ` for "${search}"` : ""}</p>}
+        <div className="st-rows lg:columns-2 lg:gap-x-16">
+          {garminRuns.map(run => (
+            <button key={run.activity_id} type="button" onClick={() => selectGarminRun(run)} className="st-row break-inside-avoid">
+              <span className="st-row-name block break-words">{run.activity_name}</span>
+              <span className="st-small st-soft block">
+                {(run.distance / 1000).toFixed(1)} km in {Math.round(run.duration / 60)} min, {ago(run.start_time.replace(" ", "T"))}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Tabs.Content>
 
-        {/* Saved Plans — user-created plans + Garmin structured workouts */}
-        <TabsContent value="plans" className="flex-1 overflow-hidden flex flex-col px-3 pb-3">
-          <div className="flex-1 overflow-y-auto space-y-1">
-          {totalPlans === 0 ? (
-            <div className="text-xs text-muted-foreground pt-4 text-center space-y-1">
-              <p>No saved plans yet.</p>
-              <p className="text-muted-foreground/60">Build a plan in the editor and click &quot;Save Plan&quot;, or sync Garmin structured workouts.</p>
-            </div>
-          ) : (
-            <>
-              {garminWorkouts.length > 0 && (
-                <div className="text-xs font-medium text-muted-foreground pt-1 pb-0.5 flex items-center gap-1">
-                  <Dumbbell className="h-3 w-3" /> From Garmin Connect
-                </div>
-              )}
+      {/* Plans saved on this page, and structured workouts of Garmin */}
+      <Tabs.Content value="plans">
+        {totalPlans === 0 && <p className="st-soft max-w-[60ch] py-2">No saved plans yet. Choose a past run, change its parts and press Save plan, or sync a structured workout from Garmin.</p>}
+        {garminWorkouts.length > 0 && (
+          <>
+            <h3 className="st-small st-soft mb-2">From Garmin Connect</h3>
+            <div className="st-rows mb-6">
               {garminWorkouts.map(w => (
-                <button key={w.workout_id}
-                  onClick={() => onSelect({ type: "plan", data: { ...w, source: "garmin_workout" }, segments: (w.segments as unknown[]) ?? [] })}
-                  className="w-full text-left p-2.5 rounded-lg border hover:bg-muted transition-colors">
-                  <div className="text-sm font-medium truncate">{w.workout_name}</div>
-                  {w.steps_summary && <div className="text-xs text-muted-foreground truncate mt-0.5">{w.steps_summary}</div>}
+                <button key={w.workout_id} type="button" className="st-row"
+                  onClick={() => onSelect({ type: "plan", data: { ...w, source: "garmin_workout" }, segments: (w.segments as unknown[]) ?? [] })}>
+                  <span className="st-row-name block break-words">{w.workout_name}</span>
+                  {w.steps_summary && <span className="st-small st-soft block break-words">{w.steps_summary}</span>}
                 </button>
               ))}
-
-              {plans.length > 0 && (
-                <div className="text-xs font-medium text-muted-foreground pt-2 pb-0.5">Saved in Builder</div>
-              )}
+            </div>
+          </>
+        )}
+        {plans.length > 0 && (
+          <>
+            <h3 className="st-small st-soft mb-2">Saved here</h3>
+            <div className="st-rows">
               {plans.map(p => (
-                <div key={p.id} className="flex items-center gap-1">
-                  <button
-                    onClick={() => onSelect({ type: "plan", data: { ...p, source: "saved_plan" }, segments: (p.segments as unknown[]) ?? [] })}
-                    className="flex-1 text-left p-2.5 rounded-lg border hover:bg-muted transition-colors min-w-0">
-                    <div className="text-sm font-medium truncate">{p.name}</div>
-                    <div className="text-xs text-muted-foreground mt-0.5">
-                      {p.segments.length} {p.segments.length === 1 ? "segment" : "segments"} · {Math.round(p.total_duration_s / 60)} min
-                      {p.garmin_push_status === "pushed" && <span className="ml-1 text-green-500">· On Garmin ✓</span>}
-                      {p.garmin_push_status === "pending" && <span className="ml-1 text-amber-500">· Syncing to Garmin…</span>}
-                      {p.garmin_push_status === "failed" && <span className="ml-1 text-red-400">· Garmin push failed</span>}
-                    </div>
+                <div key={p.id} className="flex items-center gap-2">
+                  <button type="button" className="st-row min-w-0 flex-1"
+                    onClick={() => onSelect({ type: "plan", data: { ...p, source: "saved_plan" }, segments: (p.segments as unknown[]) ?? [] })}>
+                    <span className="st-row-name block break-words">{p.name}</span>
+                    <span className="st-small st-soft block">
+                      {p.segments.length} {p.segments.length === 1 ? "part" : "parts"}, {Math.round(p.total_duration_s / 60)} min
+                      {p.garmin_push_status === "pushed" && ", on Garmin"}
+                      {p.garmin_push_status === "pending" && ", on its way to Garmin"}
+                      {p.garmin_push_status === "failed" && <span style={{ color: "var(--alarm)" }}>, did not reach Garmin</span>}
+                    </span>
                   </button>
-                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-red-400"
-                    onClick={(e) => deletePlan(e, p.id)}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                  <button type="button" className="st-icon" aria-label={`Delete the plan ${p.name}`} title="Delete" onClick={(e) => deletePlan(e, p.id)}>
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               ))}
-            </>
-          )}
-          </div>
-        </TabsContent>
+            </div>
+          </>
+        )}
+      </Tabs.Content>
 
-        {/* History */}
-        <TabsContent value="history" className="flex-1 overflow-y-auto px-3 pb-3 space-y-1">
-          {sessions.length === 0 && <div className="text-xs text-muted-foreground pt-4 text-center">No past sessions yet</div>}
+      {/* The playlists made before */}
+      <Tabs.Content value="history">
+        {sessions.length === 0 && <p className="st-soft py-2">No playlists yet</p>}
+        <div className="st-rows">
           {sessions.map(s => {
             const totalSongs = Object.values(s.song_assignments ?? {}).reduce((n, arr) => n + (Array.isArray(arr) ? arr.length : 0), 0);
             const segments = Object.keys(s.song_assignments ?? {}).length;
+            const name = s.workout_name ?? ago(s.created_at);
             return (
               <div key={s.id} className="flex items-center gap-1">
-                <button onClick={() => onSelect({ type: "session", data: s, segments: [] })}
-                  className="flex-1 text-left p-2.5 rounded-lg border hover:bg-muted transition-colors min-w-0">
-                  <div className="text-xs font-medium truncate">{s.workout_name ?? formatDistanceToNow(new Date(s.created_at), { addSuffix: true })}</div>
-                  <div className="text-xs text-muted-foreground mt-0.5">
-                    {s.workout_name && <span>{formatDistanceToNow(new Date(s.created_at), { addSuffix: true })} · </span>}
-                    {segments > 0 ? `${segments} ${segments === 1 ? "segment" : "segments"} · ${totalSongs} ${totalSongs === 1 ? "song" : "songs"}` : "No songs generated"}
-                  </div>
+                <div className="min-w-0 flex-1">
+                  <button type="button" onClick={() => onSelect({ type: "session", data: s, segments: [] })} className="st-row">
+                    <span className="st-row-name block break-words">{name}</span>
+                    <span className="st-small st-soft block">
+                      {segments > 0 ? `${totalSongs} ${totalSongs === 1 ? "song" : "songs"} in ${segments} ${segments === 1 ? "part" : "parts"}` : "No songs"}
+                      {s.workout_name && `, made ${ago(s.created_at)}`}
+                    </span>
+                  </button>
                   {s.spotify_playlist_url && (
-                    <a href={s.spotify_playlist_url} target="_blank" rel="noopener noreferrer"
-                      className="text-xs text-primary hover:underline mt-0.5 block" onClick={e => e.stopPropagation()}>
-                      Open in Spotify ↗
+                    <a href={s.spotify_playlist_url} target="_blank" rel="noopener noreferrer" className="st-link st-small -mt-1.5 inline-block pb-3">
+                      Open in Spotify
                     </a>
                   )}
-                </button>
-                <Button variant="ghost" size="sm" className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-primary"
-                  title="Duplicate as new (won't overwrite existing playlist)"
+                </div>
+                <button type="button" className="st-icon" aria-label={`Make a new playlist from ${name}`} title="Make a new one from it, the old playlist stays as it is"
                   onClick={(e) => { e.stopPropagation(); onSelect({ type: "session", data: { ...s, id: null, spotify_playlist_id: null, spotify_playlist_url: null }, segments: [] }); }}>
-                  <CopyPlus className="h-3.5 w-3.5" />
-                </Button>
-                <Button variant="ghost" size="sm" className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-red-400"
-                  onClick={(e) => deleteSession(e, s.id)}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                  <CopyPlus className="h-4 w-4" />
+                </button>
+                <button type="button" className="st-icon" aria-label={`Delete ${name}`} title="Delete" onClick={(e) => deleteSession(e, s.id)}>
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
             );
           })}
-        </TabsContent>
-
-        <TabsContent value="manual" className="px-3 pb-3">
-          <div className="text-xs text-muted-foreground pt-4 text-center">Manual builder — coming soon</div>
-        </TabsContent>
-      </Tabs>
-    </div>
+        </div>
+      </Tabs.Content>
+    </Tabs.Root>
   );
 }

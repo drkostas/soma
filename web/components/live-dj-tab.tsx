@@ -1,14 +1,17 @@
 // web/components/live-dj-tab.tsx
 "use client";
-import { useState, useEffect, useRef, useCallback } from "react";
-import { hrAgeLabel, hrAgeTone } from "@/lib/hr-freshness";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { hrAgeTone } from "@/lib/hr-freshness";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChevronDown } from "lucide-react";
-import { cn } from "@/lib/utils";
-import PlaylistSourcePicker from "./playlist-source-picker";
-import PlaylistGenrePicker from "./playlist-genre-picker";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Keyboard } from "lucide-react";
+import { SourceChoice } from "./playlist-top-bar";
+import { Facts, Part, Scene, SongLine } from "./stadium/scene";
+import { SHEET } from "./stadium/sheet";
+import { Rows, Track } from "./stadium/track";
+import { exampleSession } from "@/lib/stadium/example";
+import { heardAs, heartWords, liveStands, minutesSoFar, tempoWords } from "@/lib/stadium/run";
+import { EMPTY } from "@/lib/stadium/track";
 import DjHistoryChart, { type PlayHistoryEntry } from "./dj-history-chart";
 import { timeStr } from "banister";
 
@@ -51,37 +54,33 @@ const DEFAULT_OFFSETS: Record<OffsetMode, number> = {
   normal: 0,
   wind_down: -12,
 };
-const OFFSET_ICONS: Record<OffsetMode, string> = {
-  pump_up: "⬆",
-  normal: "●",
-  wind_down: "⬇",
-};
 const OFFSET_NAMES: Record<OffsetMode, string> = {
   pump_up: "Pump up",
   normal: "Normal",
   wind_down: "Wind down",
 };
 
+/** Why a song was chosen at that moment. */
 function formatReason(reason: string): string {
-  if (reason === "initial") return "start";
-  if (reason === "track_started") return "song started";
-  if (reason === "45s_remaining") return "45s left";
-  if (reason === "queued") return "queued";
+  if (reason === "initial") return "the first song";
+  if (reason === "track_started") return "a new song had started";
+  if (reason === "45s_remaining") return "the song before was ending";
+  if (reason === "queued") return "";
   const m = reason.match(/^hr_shift_(\d+)_to_(\d+)$/);
-  if (m) return `HR shift ${m[1]}→${m[2]} BPM`;
+  if (m) return `your heart moved the tempo from ${m[1]} to ${m[2]}`;
   return reason;
 }
 
 function msToMinSec(ms: number): string {
-  return timeStr(Math.floor(ms / 1000));
+  return timeStr(Math.max(0, Math.floor(ms / 1000)));
 }
 
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
   const h = Math.floor(m / 60);
-  if (h > 0) return `${h}h ${m % 60}m`;
-  return `${m}m ${s % 60}s`;
+  if (h > 0) return `${h} h ${m % 60} min`;
+  return `${m} min ${s % 60} s`;
 }
 
 function loadArray(key: string, fallback: string[]): string[] {
@@ -125,11 +124,14 @@ export default function LiveDjTab() {
   const pollRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const sessionStartRef = useRef<number | null>(null);
   const isRunning = status.state === "running" || status.state === "starting";
+  // The public demo plays no music, so a visitor can look at an invented run instead.
+  const [example, setExample] = useState<DjStatus | null>(null);
+  const shown = status.state === "stopped" && example ? example : status;
 
-  // Tick every second so the "polled N ago" display stays current
-  const [, setTick] = useState(0);
+  // Moves every second, so that the minutes and the age of the last answer stay right
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setTick(t => t + 1), 1000);
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
 
@@ -174,7 +176,7 @@ export default function LiveDjTab() {
       if (data.state === "stopped") {
         clearInterval(pollRef.current);
       } else if (data.state === "error") {
-        toast.error("Live DJ error", { description: data.error });
+        toast.error("The music has a problem", { description: data.error });
         // daemon retries automatically — keep polling
       }
     } catch {}
@@ -199,7 +201,7 @@ export default function LiveDjTab() {
       pollRef.current = setInterval(pollStatus, 5000);
       void pollStatus();
     } catch {
-      toast.error("Failed to start Live DJ");
+      toast.error("The music did not start");
     }
   }
 
@@ -209,7 +211,7 @@ export default function LiveDjTab() {
       clearInterval(pollRef.current);
       setStatus({ state: "stopped" });
     } catch {
-      toast.error("Failed to stop Live DJ — daemon may still be running");
+      toast.error("The music may still be choosing songs, try again");
     }
   }
 
@@ -218,10 +220,10 @@ export default function LiveDjTab() {
     try {
       const res = await fetch("/api/playlist/dj/skip", { method: "POST" });
       if (!res.ok) throw new Error("Failed to skip");
-      toast.success("Skipped to next track");
+      toast.success("The next song starts");
       void pollStatus();
     } catch {
-      toast.error("Failed to skip track");
+      toast.error("The song could not be skipped");
     }
   }
 
@@ -277,444 +279,265 @@ export default function LiveDjTab() {
     return () => clearInterval(pollRef.current);
   }, [pollStatus]);
 
+  const history = useMemo(() => shown.play_history ?? [], [shown.play_history]);
+  const lap = useMemo(() => liveStands(history), [history]);
+  const playing = history.find(e => e.status === "current");
+  const next = history.find(e => e.status === "queued");
+  const heard = history.filter(e => e.status !== "queued");
+  const live = shown.state !== "stopped";
+  const soFar = live ? minutesSoFar(history, shown.hr_history ?? [], now / 1000) : null;
+  const isCurrent = playing && playing.name === shown.current_track;
+  const tempo = isCurrent ? tempoWords(playing.track_bpm, heardAs(playing.track_bpm, playing.target_bpm)) : null;
+  // The status is some seconds old, and the song went on since then.
+  const left = shown.ms_remaining != null ? shown.ms_remaining - (shown.ts ? Math.max(0, now - shown.ts * 1000) : 0) : null;
+  const nextBpm = next ? heardAs(next.track_bpm, next.target_bpm) : null;
+
+  const title = !live
+    ? "Nothing plays yet"
+    : shown.state === "error"
+      ? "The music has a problem"
+      : shown.current_track ?? (shown.state === "starting" ? "Starting…" : "Spotify is quiet");
+
+  const quiet =
+    shown.no_queue_reason === "no_hr" ? "A song is chosen as soon as your watch sends your heart rate"
+    : shown.no_queue_reason === "no_candidates" ? `No song fits ${shown.target_bpm ?? "this"} beats a minute. Choose more sources or genres`
+    : shown.no_queue_reason === "already_queued" || !shown.no_queue_reason ? null
+    : shown.no_queue_reason;
+
+  const matches = heard.filter(e => e.track_bpm && e.target_bpm).map(e => 100 - (Math.abs(e.track_bpm! - e.target_bpm!) / e.target_bpm!) * 100);
+  const hearts = (shown.hr_history ?? []).map(p => p.hr).filter(h => h > 0);
+  const polled = shown.ts ? Math.max(0, Math.floor(now / 1000 - shown.ts)) : null;
+  const started = sessionStartRef.current;
+  const source = shown.auto_detect
+    ? shown.context_name
+      ? `${shown.context_name}${shown.allowed_track_count != null ? `, ${shown.allowed_track_count} songs` : ""}`
+      : "Play something on Spotify, and the songs come from there"
+    : shown.allowed_track_count != null ? `${shown.allowed_track_count} songs of your sources` : null;
+  const about: Array<[string, React.ReactNode]> = [];
+  if (shown.target_bpm) about.push(["Your heart asks for", `${shown.target_bpm} beats a minute`]);
+  if (hearts.length) about.push(["Your heart was between", `${Math.min(...hearts)} and ${Math.max(...hearts)}`]);
+  if (matches.length) about.push(["The songs met the tempo", `${Math.round(matches.reduce((a, b) => a + b, 0) / matches.length)}%`]);
+  if (source) about.push(["Songs come from", source]);
+  if (!example && started !== null) about.push(["On this page for", formatElapsed(now - started)]);
+  if (!example && polled !== null) about.push(["Last answer", polled < 60 ? `${polled} s ago` : `${Math.floor(polled / 60)} min ago`]);
+
+  const sign = (n: number) => (n > 0 ? `+${n}` : String(n));
+  const heartField = (id: string, label: string, value: string, setValue: (v: string) => void, [min, max, fallback]: [number, number, number], set: (n: number) => void) => (
+    <div>
+      <label htmlFor={id} className="st-small mb-1.5 block">{label}</label>
+      <input
+        id={id}
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        value={value}
+        onChange={e => setValue(e.target.value)}
+        onBlur={e => {
+          const v = Math.max(min, Math.min(max, parseInt(e.target.value, 10) || fallback));
+          set(v);
+          setValue(String(v));
+        }}
+        disabled={isRunning}
+        className="st-field w-24"
+      />
+    </div>
+  );
+
   return (
-    <div className={cn(
-      "p-4",
-      !isRunning && "flex items-start justify-center pt-[8vh]"
-    )}>
-      <div className={cn(
-        "flex gap-4",
-        isRunning ? "items-start" : "flex-col w-full max-w-md"
-      )}>
-        {/* Settings panel */}
-        <div className={cn("space-y-4 shrink-0", isRunning && "w-72")}>
-          {!isRunning && (
-            <h2 className="text-lg font-semibold tracking-tight">Live DJ</h2>
-          )}
-          <div className="text-sm text-muted-foreground">
-            {isRunning
-              ? "Live DJ is matching songs to your heart rate."
-              : "Polls your Garmin HR in real time and automatically queues songs that match your effort."}
-          </div>
-
-          {/* HR settings */}
-          <div className="flex gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-1.5">
-                <label htmlFor="dj-hr-rest" className="text-xs text-muted-foreground">Resting HR</label>
-                {hrFromGarmin && <span className="text-xs text-muted-foreground/60 italic">Garmin</span>}
-              </div>
-              <input
-                id="dj-hr-rest"
-                type="number"
-                min={30}
-                max={100}
-                step={1}
-                value={hrRestStr}
-                onChange={e => setHrRestStr(e.target.value)}
-                onBlur={e => {
-                  const v = Math.max(30, Math.min(100, parseInt(e.target.value, 10) || 60));
-                  setHrRest(v);
-                  setHrRestStr(String(v));
-                }}
-                disabled={isRunning}
-                className="w-20 h-8 text-sm border rounded px-2 bg-background disabled:opacity-50"
-              />
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-1.5">
-                <label htmlFor="dj-hr-max" className="text-xs text-muted-foreground">Max HR</label>
-                {hrFromGarmin && <span className="text-xs text-muted-foreground/60 italic">Garmin</span>}
-              </div>
-              <input
-                id="dj-hr-max"
-                type="number"
-                min={140}
-                max={220}
-                step={1}
-                value={hrMaxStr}
-                onChange={e => setHrMaxStr(e.target.value)}
-                onBlur={e => {
-                  const v = Math.max(140, Math.min(220, parseInt(e.target.value, 10) || 190));
-                  setHrMax(v);
-                  setHrMaxStr(String(v));
-                }}
-                disabled={isRunning}
-                className="w-20 h-8 text-sm border rounded px-2 bg-background disabled:opacity-50"
-              />
-            </div>
-          </div>
-
-          {/* Offset toggle + per-mode BPM offset inputs */}
-          <div className="space-y-1.5">
-            <div className="text-xs text-muted-foreground">Mode</div>
-            <div className="flex gap-1">
-              {(["pump_up", "normal", "wind_down"] as OffsetMode[]).map(mode => {
-                const val = offsetValues[mode];
-                const sign = val > 0 ? "+" : "";
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setOffsetMode(mode)}
-                    disabled={isRunning}
-                    className={cn(
-                      "flex-1 text-xs py-1.5 rounded border transition-colors disabled:opacity-50 flex flex-col items-center gap-0.5",
-                      offsetMode === mode
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "hover:bg-muted"
-                    )}
-                  >
-                    <span>{OFFSET_ICONS[mode]} {OFFSET_NAMES[mode]}</span>
-                    <span className="opacity-70 text-[10px]">{sign}{val} BPM</span>
-                  </button>
-                );
-              })}
-            </div>
-            {/* Offset editor for selected mode */}
-            {!isRunning && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground w-24 shrink-0">
-                  {OFFSET_NAMES[offsetMode]} offset
-                </span>
-                <input
-                  type="range"
-                  min={offsetMode === "wind_down" ? -30 : offsetMode === "pump_up" ? 0 : -15}
-                  max={offsetMode === "wind_down" ? 0 : offsetMode === "pump_up" ? 30 : 15}
-                  step={1}
-                  value={offsetValues[offsetMode]}
-                  disabled={isRunning}
-                  onChange={e => setOffsetValues(prev => ({ ...prev, [offsetMode]: Number(e.target.value) }))}
-                  className="flex-1 h-1 accent-primary disabled:opacity-50"
-                />
-                <span className="text-xs font-medium w-10 text-right">
-                  {offsetValues[offsetMode] > 0 ? "+" : ""}{offsetValues[offsetMode]} BPM
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setOffsetValues(prev => ({ ...prev, [offsetMode]: DEFAULT_OFFSETS[offsetMode] }))}
-                  className="text-xs text-muted-foreground/60 hover:text-muted-foreground"
-                  title="Reset to default"
-                >
-                  ↺
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Source mode */}
-          <div className="space-y-1">
-            <div className="text-xs text-muted-foreground">Source</div>
-            <div className="flex gap-1">
-              {(["auto", "manual"] as const).map(mode => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setSourceMode(mode)}
-                  disabled={isRunning}
-                  className={cn(
-                    "flex-1 text-xs py-1.5 rounded border transition-colors disabled:opacity-50",
-                    sourceMode === mode
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "hover:bg-muted"
-                  )}
-                >
-                  {mode === "auto" ? "⟳ Auto (from Spotify)" : "▤ Manual"}
-                </button>
-              ))}
-            </div>
-            {sourceMode === "auto" && !isRunning && (
-              <p className="text-xs text-muted-foreground/60">
-                Play any playlist or album on Spotify — DJ will match songs from it.
-              </p>
-            )}
-          </div>
-
-          {/* Manual: Sources + Genres pickers */}
-          {sourceMode === "manual" && (
-            <div className="flex gap-2">
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isRunning}
-                    className="flex-1 h-8 text-xs justify-between gap-1 disabled:opacity-50"
-                  >
-                    <span>
-                      Sources{" "}
-                      <span className="text-muted-foreground">({sources.length})</span>
-                    </span>
-                    <ChevronDown className="w-3 h-3 shrink-0" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-72 p-3">
-                  <PlaylistSourcePicker selected={sources} onChange={setSources} />
-                </PopoverContent>
-              </Popover>
-
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isRunning}
-                    className="flex-1 h-8 text-xs justify-between gap-1 disabled:opacity-50"
-                  >
-                    <span>
-                      Genres{" "}
-                      <span className="text-muted-foreground">
-                        {genres.length > 0 ? `(${genres.length})` : "(any)"}
-                      </span>
-                    </span>
-                    <ChevronDown className="w-3 h-3 shrink-0" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-80 p-3">
-                  <PlaylistGenrePicker
-                    selected={genres}
-                    onChange={setGenres}
-                    threshold={genreThreshold}
-                    onThresholdChange={setGenreThreshold}
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
-          )}
-
-          {/* Start / Stop */}
-          {isRunning ? (
-            <Button variant="destructive" className="w-full" onClick={handleStop}>
-              ■ Stop Live DJ
-            </Button>
+    <>
+      <Scene
+        title={title}
+        under={
+          shown.state === "error" ? (
+            <>{shown.error ? `${shown.error}. ` : ""}It tries again by itself</>
+          ) : live ? (
+            <>
+              {tempo && `${tempo}. `}
+              <span data-testid="dj-hr" data-hr-age-s={shown.hr_age_s ?? ""} data-hr-tone={hrAgeTone(shown.hr_age_s)} style={hrAgeTone(shown.hr_age_s) === "fresh" ? undefined : { color: "var(--alarm)" }}>
+                {heartWords(shown.hr, shown.hr_age_s)}
+              </span>
+            </>
           ) : (
-            <Button className="w-full" onClick={handleStart}>
-              ▶ Start Live DJ
-            </Button>
-          )}
+            "Start it, and every song follows your heart"
+          )
+        }
+        picture={
+          <Track
+            stands={lap.stands.length ? lap.stands : EMPTY}
+            middle={soFar ? { big: String(soFar.minutes), small: soFar.more ? "minutes or more" : soFar.minutes === 1 ? "minute so far" : "minutes so far" } : undefined}
+            label={lap.stands.length ? `The songs of this run on a lap of ${lap.minutes} minutes` : "An empty track"}
+          />
+        }
+      />
+      <div className="st-floor st-edge">
+        {live ? (
+          <SongLine over={example === shown ? "An example run with invented songs. Next song" : "Next song"} name={shown.queued_track ?? "Not chosen yet"} under={quiet}>
+            {example === shown ? (
+              <button type="button" className="st-quiet" onClick={() => setExample(null)}>Close the example</button>
+            ) : (
+              <>
+                <button type="button" className="st-btn" onClick={handleSkip} disabled={!isRunning}>Skip</button>
+                <button type="button" className="st-quiet" onClick={handleStop}>Stop</button>
+              </>
+            )}
+          </SongLine>
+        ) : (
+          <SongLine name="Run with live music" under="It reads your heart from Garmin and puts the songs that fit into your Spotify queue">
+            <button type="button" className="st-btn" onClick={handleStart}>Start</button>
+            {process.env.NEXT_PUBLIC_IS_DEMO === "true" && (
+              <button type="button" className="st-quiet" onClick={() => setExample(exampleSession(Date.now() / 1000))}>See an example</button>
+            )}
+          </SongLine>
+        )}
+        {live && (
+          <Facts
+            facts={[
+              ["Song", heard.length ? `${heard.length}${history.length >= 20 ? " or more" : ""}` : "–"],
+              ["Time left", left != null ? msToMinSec(left) : "–"],
+              ["Next tempo", nextBpm ?? "–"],
+            ]}
+          />
+        )}
 
-          {/* Shortcuts hint */}
-          <div className="text-[10px] text-muted-foreground/40 select-none text-center">
-            Space: play/pause · N: next · ←→: offset · ?: help
-          </div>
+        {live && (history.length > 0 || (shown.hr_history?.length ?? 0) > 0) && (
+          <Part title="Your heart and the songs">
+            <DjHistoryChart hrHistory={shown.hr_history ?? []} playHistory={history} />
+          </Part>
+        )}
+
+        <div className={live ? "st-columns" : undefined}>
+          {live && about.length > 0 && (
+            <Part title="This run">
+              <dl className="st-rows">
+                {about.map(([name, value]) => (
+                  <div key={name} className="flex items-baseline justify-between gap-5 py-2.5">
+                    <dt className="shrink-0">{name}</dt>
+                    <dd className="min-w-0 break-words text-right font-semibold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Part>
+          )}
+          {live && shown.queue_history && shown.queue_history.length > 0 && (
+            <Part title="Songs it chose">
+              <div className="st-rows">
+                {[...shown.queue_history].reverse().map((entry, i) => (
+                  <div key={i} className="flex items-center gap-3 py-2">
+                    <Rows bpm={heardAs(entry.track_bpm, entry.target_bpm)} />
+                    <div className="min-w-0 flex-1">
+                      <div className="st-row-name break-words">{entry.name}</div>
+                      <div className="st-small st-soft break-words">{[entry.artist, formatReason(entry.reason)].filter(Boolean).join(", ")}</div>
+                    </div>
+                    <div className="st-small shrink-0 text-right">
+                      <div>{entry.track_bpm} bpm</div>
+                      <div className="st-soft">wanted {entry.target_bpm}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Part>
+          )}
         </div>
 
-        {/* LIVE card */}
-        {status.state !== "stopped" && (
-          <div className="flex-1 min-w-0 rounded-lg border bg-card p-3 space-y-3 text-sm">
-            {/* Header row */}
-            <div className="flex items-center gap-2">
-              {status.state === "error" ? (
-                <span className="w-2 h-2 rounded-full bg-red-500" />
-              ) : status.state === "starting" ? (
-                <span className="w-2 h-2 rounded-full bg-yellow-500 animate-pulse" />
-              ) : (
-                <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-              )}
-              <span className={cn(
-                "text-xs font-medium",
-                status.state === "error" ? "text-red-600" :
-                status.state === "starting" ? "text-yellow-600" :
-                "text-green-600"
-              )}>
-                {status.state === "error" ? "ERROR" :
-                 status.state === "starting" ? "STARTING…" :
-                 "LIVE"}
-              </span>
-              <span className="ml-auto flex items-center gap-2">
-                {sessionStartRef.current !== null && (
-                  <span className="text-xs text-muted-foreground">
-                    Session: {formatElapsed(Date.now() - sessionStartRef.current)}
-                  </span>
-                )}
-                {status.ts && (() => {
-                  const elapsedS = Math.floor(Date.now() / 1000 - status.ts);
-                  const label = elapsedS < 60
-                    ? `${elapsedS}s ago`
-                    : `${Math.floor(elapsedS / 60)}m ago`;
-                  return (
-                    <span className="text-xs text-muted-foreground/60">
-                      polled {label}
-                    </span>
-                  );
-                })()}
-              </span>
+        <Part
+          title="How it chooses"
+          side={
+            isRunning ? (
+              <span className="st-small st-soft">Stop the music to change this</span>
+            ) : (
+              <button type="button" className="st-icon st-keys" onClick={() => setShowHelp(true)} title="Keys (?)" aria-label="Keys">
+                <Keyboard className="h-5 w-5" />
+              </button>
+            )
+          }
+        >
+          <div className="grid gap-x-16 gap-y-8 lg:grid-cols-3">
+            <div>
+              <h3 className="st-row-name mb-2">Your heart</h3>
+              <div className="flex gap-4">
+                {heartField("dj-hr-rest", "At rest", hrRestStr, setHrRestStr, [30, 100, 60], setHrRest)}
+                {heartField("dj-hr-max", "At its fastest", hrMaxStr, setHrMaxStr, [140, 220, 190], setHrMax)}
+              </div>
+              {hrFromGarmin && <p className="st-small st-soft mt-2">Both come from Garmin</p>}
             </div>
 
-            {/* Session stats summary */}
-            {status.play_history && status.play_history.length > 0 && (() => {
-              const played = status.play_history.filter(e => e.status !== "queued");
-              if (played.length === 0) return null;
-              const matchPcts = played
-                .filter(e => e.track_bpm && e.target_bpm)
-                .map(e => Math.round(100 - (Math.abs(e.track_bpm! - e.target_bpm!) / e.target_bpm!) * 100));
-              const avgMatch = matchPcts.length > 0
-                ? Math.round(matchPcts.reduce((a, b) => a + b, 0) / matchPcts.length)
-                : null;
-              const hrs = (status.hr_history ?? []).map(p => p.hr).filter(h => h > 0);
-              const hrMin = hrs.length > 0 ? Math.min(...hrs) : null;
-              const hrMax = hrs.length > 0 ? Math.max(...hrs) : null;
-              return (
-                <div className="text-xs text-muted-foreground">
-                  {played.length} song{played.length !== 1 ? "s" : ""}
-                  {avgMatch !== null && <> · avg match: {avgMatch}%</>}
-                  {hrMin !== null && hrMax !== null && <> · HR range: {hrMin}–{hrMax}</>}
-                </div>
-              );
-            })()}
-
-            {/* Error message */}
-            {status.state === "error" && status.error && (
-              <div className="text-xs text-red-600 bg-red-50 dark:bg-red-950/30 rounded px-2 py-1">
-                {status.error}
+            <div>
+              <h3 className="st-row-name mb-2">How hard it pushes</h3>
+              <div className="st-choice">
+                {(["wind_down", "normal", "pump_up"] as OffsetMode[]).map(mode => (
+                  <button key={mode} type="button" onClick={() => setOffsetMode(mode)} disabled={isRunning} aria-pressed={offsetMode === mode}>
+                    {OFFSET_NAMES[mode]} {offsetValues[mode] !== 0 && sign(offsetValues[mode])}
+                  </button>
+                ))}
               </div>
-            )}
-
-            {/* HR + Target BPM */}
-            <div className="flex items-center gap-3 text-xs">
-              {status.hr ? (
-                <span
-                  className={cn(
-                    "text-muted-foreground",
-                    hrAgeTone(status.hr_age_s) !== "fresh" && "text-amber-600 dark:text-amber-400",
-                  )}
-                  data-testid="dj-hr"
-                  data-hr-age-s={status.hr_age_s ?? ""}
-                  data-hr-tone={hrAgeTone(status.hr_age_s)}
-                >
-                  HR <span className="font-medium">{status.hr} bpm</span>
-                  {status.hr_age_s != null && (
-                    <span className="opacity-70 ml-1">({hrAgeLabel(status.hr_age_s)})</span>
-                  )}
-                </span>
-              ) : (
-                <span className="text-muted-foreground/60 italic">Waiting for Garmin HR…</span>
-              )}
-              {status.target_bpm && (
-                <span className="text-muted-foreground">
-                  → target <span className="text-foreground font-medium">{status.target_bpm} BPM</span>
-                </span>
+              {!isRunning && (
+                <>
+                  <input
+                    type="range"
+                    min={offsetMode === "wind_down" ? -30 : offsetMode === "pump_up" ? 0 : -15}
+                    max={offsetMode === "wind_down" ? 0 : offsetMode === "pump_up" ? 30 : 15}
+                    step={1}
+                    value={offsetValues[offsetMode]}
+                    onChange={e => setOffsetValues(prev => ({ ...prev, [offsetMode]: Number(e.target.value) }))}
+                    aria-label={`Beats for ${OFFSET_NAMES[offsetMode]}`}
+                    className="mt-5 w-full"
+                  />
+                  <p className="st-small mt-1 flex flex-wrap justify-between gap-x-4">
+                    <span>{offsetValues[offsetMode] === 0 ? "The tempo of your heart" : `${Math.abs(offsetValues[offsetMode])} beats ${offsetValues[offsetMode] > 0 ? "faster" : "slower"} than your heart asks`}</span>
+                    {offsetValues[offsetMode] !== DEFAULT_OFFSETS[offsetMode] && (
+                      <button type="button" className="st-link" onClick={() => setOffsetValues(prev => ({ ...prev, [offsetMode]: DEFAULT_OFFSETS[offsetMode] }))}>
+                        Back to {sign(DEFAULT_OFFSETS[offsetMode])}
+                      </button>
+                    )}
+                  </p>
+                </>
               )}
             </div>
 
-            {/* No-queue reason */}
-            {status.no_queue_reason && (
-              <div className="text-xs text-amber-600 dark:text-amber-400">
-                {status.no_queue_reason === "no_hr"
-                  ? "⚠ No HR data — will queue once Garmin syncs"
-                  : status.no_queue_reason === "no_candidates"
-                    ? `⚠ No tracks match ${status.target_bpm ?? "?"} BPM — widen genres or sources`
-                    : status.no_queue_reason === "already_queued"
-                      ? null
-                      : `⚠ ${status.no_queue_reason}`}
+            <div>
+              <h3 className="st-row-name mb-2">Where songs come from</h3>
+              <div className="st-choice">
+                {(["auto", "manual"] as const).map(mode => (
+                  <button key={mode} type="button" onClick={() => setSourceMode(mode)} disabled={isRunning} aria-pressed={sourceMode === mode}>
+                    {mode === "auto" ? "What plays on Spotify" : "My choice"}
+                  </button>
+                ))}
               </div>
-            )}
-
-            {/* Current track */}
-            {status.current_track ? (
-              <div className="text-xs text-muted-foreground truncate">
-                ▶ <span className="text-foreground">{status.current_track}</span>
-                {status.ms_remaining != null && (
-                  <span className="ml-1 text-muted-foreground/60">({msToMinSec(status.ms_remaining)} left)</span>
-                )}
-              </div>
-            ) : status.state === "running" && (
-              <div className="text-xs text-muted-foreground/60 italic">Nothing playing on Spotify</div>
-            )}
-
-            {/* Queued track */}
-            {status.queued_track && (
-              <div className="text-xs text-muted-foreground truncate">
-                ⏭ <span className="text-foreground">{status.queued_track}</span>
-                <span className="text-muted-foreground/60 ml-1">(queued)</span>
-              </div>
-            )}
-
-            {/* Source pool / auto-detect context */}
-            {status.auto_detect ? (
-              <div className="text-xs text-muted-foreground/60">
-                {status.context_name
-                  ? <>Auto: sourcing from <span className="text-foreground">{status.context_name}</span>{status.allowed_track_count != null ? ` (${status.allowed_track_count} tracks)` : ""}</>
-                  : "Auto-detect: play something on Spotify to set source"}
-              </div>
-            ) : status.allowed_track_count != null && (
-              <div className="text-xs text-muted-foreground/50">
-                Pool: {status.allowed_track_count} tracks from selected source
-              </div>
-            )}
-
-            {/* HR / BPM history chart */}
-            {(status.hr_history && status.hr_history.length > 0) || (status.play_history && status.play_history.length > 0) ? (
-              <div className="pt-2 border-t">
-                <div className="text-xs text-muted-foreground/60 font-medium mb-1">Session timeline</div>
-                <DjHistoryChart
-                  hrHistory={status.hr_history ?? []}
-                  playHistory={status.play_history ?? []}
-                />
-              </div>
-            ) : null}
-
-            {/* Queue history */}
-            {status.queue_history && status.queue_history.length > 0 && (
-              <div className="pt-1 border-t space-y-1">
-                <div className="text-xs text-muted-foreground/60 font-medium">Queued this session</div>
-                <div className="max-h-40 overflow-y-auto space-y-1">
-                  {[...status.queue_history].reverse().map((entry, i) => (
-                    <div key={i} className="text-xs flex items-baseline gap-1.5">
-                      <span className="text-foreground/80 truncate flex-1">{entry.name}</span>
-                      <span className="shrink-0 text-muted-foreground/50">{entry.artist}</span>
-                      <span
-                        className="shrink-0 text-muted-foreground font-medium"
-                        title={`Target: ${entry.target_bpm} BPM · Track: ${entry.track_bpm} BPM · Trigger: ${formatReason(entry.reason)}`}
-                      >
-                        {entry.track_bpm} BPM
-                      </span>
-                      <span className="shrink-0 text-muted-foreground/40 text-[10px]">
-                        {formatReason(entry.reason)}
-                      </span>
-                    </div>
-                  ))}
+              {sourceMode === "auto" ? (
+                <p className="st-small st-soft mt-3">Play any playlist or album on Spotify, and the songs are chosen from it</p>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2.5">
+                  <SourceChoice sources={sources} onSourcesChange={setSources} genres={genres} onGenresChange={setGenres} genreThreshold={genreThreshold} onThresholdChange={setGenreThreshold} disabled={isRunning} />
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        )}
+        </Part>
       </div>
 
-      {/* Shortcuts help overlay */}
-      {showHelp && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center"
-          onClick={() => setShowHelp(false)}
-        >
-          <div className="absolute inset-0 bg-black/60" />
-          <div
-            className="relative rounded-lg border bg-card p-5 shadow-lg max-w-xs w-full"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="text-sm font-medium mb-3">Keyboard shortcuts</div>
-            <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
-              <kbd className="px-1.5 py-0.5 rounded border bg-muted text-center font-mono text-[11px]">Space</kbd>
-              <span className="text-muted-foreground">Toggle play / pause</span>
-              <kbd className="px-1.5 py-0.5 rounded border bg-muted text-center font-mono text-[11px]">N</kbd>
-              <span className="text-muted-foreground">Skip to next song</span>
-              <kbd className="px-1.5 py-0.5 rounded border bg-muted text-center font-mono text-[11px]">←</kbd>
-              <span className="text-muted-foreground">Decrease BPM offset by 5</span>
-              <kbd className="px-1.5 py-0.5 rounded border bg-muted text-center font-mono text-[11px]">→</kbd>
-              <span className="text-muted-foreground">Increase BPM offset by 5</span>
-              <kbd className="px-1.5 py-0.5 rounded border bg-muted text-center font-mono text-[11px]">?</kbd>
-              <span className="text-muted-foreground">Toggle this help</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowHelp(false)}
-              className="mt-4 w-full text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Press ? or click anywhere to close
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
+      <Dialog open={showHelp} onOpenChange={setShowHelp}>
+        <DialogContent className={`${SHEET} max-w-[min(24rem,calc(100vw-24px))]`}>
+          <DialogHeader>
+            <DialogTitle className="st-h2">Keys</DialogTitle>
+            <DialogDescription>They work while no field is open.</DialogDescription>
+          </DialogHeader>
+          <dl className="st-rows">
+            {([
+              ["Space", "Start or stop the music"],
+              ["N", "Skip this song"],
+              ["←", "5 beats slower"],
+              ["→", "5 beats faster"],
+              ["?", "Show or hide the keys"],
+            ] as const).map(([key, label]) => (
+              <div key={key} className="flex items-baseline justify-between gap-4 py-2">
+                <dt>{label}</dt>
+                <dd className="shrink-0 font-semibold">{key}</dd>
+              </div>
+            ))}
+          </dl>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

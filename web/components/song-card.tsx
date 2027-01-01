@@ -1,11 +1,9 @@
 // web/components/song-card.tsx
 "use client";
 import { useState } from "react";
-import { motion } from "motion/react";
-import { X, SkipForward, Info, Zap } from "lucide-react";
+import { X, Zap } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
+import { Rows } from "./stadium/track";
 
 export interface SongData {
   track_id: string; name: string; artist_name: string;
@@ -19,55 +17,33 @@ interface Props {
   song: SongData;
   onExclude: () => void;
   onPreview: () => void;
-  draggable?: boolean;
+  playing?: boolean;
   onAddToPumpUp?: () => void;
   onReplace?: (newSong: SongData) => void;
 }
 
-export default function SongCard({ song, onExclude, onPreview, draggable: _draggable, onAddToPumpUp, onReplace }: Props) {
-  const [isDragOver, setIsDragOver] = useState(false);
-  const durationStr = `${Math.floor(song.duration_ms / 60000)}:${String(Math.floor((song.duration_ms % 60000) / 1000)).padStart(2, "0")}`;
-  const energyWidth = `${Math.round(song.energy * 100)}%`;
+function Hint({ word, children }: { word: string; children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button type="button" className="st-link decoration-dotted" onClick={e => e.stopPropagation()}>{word}</button>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-xs text-sm">{children}</TooltipContent>
+    </Tooltip>
+  );
+}
 
-  if (song.is_skip) {
-    return (
-      <motion.div
-        layout
-        className="rounded-lg border-2 border-dashed border-muted-foreground/30 bg-muted/20 p-2.5"
-      >
-        <div className="flex items-center gap-2">
-          <SkipForward className="w-4 h-4 text-muted-foreground shrink-0" />
-          <div className="flex-1 min-w-0">
-            <div className="text-xs font-medium truncate">{song.name}</div>
-            <div className="text-xs text-muted-foreground truncate">{song.artist_name}</div>
-          </div>
-          {song.tempo > 0 && <div className="text-xs text-muted-foreground whitespace-nowrap">{song.tempo.toFixed(0)} BPM</div>}
-          <Badge variant="outline" className="text-xs shrink-0">SKIP</Badge>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" className="text-muted-foreground">
-                <Info className="w-3.5 h-3.5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-xs text-xs">
-              Start this song before your segment ends. Skip it when your watch transitions — the next segment&apos;s music starts immediately.
-            </TooltipContent>
-          </Tooltip>
-          <button type="button" onClick={onExclude} className="text-muted-foreground hover:text-destructive p-0.5">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </motion.div>
-    );
-  }
+/** A song of a part, as one row. A song from the list of alternatives can be dropped on it. */
+export default function SongCard({ song, onExclude, onPreview, playing, onAddToPumpUp, onReplace }: Props) {
+  const [isDragOver, setIsDragOver] = useState(false);
+  const length = song.duration_ms > 0 ? `${Math.floor(song.duration_ms / 60000)}:${String(Math.floor((song.duration_ms % 60000) / 1000)).padStart(2, "0")}` : null;
+  const felt = song.is_half_time ? song.tempo * 2 : song.tempo;
 
   return (
-    <motion.div
-      layout
-      whileHover={{ scale: isDragOver ? 1.03 : 1.01 }}
-      className={cn("group rounded-lg border bg-card p-2.5 cursor-pointer transition-all duration-150", isDragOver && "ring-2 ring-primary scale-[1.03]")}
-      onClick={onPreview}
-      onDragOver={e => { if (onReplace) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setIsDragOver(true); }}}
+    <div
+      className="flex items-center gap-3 py-2"
+      style={isDragOver ? { outline: "3px solid var(--now)" } : undefined}
+      onDragOver={e => { if (onReplace) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setIsDragOver(true); } }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDragOver(false); }}
       onDrop={e => {
         e.preventDefault();
@@ -77,56 +53,41 @@ export default function SongCard({ song, onExclude, onPreview, draggable: _dragg
         catch {}
       }}
     >
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0">
-          <div className="text-xs font-medium truncate">{song.name}</div>
-          <div className="text-xs text-muted-foreground truncate">{song.artist_name}</div>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+      <Rows bpm={felt > 0 ? felt : null} />
+      <div className="min-w-0 flex-1">
+        <button type="button" onClick={onPreview} className="block w-full cursor-pointer text-left hover:underline" aria-label={`Hear ${song.name}`}>
+          <span className="st-row-name break-words" style={playing ? { color: "var(--now)" } : undefined}>{song.name}</span>
+        </button>
+        <div className="st-small st-soft flex flex-wrap gap-x-3">
+          <span className="min-w-0 break-words">{song.artist_name}</span>
+          <span>energy {Math.round(song.energy * 100)}</span>
+          {song.is_skip && (
+            <Hint word="Skip this one">
+              Start this song before the part ends. Skip it when your watch vibrates, and the music of the next part starts at once.
+            </Hint>
+          )}
           {song.is_half_time && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Badge variant="outline" className="text-[10px] px-1 py-0">½</Badge>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="max-w-xs text-xs">
-                This song runs at {song.tempo.toFixed(0)} BPM but feels right at {(song.tempo * 2).toFixed(0)} SPM — your foot lands on every other beat.
-              </TooltipContent>
-            </Tooltip>
+            <Hint word="Half tempo">
+              This song has {song.tempo.toFixed(0)} beats a minute but feels like {felt.toFixed(0)}, because your feet land twice on every beat.
+            </Hint>
           )}
-          {song.has_genre_warning && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Badge variant="outline" className="text-[10px] px-1 py-0 border-amber-400 text-amber-400">⚠</Badge>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">Outside current genre filter — placed intentionally</TooltipContent>
-            </Tooltip>
-          )}
-          {song.tempo > 0 && <span className="text-xs text-muted-foreground">{song.tempo.toFixed(0)} BPM</span>}
-          <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
-            <div className="h-full bg-primary/60 rounded-full" style={{ width: energyWidth }} />
-          </div>
-          {song.duration_ms > 0 && (
-            <span className="text-xs text-muted-foreground hidden md:block group-hover:block">{durationStr}</span>
-          )}
+          {song.has_genre_warning && <Hint word="Other genre">It was placed before you chose these genres</Hint>}
         </div>
+      </div>
+      <div className="st-small shrink-0 text-right">
+        {song.tempo > 0 && <div>{song.tempo.toFixed(0)} bpm</div>}
+        {length && <div className="st-soft">{length}</div>}
+      </div>
+      <div className="flex shrink-0">
         {onAddToPumpUp && (
-          <button
-            type="button"
-            aria-label="Add to pump-up bank"
-            onClick={(e) => { e.stopPropagation(); onAddToPumpUp(); }}
-            className="text-muted-foreground hover:text-amber-400 p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
-          >
-            <Zap className="w-3.5 h-3.5" />
+          <button type="button" aria-label={`Add ${song.name} to the pump-up songs`} title="Add to the pump-up songs" onClick={onAddToPumpUp} className="st-icon">
+            <Zap className="h-4 w-4" />
           </button>
         )}
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onExclude(); }}
-          className="text-muted-foreground hover:text-destructive p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
-        >
-          <X className="w-3.5 h-3.5" />
+        <button type="button" aria-label={`Take out ${song.name}`} title="Take it out" onClick={onExclude} className="st-icon">
+          <X className="h-4 w-4" />
         </button>
       </div>
-    </motion.div>
+    </div>
   );
 }

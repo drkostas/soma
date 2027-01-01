@@ -1,11 +1,12 @@
 // web/components/run-segment-timeline.tsx
 "use client";
-import { motion, AnimatePresence, Reorder } from "motion/react";
-import { Plus, GripVertical, Trash2, Zap, BookmarkPlus, Check, Repeat2, AlertCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Reorder } from "motion/react";
+import { GripVertical, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
-import { Input } from "@/components/ui/input";
-import SegmentEditor, { Segment, RepeatGroup, SegmentItem, TYPE_COLORS } from "./segment-editor";
+import { Part } from "./stadium/scene";
+import { Rows } from "./stadium/track";
+import { partWord } from "@/lib/stadium/run";
+import SegmentEditor, { Segment, RepeatGroup, SegmentItem } from "./segment-editor";
 import { nanoid } from "nanoid";
 import { useState, useMemo } from "react";
 import { flatItems, makeSegment } from "run-dj/segments";
@@ -45,7 +46,7 @@ export default function RunSegmentTimeline({ items, onChange, focusedIdx, onFocu
     } catch {
       setSavingPlan(false);
       setSavePlanError(true);
-      toast.error("Failed to save plan — try again");
+      toast.error("The plan was not saved, try again");
       setTimeout(() => setSavePlanError(false), 3000);
     }
   }
@@ -89,164 +90,97 @@ export default function RunSegmentTimeline({ items, onChange, focusedIdx, onFocu
 
   const totalMin = Math.round(flatItems(items).reduce((s, seg) => s + seg.duration_s, 0) / 60);
 
+  function part(seg: Segment, flatIdx: number, seconds: number, onSegment: (s: Segment) => void, more?: { onRemove: () => void }) {
+    const isFocused = focusedIdx === flatIdx;
+    const name = partWord(seg.type);
+    return (
+      <>
+        <div className="flex items-center gap-2">
+          {more && <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground active:cursor-grabbing" aria-hidden="true" />}
+          <button type="button" className="flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" aria-expanded={isFocused} onClick={() => onFocus(isFocused ? -1 : flatIdx)}>
+            <Rows bpm={(seg.bpm_min + seg.bpm_max) / 2} />
+            <span className="min-w-0 flex-1">
+              <span className="st-row-name block">{name}</span>
+              <span className="st-small st-soft block">{seg.bpm_min} to {seg.bpm_max} bpm</span>
+            </span>
+            <span className="tabular-nums">{timeStr(seconds)}</span>
+          </button>
+          <button type="button" className="st-icon" onClick={() => onPumpUp(flatIdx)} aria-label={`Put a pump-up song into ${name}`} title="Put a pump-up song here">
+            <Zap className="h-4 w-4" />
+          </button>
+          {more && (
+            <button type="button" className="st-icon" onClick={more.onRemove} aria-label={`Remove ${name}`} title="Remove">
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+        {isFocused && <SegmentEditor key={seg.id} segment={seg} onChange={onSegment} />}
+      </>
+    );
+  }
+
   return (
-    <div className="flex flex-col h-full">
-      <Reorder.Group axis="y" values={items} onReorder={onChange} className="flex-1 overflow-y-auto p-3 space-y-1.5">
-        <AnimatePresence>
-          {items.map((item, itemIdx) => {
-            const flatStart = flatStarts[itemIdx];
-
-            if (item.type === "repeat") {
-              const group = item as RepeatGroup;
-              const template = group.children.slice(0, group.template_size);
-              const totalGroupTime = group.children.reduce((s, c) => s + c.duration_s, 0);
-
-              return (
-                <Reorder.Item key={group.id} value={group} as="div">
-                  <motion.div layout className="rounded-lg border-2 border-dashed border-muted-foreground/30 bg-muted/20 overflow-hidden">
-                    {/* Group header */}
-                    <div className="flex items-center gap-1.5 px-2 py-1.5 select-none cursor-grab active:cursor-grabbing">
-                      <GripVertical className="w-3 h-3 text-muted-foreground shrink-0" />
-                      <Repeat2 className="w-3 h-3 text-muted-foreground shrink-0" />
-                      <span className="text-xs font-bold text-foreground">{group.repeat_count}×</span>
-                      <span className="text-xs text-muted-foreground">repeat</span>
-                      <span className="text-xs text-muted-foreground ml-auto">{timeStr(totalGroupTime)} total</span>
-                      <button
-                        type="button"
-                        onClick={() => removeItem(itemIdx)}
-                        className="text-muted-foreground hover:text-destructive transition-colors p-0.5 ml-1"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-
-                    {/* Template steps */}
-                    <div className="px-2 pb-2 space-y-1">
-                      {template.map((seg, templateIdx) => {
-                        const segFlatIdx = flatStart + templateIdx;
-                        const isFocused = focusedIdx === segFlatIdx;
-                        return (
-                          <motion.div
-                            key={seg.id}
-                            layout
-                            animate={{ minHeight: isFocused ? 120 : 36 }}
-                            className="rounded-md border bg-card overflow-hidden"
-                          >
-                            <div
-                              className="flex items-center gap-1.5 px-2 py-1 cursor-pointer select-none"
-                              onClick={() => onFocus(isFocused ? -1 : segFlatIdx)}
-                            >
-                              <div className={`w-1 h-5 rounded-full shrink-0 ${TYPE_COLORS[seg.type] ?? "bg-muted"}`} />
-                              <span className="text-xs font-medium capitalize flex-1">{seg.type}</span>
-                              <span className="text-xs text-muted-foreground">{timeStr(seg.duration_s * group.repeat_count)}</span>
-                              <span className="text-xs text-muted-foreground">{seg.bpm_min}–{seg.bpm_max}</span>
-                              <button
-                                type="button"
-                                onClick={e => { e.stopPropagation(); onPumpUp(segFlatIdx); }}
-                                className="text-muted-foreground hover:text-amber-400 transition-colors p-0.5"
-                              >
-                                <Zap className="w-3 h-3" />
-                              </button>
-                            </div>
-                            <AnimatePresence>
-                              {isFocused && (
-                                <SegmentEditor
-                                  key={seg.id}
-                                  segment={seg}
-                                  onChange={s => updateGroupChild(itemIdx, templateIdx, s)}
-                                />
-                              )}
-                            </AnimatePresence>
-                          </motion.div>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
-                </Reorder.Item>
-              );
-            }
-
-            // Regular segment
+    <Part title="Parts of the run" side={<span className="st-small st-soft">{totalMin} min</span>}>
+      <Reorder.Group axis="y" values={items} onReorder={onChange} className="st-rows">
+        {items.map((item, itemIdx) => {
+          const flatStart = flatStarts[itemIdx];
+          if (item.type !== "repeat") {
             const seg = item as Segment;
-            const isFocused = focusedIdx === flatStart;
             return (
-              <Reorder.Item key={seg.id} value={seg} as="div">
-                <motion.div
-                  layout
-                  animate={{ minHeight: isFocused ? 120 : 48 }}
-                  className="rounded-lg border bg-card overflow-hidden"
-                >
-                  <div
-                    className="flex items-center gap-2 p-2 cursor-pointer select-none"
-                    onClick={() => onFocus(isFocused ? -1 : flatStart)}
-                  >
-                    <div className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground">
-                      <GripVertical className="w-3 h-3" />
-                    </div>
-                    <div className={`w-1.5 h-8 rounded-full shrink-0 ${TYPE_COLORS[seg.type] ?? "bg-muted"}`} />
-                    <span className="text-xs font-medium capitalize flex-1">{seg.type}</span>
-                    <span className="text-xs text-muted-foreground">{timeStr(seg.duration_s)}</span>
-                    <span className="text-xs text-muted-foreground">{seg.bpm_min}–{seg.bpm_max} BPM</span>
-                    <button
-                      type="button"
-                      onClick={e => { e.stopPropagation(); onPumpUp(flatStart); }}
-                      className="text-muted-foreground hover:text-amber-400 transition-colors p-0.5"
-                    >
-                      <Zap className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={e => { e.stopPropagation(); removeItem(itemIdx); }}
-                      className="text-muted-foreground hover:text-destructive transition-colors p-0.5"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                  <AnimatePresence>
-                    {isFocused && (
-                      <SegmentEditor key={seg.id} segment={seg} onChange={s => updateSegment(itemIdx, s)} />
-                    )}
-                  </AnimatePresence>
-                </motion.div>
+              <Reorder.Item key={seg.id} value={seg} as="div" layout="position">
+                {part(seg, flatStart, seg.duration_s, s => updateSegment(itemIdx, s), { onRemove: () => removeItem(itemIdx) })}
               </Reorder.Item>
             );
-          })}
-        </AnimatePresence>
+          }
+          const group = item as RepeatGroup;
+          const totalGroupTime = group.children.reduce((s, c) => s + c.duration_s, 0);
+          return (
+            <Reorder.Item key={group.id} value={group} as="div" layout="position" className="pb-2">
+              <div className="flex min-h-12 cursor-grab select-none items-center gap-2 active:cursor-grabbing">
+                <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="st-row-name flex-1">{group.repeat_count} times</span>
+                <span className="tabular-nums">{timeStr(totalGroupTime)}</span>
+                <button type="button" className="st-icon" onClick={() => removeItem(itemIdx)} aria-label="Remove the repeats" title="Remove">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="ml-2 border-l-2 pl-4">
+                {group.children.slice(0, group.template_size).map((seg, templateIdx) => (
+                  <div key={seg.id}>{part(seg, flatStart + templateIdx, seg.duration_s * group.repeat_count, s => updateGroupChild(itemIdx, templateIdx, s))}</div>
+                ))}
+              </div>
+            </Reorder.Item>
+          );
+        })}
       </Reorder.Group>
 
-      <div className="p-3 border-t space-y-2">
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={addSegment} className="text-xs h-7">
-            <Plus className="w-3 h-3 mr-1" /> Add Segment
-          </Button>
-          {onSavePlan && !planNameInput && (
-            <Button variant="outline" size="sm" onClick={() => setPlanNameInput(true)} className="text-xs h-7 gap-1">
-              {saved ? <><Check className="w-3 h-3 text-green-500" /> Saved!</>
-                : savePlanError ? <><AlertCircle className="w-3 h-3 text-destructive" /> Failed</>
-                : <><BookmarkPlus className="w-3 h-3" /> Save Plan</>}
-            </Button>
-          )}
-          <span className="text-xs text-muted-foreground ml-auto">Total: {totalMin} min</span>
-        </div>
-        {planNameInput && (
-          <div className="flex items-center gap-1.5">
-            <Input
-              autoFocus
-              value={planName}
-              onChange={e => setPlanName(e.target.value)}
-              onKeyDown={e => { if (e.key === "Enter") handleSavePlan(); if (e.key === "Escape") { setPlanNameInput(false); setPlanName(""); } }}
-              placeholder="Plan name…"
-              className="h-7 text-xs flex-1"
-            />
-            <Button size="sm" className="h-7 text-xs" disabled={!planName.trim() || savingPlan} onClick={handleSavePlan}>
-              {savingPlan ? "Saving…" : "Save"}
-            </Button>
-            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setPlanNameInput(false); setPlanName(""); }}>
-              Cancel
-            </Button>
-          </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        <button type="button" className="st-quiet st-low" onClick={addSegment}>Add a part</button>
+        {onSavePlan && !planNameInput && (
+          <button type="button" className="st-quiet st-low" onClick={() => setPlanNameInput(true)}>
+            {saved ? "Saved" : savePlanError ? "Not saved" : "Save plan"}
+          </button>
         )}
       </div>
-    </div>
+      {planNameInput && (
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+          <input
+            autoFocus
+            value={planName}
+            onChange={e => setPlanName(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter") handleSavePlan(); if (e.key === "Escape") { setPlanNameInput(false); setPlanName(""); } }}
+            placeholder="Name of the plan"
+            aria-label="Name of the plan"
+            className="st-field flex-[1_1_12rem]"
+          />
+          <button type="button" className="st-btn st-low" disabled={!planName.trim() || savingPlan} onClick={handleSavePlan}>
+            {savingPlan ? "Saving…" : "Save"}
+          </button>
+          <button type="button" className="st-quiet st-low" onClick={() => { setPlanNameInput(false); setPlanName(""); }}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </Part>
   );
 }
